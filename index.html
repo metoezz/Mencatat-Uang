@@ -757,6 +757,7 @@
       </div>
       <form id="txForm">
         <input type="hidden" id="txRowNum" />
+          <input type="hidden" id="txFp" />
         <div class="form-grid">
           <div class="form-group full">
             <label>Dicatat Oleh</label>
@@ -1018,6 +1019,25 @@
       });
     }
 
+    function newRequestId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+      return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    }
+
+    // Jika server menolak karena transaksi sudah berubah/dihapus dari perangkat lain,
+    // server menyertakan data terbaru: tampilkan supaya pengguna melihat kondisi sebenarnya.
+    function applyStaleData(res) {
+      if (res && res.stale && res.data && res.data.ok) {
+        appState = res.data;
+        selectedPeriode = res.data.selectedPeriode;
+        renderAll();
+        return true;
+      }
+      return false;
+    }
+
     async function callApi(action, extraBody = {}) {
       const apiUrl = getApiUrl();
       const pin = getPin();
@@ -1026,7 +1046,9 @@
         throw new Error('URL Web App Apps Script (/exec) belum diisi.');
       }
 
-      const bodyObj = Object.assign({ pin, action }, extraBody);
+      // requestId yang SAMA dipakai di semua percobaan ulang (POST → GET → JSONP),
+      // sehingga server tahu itu permintaan yang sama dan tidak mencatatnya dua kali.
+      const bodyObj = Object.assign({ pin, action, requestId: newRequestId() }, extraBody);
       const serialized = JSON.stringify(bodyObj);
 
       try {
@@ -1423,6 +1445,7 @@
         if (!tx) return;
         document.getElementById('txModalTitle').textContent = 'Edit Transaksi';
         document.getElementById('txRowNum').value = tx.rowNum;
+        document.getElementById('txFp').value = tx.fp || '';
         document.getElementById('txTanggal').value = tx.tanggal;
         document.getElementById('txNominal').value = tx.nominal;
         document.getElementById('txPos').value = tx.pos;
@@ -1435,6 +1458,7 @@
       } else {
         document.getElementById('txModalTitle').textContent = 'Catat Transaksi Baru';
         document.getElementById('txRowNum').value = '';
+        document.getElementById('txFp').value = '';
         const today = new Date();
         const yyyy = today.getFullYear();
         const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -1506,8 +1530,11 @@
 
       setLoading(true, 'Menghapus transaksi...');
       try {
-        const res = await callApi('deleteTransaction', { rowNum, selectedPeriode });
-        if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menghapus transaksi.');
+        const res = await callApi('deleteTransaction', { rowNum, fp: tx ? tx.fp : '', selectedPeriode });
+        if (!res || !res.ok) {
+          applyStaleData(res);
+          throw new Error((res && res.message) || 'Gagal menghapus transaksi.');
+        }
         appState = res;
         selectedPeriode = res.selectedPeriode;
         renderAll();
@@ -1600,6 +1627,7 @@
       const rowNum = document.getElementById('txRowNum').value;
       const payload = {
         rowNum: rowNum ? parseInt(rowNum, 10) : undefined,
+        fp: rowNum ? document.getElementById('txFp').value : undefined,
         tanggal: document.getElementById('txTanggal').value,
         tipe: document.getElementById('txTipe').value,
         kantong: document.getElementById('txKantong').value.trim(),
@@ -1618,7 +1646,10 @@
       try {
         const action = rowNum ? 'updateTransaction' : 'addTransaction';
         const res = await callApi(action, { payload });
-        if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menyimpan transaksi.');
+        if (!res || !res.ok) {
+          if (applyStaleData(res)) closeModal('txModal');
+          throw new Error((res && res.message) || 'Gagal menyimpan transaksi.');
+        }
         appState = res;
         selectedPeriode = res.selectedPeriode;
         closeModal('txModal');

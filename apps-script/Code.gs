@@ -1,0 +1,1087 @@
+/**
+ * Backend REST API — Aplikasi Pencatatan Keuangan Rumah Tangga
+ * Terhubung ke spreadsheet "KITA KAYA RAYA MASUK SURGA AAMIIN"
+ * Siklus Buku: Tanggal 26 s/d Tanggal 25 Bulan Berikutnya
+ *
+ * PIN TIDAK disimpan di kode ini. Atur di:
+ *   Editor Apps Script → Project Settings (ikon gerigi) → Script Properties
+ *   → Add script property → Property: APP_PIN, Value: <PIN keluarga>
+ */
+
+const CONFIG = {
+  SPREADSHEET_ID: '1mwYqRyJ4aghj_LuX4EPzvqRDFS0o2gArjhxt4Cqtm_c',
+  TIMEZONE: 'Asia/Jakarta',
+  SHEETS: {
+    DASHBOARD: 'DASHBOARD_RINGKASAN',
+    REKENING: 'SALDO_REKENING',
+    ANGGARAN: 'ANGGARAN_GAJIAN',
+    CATATAN: 'CATATAN_HARIAN'
+  },
+  CATATAN_START_ROW: 6,
+  CATATAN_MAX_ROW: 3000,
+  REKENING_START_ROW: 6,
+  REKENING_END_ROW: 17,
+  ANGGARAN_START_ROW: 7,
+  ANGGARAN_END_ROW: 27,
+  KANTONG_ORDER: [
+    'Tabungan Awal',
+    'Tagihan Tetap',
+    'Dapur & Rumah',
+    'Operasional & Jajan',
+    'Keluarga & Sosial',
+    'Sinking Fund'
+  ],
+  MONTH_NAMES_ID: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+  // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
+  WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode'],
+  // Berapa lama (detik) requestId diingat untuk mencegah transaksi tercatat ganda.
+  REQUEST_ID_TTL: 6 * 60 * 60
+};
+
+/**
+ * Helper output JSON untuk komunikasi dengan GitHub Pages
+ */
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getAppPin_() {
+  const pin = PropertiesService.getScriptProperties().getProperty('APP_PIN');
+  if (!pin || !String(pin).trim()) {
+    throw new Error('PIN server belum diatur. Tambahkan Script Property "APP_PIN" di Project Settings Apps Script.');
+  }
+  return String(pin).trim();
+}
+
+function sanitizeRequestId_(id) {
+  const s = String(id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return s.length >= 8 ? s : '';
+}
+
+/**
+ * Error khusus: transaksi yang mau diedit/dihapus sudah berubah atau dihapus orang lain.
+ */
+function staleError_(msg) {
+  const err = new Error(msg || 'Transaksi ini sudah diubah atau dihapus dari perangkat lain. Data terbaru sudah dimuat ulang, silakan cek lalu coba lagi.');
+  err.stale = true;
+  return err;
+}
+
+/**
+ * Pemroses utama request API (dipakai bersama oleh doGet dan doPost)
+ */
+function handleApiRequest_(rawBody) {
+  let req = {};
+  try {
+    req = JSON.parse(rawBody || '{}');
+
+    // Validasi PIN keamanan
+    const inputPin = String(req.pin || '').trim();
+    if (!inputPin || inputPin !== getAppPin_()) {
+      return {
+        ok: false,
+        unauthorized: true,
+        message: 'PIN salah. Silakan masukkan PIN keluarga yang benar.'
+      };
+    }
+
+    const action = String(req.action || '').trim();
+
+    if (action === 'getAppData') {
+      return getAppData(req.selectedPeriode || null);
+    }
+    if (CONFIG.WRITE_ACTIONS.indexOf(action) === -1) {
+      return { ok: false, message: 'Aksi tidak dikenali: ' + action };
+    }
+
+    return runWriteAction_(action, req);
+  } catch (err) {
+    const res = {
+      ok: false,
+      message: err && err.message ? err.message : String(err)
+    };
+    if (err && err.stale) {
+      res.stale = true;
+      res.data = getAppData(requestedPeriode_(req));
+    }
+    return res;
+  }
+}
+
+function requestedPeriode_(req) {
+  if (!req) return null;
+  if (req.selectedPeriode) return req.selectedPeriode;
+  if (req.payload && req.payload.selectedPeriode) return req.payload.selectedPeriode;
+  return null;
+}
+
+/**
+ * Menjalankan aksi tulis:
+ * - Satu per satu (LockService) agar Suami & Istri tidak saling menimpa.
+ * - Dengan requestId: jika aplikasi mengirim ulang permintaan yang sama
+ *   (misalnya POST sudah tersimpan tapi balasannya gagal sampai, lalu dicoba lagi via GET/JSONP),
+ *   permintaan ulang tidak dijalankan lagi sehingga data tidak tercatat ganda.
+ */
+function runWriteAction_(action, req) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Server sedang sibuk memproses data lain. Silakan coba lagi sebentar.');
+  }
+  try {
+    const cache = CacheService.getScriptCache();
+    const requestId = sanitizeRequestId_(req.requestId);
+    const cacheKey = requestId ? 'req_' + requestId : '';
+
+    if (cacheKey && cache.get(cacheKey)) {
+      const again = getAppData(requestedPeriode_(req));
+      again.duplicateIgnored = true;
+      return again;
+    }
+
+    let result;
+    switch (action) {
+      case 'setSheetActivePeriode':
+        result = setSheetActivePeriode(req.periode);
+        break;
+      case 'addTransaction':
+        result = addTransaction(req.payload);
+        break;
+      case 'updateTransaction':
+        result = updateTransaction(req.payload);
+        break;
+      case 'deleteTransaction':
+        result = deleteTransaction(req.rowNum, req.fp, req.selectedPeriode);
+        break;
+      case 'saveAccount':
+        result = saveAccount(req.payload);
+        break;
+      case 'saveBudgetItem':
+        result = saveBudgetItem(req.payload);
+        break;
+    }
+
+    if (cacheKey && result && result.ok) {
+      cache.put(cacheKey, '1', CONFIG.REQUEST_ID_TTL);
+    }
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Endpoint GET (menangani request dari GitHub Pages via GET / JSONP maupun cek status)
+ */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.data) {
+    const result = handleApiRequest_(e.parameter.data);
+    if (e.parameter.callback) {
+      const cb = String(e.parameter.callback).replace(/[^a-zA-Z0-9_$.]/g, '');
+      return ContentService
+        .createTextOutput(cb + '(' + JSON.stringify(result) + ');')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return jsonResponse_(result);
+  }
+
+  return jsonResponse_({
+    ok: true,
+    service: 'Mencatat Uang API',
+    message: 'Server API aktif. Silakan buka aplikasi melalui link GitHub Pages Anda.'
+  });
+}
+
+/**
+ * Endpoint POST utama untuk semua aksi dari GitHub Pages (index.html)
+ */
+function doPost(e) {
+  const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+  return jsonResponse_(handleApiRequest_(rawBody));
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('💰 Aplikasi Keuangan')
+    .addItem('Info Endpoint API', 'showWebAppInfo_')
+    .addToUi();
+}
+
+function showWebAppInfo_() {
+  const url = ScriptApp.getService().getUrl();
+  const msg = url
+    ? 'URL Endpoint API (/exec):\n' + url + '\n\nTempel URL ini ke variabel DEFAULT_API_URL di file index.html pada GitHub Pages Anda.'
+    : 'Web App belum di-deploy.\nKlik Deploy > New deployment > Web app untuk mendapatkan URL API.';
+  SpreadsheetApp.getUi().alert('Mencatat Uang — API Backend', msg, SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function getSpreadsheet_() {
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+}
+
+function toNumber_(val) {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (val === null || val === undefined || val === '') return 0;
+  const str = String(val).trim();
+  const isNegative = str.indexOf('-') !== -1 || (str.startsWith('(') && str.endsWith(')'));
+  let cleaned = str.replace(/Rp/gi, '').replace(/\s+/g, '').replace(/[()-]/g, '');
+  if (cleaned.indexOf(',') !== -1 && cleaned.indexOf('.') !== -1) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (cleaned.indexOf('.') !== -1) {
+    const parts = cleaned.split('.');
+    if (parts[parts.length - 1].length === 3) {
+      cleaned = cleaned.replace(/\./g, '');
+    }
+  } else if (cleaned.indexOf(',') !== -1) {
+    cleaned = cleaned.replace(',', '.');
+  }
+  const num = parseFloat(cleaned);
+  if (isNaN(num)) return 0;
+  return isNegative ? -Math.abs(num) : num;
+}
+
+function parseDateValue_(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return new Date(val.getFullYear(), val.getMonth(), val.getDate());
+  }
+  if (typeof val === 'number' && val > 20000) {
+    const utcMs = Math.round((val - 25569) * 86400 * 1000);
+    const d = new Date(utcMs);
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  if (typeof val === 'string' && val.trim() !== '') {
+    const s = val.trim();
+    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (m) {
+      return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    }
+    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (m) {
+      return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+    }
+  }
+  return null;
+}
+
+function formatIsoDate_(d) {
+  if (!d) return '';
+  const yyyy = d.getFullYear();
+  const mm = ('0' + (d.getMonth() + 1)).slice(-2);
+  const dd = ('0' + d.getDate()).slice(-2);
+  return yyyy + '-' + mm + '-' + dd;
+}
+
+function formatDisplayDate_(d) {
+  if (!d) return '';
+  const dd = ('0' + d.getDate()).slice(-2);
+  const mm = ('0' + (d.getMonth() + 1)).slice(-2);
+  const yyyy = d.getFullYear();
+  return dd + '/' + mm + '/' + yyyy;
+}
+
+function computePeriodeBuku_(d) {
+  if (!d) return '';
+  let month = d.getMonth();
+  let year = d.getFullYear();
+  if (d.getDate() >= 26) {
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+  }
+  return CONFIG.MONTH_NAMES_ID[month] + ' ' + year;
+}
+
+function periodeToDate_(periodeStr) {
+  if (!periodeStr) return null;
+  const parts = String(periodeStr).trim().split(/\s+/);
+  if (parts.length !== 2) return null;
+  const idx = CONFIG.MONTH_NAMES_ID.indexOf(parts[0]);
+  const yr = parseInt(parts[1], 10);
+  if (idx === -1 || isNaN(yr)) return null;
+  return new Date(yr, idx, 1);
+}
+
+function periodeSortKey_(periodeStr) {
+  const parts = String(periodeStr || '').trim().split(/\s+/);
+  if (parts.length !== 2) return 0;
+  const idx = CONFIG.MONTH_NAMES_ID.indexOf(parts[0]);
+  const yr = parseInt(parts[1], 10);
+  if (idx === -1 || isNaN(yr)) return 0;
+  return yr * 100 + (idx + 1);
+}
+
+/**
+ * Sidik jari (fingerprint) isi satu baris CATATAN_HARIAN.
+ * r = nilai kolom A..L dari satu baris.
+ * Dipakai untuk memastikan baris yang diedit/dihapus masih transaksi yang sama
+ * dengan yang dilihat pengguna (bukan baris lain yang bergeser karena ada penghapusan).
+ */
+function txFingerprint_(r) {
+  const d = parseDateValue_(r[1]);
+  const raw = [
+    d ? formatIsoDate_(d) : String(r[1] || '').trim(),
+    String(r[5] || '').trim(),   // F Pos
+    String(r[6] || '').trim(),   // G Deskripsi
+    String(r[7] || '').trim(),   // H Akun Sumber
+    String(r[8] || '').trim(),   // I Akun Tujuan
+    toNumber_(r[9]),             // J Nominal
+    String(r[10] || '').trim()   // K Dicatat Oleh
+  ].join('|');
+  return Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8)
+  ).slice(0, 16);
+}
+
+/**
+ * Menentukan baris yang benar untuk transaksi yang mau diedit/dihapus.
+ * - Jika baris rowNum masih berisi transaksi yang sama (fingerprint cocok) → pakai baris itu.
+ * - Jika baris sudah bergeser (ada transaksi lain yang dihapus) → cari baris dengan fingerprint sama.
+ * - Jika tidak ketemu, atau ada lebih dari satu yang identik → tolak (stale).
+ */
+function resolveTransactionRow_(catSheet, rowNum, fp) {
+  if (!fp) {
+    throw new Error('Halaman aplikasi masih versi lama. Muat ulang halaman (refresh), lalu coba lagi.');
+  }
+  const lastRow = Math.min(catSheet.getLastRow(), CONFIG.CATATAN_MAX_ROW);
+  if (lastRow < CONFIG.CATATAN_START_ROW) throw staleError_();
+
+  const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, lastRow - CONFIG.CATATAN_START_ROW + 1, 12).getValues();
+  const row = parseInt(rowNum, 10);
+  const idx = row - CONFIG.CATATAN_START_ROW;
+  if (!isNaN(row) && idx >= 0 && idx < vals.length && txFingerprint_(vals[idx]) === fp) {
+    return row;
+  }
+
+  const matches = [];
+  for (let i = 0; i < vals.length; i++) {
+    if (txFingerprint_(vals[i]) === fp) matches.push(CONFIG.CATATAN_START_ROW + i);
+  }
+  if (matches.length === 1) return matches[0];
+  throw staleError_();
+}
+
+/**
+ * Formula standar di CATATAN_HARIAN (pemisah titik koma ';' untuk lokal Indonesia)
+ */
+function formulaPeriodeBuku_(row) {
+  return '=IF(B' + row + '="";"";CHOOSE(MONTH(DATE(YEAR(B' + row + ');MONTH(B' + row + ')+IF(DAY(B' + row + ')>=26;1;0);1));"Jan";"Feb";"Mar";"Apr";"Mei";"Jun";"Jul";"Agu";"Sep";"Okt";"Nov";"Des")&" "&YEAR(DATE(YEAR(B' + row + ');MONTH(B' + row + ')+IF(DAY(B' + row + ')>=26;1;0);1)))';
+}
+
+function formulaTipeTransaksi_(row) {
+  return '=IF(F' + row + '="";"";IF(OR(F' + row + '="Gaji Tgl 26";F' + row + '="Gaji Tgl 1");"Pemasukan";IF(OR(F' + row + '="Tabungan Dana Darurat";F' + row + '="Tabungan Tujuan / Investasi");"Transfer";IF(COUNTIF(ANGGARAN_GAJIAN!$B$7:$B$27;F' + row + ')>0;"Pengeluaran";""))))';
+}
+
+function formulaKantongDigital_(row) {
+  return '=IF(F' + row + '="";"";IF(OR(F' + row + '="Gaji Tgl 26";F' + row + '="Gaji Tgl 1");"Pemasukan Rutin";IFERROR(INDEX(ANGGARAN_GAJIAN!$C$7:$C$27;MATCH(F' + row + ';ANGGARAN_GAJIAN!$B$7:$B$27;0));"")))';
+}
+
+function getAppData(selectedPeriodeParam) {
+  try {
+    const ss = getSpreadsheet_();
+    const dashSheet = ss.getSheetByName(CONFIG.SHEETS.DASHBOARD);
+    const rekSheet = ss.getSheetByName(CONFIG.SHEETS.REKENING);
+    const angSheet = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
+    const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+
+    if (!dashSheet || !rekSheet || !angSheet || !catSheet) {
+      throw new Error('Struktur sheet tidak lengkap. Pastikan sheet DASHBOARD_RINGKASAN, SALDO_REKENING, ANGGARAN_GAJIAN, dan CATATAN_HARIAN tersedia.');
+    }
+
+    const i3Raw = dashSheet.getRange('I3').getValue();
+    const i3Disp = dashSheet.getRange('I3').getDisplayValue().trim();
+    const i3Date = parseDateValue_(i3Raw);
+    const activePeriodeSheet = i3Date
+      ? (CONFIG.MONTH_NAMES_ID[i3Date.getMonth()] + ' ' + i3Date.getFullYear())
+      : (i3Disp || computePeriodeBuku_(new Date()));
+
+    const rekRowsCount = CONFIG.REKENING_END_ROW - CONFIG.REKENING_START_ROW + 1;
+    const rekValues = rekSheet.getRange(CONFIG.REKENING_START_ROW, 2, rekRowsCount, 9).getValues();
+    const accounts = [];
+    const emptyAccountSlots = [];
+    let totalAkumulasiTabungan = 0;
+    let totalSeluruhRekening = 0;
+
+    rekValues.forEach(function (r, idx) {
+      const rowNum = CONFIG.REKENING_START_ROW + idx;
+      const nama = String(r[1] || '').trim();
+      if (!nama) {
+        emptyAccountSlots.push(rowNum);
+        return;
+      }
+      const kategori = String(r[2] || '').trim();
+      const pemilik = String(r[3] || '').trim();
+      const saldoAwal = toNumber_(r[4]);
+      const mutasiMasuk = toNumber_(r[5]);
+      const mutasiKeluar = toNumber_(r[6]);
+      const saldoAkhir = toNumber_(r[7]);
+      const keterangan = String(r[8] || '').trim();
+
+      totalSeluruhRekening += saldoAkhir;
+      if (kategori.toLowerCase() === 'tabungan') {
+        totalAkumulasiTabungan += saldoAkhir;
+      }
+
+      accounts.push({
+        rowNum: rowNum,
+        no: toNumber_(r[0]) || (idx + 1),
+        nama: nama,
+        kategori: kategori,
+        pemilik: pemilik,
+        saldoAwal: saldoAwal,
+        mutasiMasuk: mutasiMasuk,
+        mutasiKeluar: mutasiKeluar,
+        saldoAkhir: saldoAkhir,
+        keterangan: keterangan
+      });
+    });
+
+    const angRowsCount = CONFIG.ANGGARAN_END_ROW - CONFIG.ANGGARAN_START_ROW + 1;
+    const angValues = angSheet.getRange(CONFIG.ANGGARAN_START_ROW, 2, angRowsCount, 7).getValues();
+    const budgetItems = [];
+    const emptyBudgetSlots = [];
+    const posToKantongMap = {};
+
+    angValues.forEach(function (r, idx) {
+      const rowNum = CONFIG.ANGGARAN_START_ROW + idx;
+      const pos = String(r[0] || '').trim();
+      const kantong = String(r[1] || '').trim();
+      if (!pos) {
+        emptyBudgetSlots.push(rowNum);
+        return;
+      }
+      if (pos.toUpperCase().indexOf('TOTAL') === 0) {
+        return;
+      }
+      const alokasi26 = toNumber_(r[2]);
+      const alokasi1 = toNumber_(r[3]);
+      const anggaran = toNumber_(r[4]) || (alokasi26 + alokasi1);
+      const realisasiSheet = toNumber_(r[5]);
+      const sisaSheet = toNumber_(r[6]);
+
+      posToKantongMap[pos] = kantong;
+      budgetItems.push({
+        rowNum: rowNum,
+        pos: pos,
+        kantong: kantong,
+        alokasi26: alokasi26,
+        alokasi1: alokasi1,
+        anggaran: anggaran,
+        realisasiSheet: realisasiSheet,
+        sisaSheet: sisaSheet
+      });
+    });
+
+    const lastRow = catSheet.getLastRow();
+    const scanLimit = Math.min(Math.max(lastRow, CONFIG.CATATAN_START_ROW), CONFIG.CATATAN_MAX_ROW);
+    const numRows = scanLimit - CONFIG.CATATAN_START_ROW + 1;
+    const transactions = [];
+    const periodeSet = {};
+    periodeSet[activePeriodeSheet] = true;
+    const currentCyclePeriode = computePeriodeBuku_(new Date());
+    periodeSet[currentCyclePeriode] = true;
+
+    if (numRows > 0) {
+      const catRange = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, numRows, 12);
+      const catVals = catRange.getValues();
+      const catDisp = catRange.getDisplayValues();
+
+      for (let i = 0; i < catVals.length; i++) {
+        const rowNum = CONFIG.CATATAN_START_ROW + i;
+        const r = catVals[i];
+        const dDisp = catDisp[i];
+
+        const hasDate = r[1] !== '' && r[1] !== null;
+        const hasAmount = r[9] !== '' && r[9] !== null && toNumber_(r[9]) !== 0;
+        const hasDesc = String(r[6] || '').trim() !== '';
+        if (!hasDate && !hasAmount && !hasDesc) continue;
+
+        const parsedDate = parseDateValue_(r[1]);
+        const periode = String(dDisp[2] || r[2] || '').trim() || (parsedDate ? computePeriodeBuku_(parsedDate) : '');
+        if (periode) periodeSet[periode] = true;
+
+        transactions.push({
+          rowNum: rowNum,
+          fp: txFingerprint_(r),
+          no: toNumber_(r[0]) || (transactions.length + 1),
+          tanggal: parsedDate ? formatIsoDate_(parsedDate) : '',
+          tanggalDisplay: parsedDate ? formatDisplayDate_(parsedDate) : String(dDisp[1] || '').trim(),
+          periode: periode,
+          tipe: String(r[3] || '').trim(),
+          kantong: String(r[4] || '').trim(),
+          pos: String(r[5] || '').trim(),
+          deskripsi: String(r[6] || '').trim(),
+          akunSumber: String(r[7] || '').trim(),
+          akunTujuan: String(r[8] || '').trim(),
+          nominal: toNumber_(r[9]),
+          dicatatOleh: String(r[10] || '').trim(),
+          statusValidasi: String(r[11] || '').trim()
+        });
+      }
+    }
+
+    try {
+      const dv = dashSheet.getRange('I3').getDataValidation();
+      if (dv) {
+        const vals = dv.getCriteriaValues()[0];
+        if (Array.isArray(vals)) {
+          vals.forEach(function (v) {
+            if (v) periodeSet[String(v).trim()] = true;
+          });
+        }
+      }
+    } catch (e) {}
+
+    const periodes = Object.keys(periodeSet)
+      .filter(function (p) { return p !== ''; })
+      .sort(function (a, b) { return periodeSortKey_(b) - periodeSortKey_(a); });
+
+    const selectedPeriode = (selectedPeriodeParam && periodeSet[selectedPeriodeParam])
+      ? selectedPeriodeParam
+      : activePeriodeSheet;
+
+    const dashboard = computeDashboard_(selectedPeriode, transactions, budgetItems, totalAkumulasiTabungan, totalSeluruhRekening);
+    const posOptions = buildPosOptions_(budgetItems);
+
+    return {
+      ok: true,
+      spreadsheetName: ss.getName(),
+      activePeriodeSheet: activePeriodeSheet,
+      selectedPeriode: selectedPeriode,
+      periodes: periodes,
+      accounts: accounts,
+      emptyAccountSlots: emptyAccountSlots,
+      budgetItems: budgetItems,
+      emptyBudgetSlots: emptyBudgetSlots,
+      posToKantongMap: posToKantongMap,
+      kantongList: CONFIG.KANTONG_ORDER.slice(),
+      posOptions: posOptions,
+      transactions: transactions,
+      dashboard: dashboard
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err && err.message ? err.message : String(err)
+    };
+  }
+}
+
+function computeDashboard_(selectedPeriode, transactions, budgetItems, totalAkumulasiTabungan, totalSeluruhRekening) {
+  const periodTx = transactions.filter(function (t) {
+    return t.periode === selectedPeriode;
+  });
+
+  let pemasukanPeriode = 0;
+  let pengeluaranKonsumsi = 0;
+  let tabunganPeriode = 0;
+  let transferPeriode = 0;
+
+  const realisasiByKantong = {};
+  const realisasiByPos = {};
+  const pengeluaranSuamiIstri = { Suami: 0, Istri: 0, Lainnya: 0 };
+  const countSuamiIstri = { Suami: 0, Istri: 0, Lainnya: 0 };
+  const dailySpendMap = {};
+
+  periodTx.forEach(function (t) {
+    const nom = t.nominal || 0;
+    if (t.tipe === 'Pemasukan') {
+      pemasukanPeriode += nom;
+    } else if (t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal') {
+      pengeluaranKonsumsi += nom;
+      if (t.tanggal) {
+        dailySpendMap[t.tanggal] = (dailySpendMap[t.tanggal] || 0) + nom;
+      }
+      const oleh = t.dicatatOleh === 'Suami' ? 'Suami' : (t.dicatatOleh === 'Istri' ? 'Istri' : 'Lainnya');
+      pengeluaranSuamiIstri[oleh] += nom;
+      countSuamiIstri[oleh] += 1;
+    } else if (t.tipe === 'Transfer') {
+      transferPeriode += nom;
+    }
+
+    if (t.kantong === 'Tabungan Awal') {
+      tabunganPeriode += nom;
+    }
+    if (t.kantong) {
+      realisasiByKantong[t.kantong] = (realisasiByKantong[t.kantong] || 0) + nom;
+    }
+    if (t.pos) {
+      realisasiByPos[t.pos] = (realisasiByPos[t.pos] || 0) + nom;
+    }
+  });
+
+  const kantongAnggaranMap = {};
+  budgetItems.forEach(function (b) {
+    if (CONFIG.KANTONG_ORDER.indexOf(b.kantong) !== -1) {
+      kantongAnggaranMap[b.kantong] = (kantongAnggaranMap[b.kantong] || 0) + b.anggaran;
+    }
+  });
+
+  let totalAlokasiGaji = 0;
+  let totalRealisasiGaji = 0;
+
+  const kantongSummary = CONFIG.KANTONG_ORDER.map(function (k) {
+    const anggaran = kantongAnggaranMap[k] || 0;
+    const realisasi = realisasiByKantong[k] || 0;
+    const sisa = anggaran - realisasi;
+    const persen = anggaran > 0 ? (realisasi / anggaran) * 100 : 0;
+
+    totalAlokasiGaji += anggaran;
+    totalRealisasiGaji += realisasi;
+
+    const status = resolveKantongStatus_(k, anggaran, realisasi, persen);
+    return {
+      kantong: k,
+      anggaran: anggaran,
+      realisasi: realisasi,
+      sisa: sisa,
+      persen: Math.round(persen * 10) / 10,
+      status: status
+    };
+  });
+
+  const posSummary = budgetItems
+    .filter(function (b) {
+      return CONFIG.KANTONG_ORDER.indexOf(b.kantong) !== -1;
+    })
+    .map(function (b) {
+      const realisasi = realisasiByPos[b.pos] || 0;
+      const sisa = b.anggaran - realisasi;
+      const persen = b.anggaran > 0 ? (realisasi / b.anggaran) * 100 : 0;
+      const status = resolveKantongStatus_(b.kantong, b.anggaran, realisasi, persen);
+      return {
+        rowNum: b.rowNum,
+        pos: b.pos,
+        kantong: b.kantong,
+        alokasi26: b.alokasi26,
+        alokasi1: b.alokasi1,
+        anggaran: b.anggaran,
+        realisasi: realisasi,
+        sisa: sisa,
+        persen: Math.round(persen * 10) / 10,
+        status: status
+      };
+    });
+
+  const targetTabungan = kantongAnggaranMap['Tabungan Awal'] || 0;
+  const sisaTargetTabungan = Math.max(0, targetTabungan - tabunganPeriode);
+
+  const dailyTrend = Object.keys(dailySpendMap)
+    .sort()
+    .map(function (iso) {
+      const parts = iso.split('-');
+      return {
+        iso: iso,
+        label: parts[2] + '/' + parts[1],
+        total: dailySpendMap[iso]
+      };
+    });
+
+  return {
+    kpi: {
+      pemasukanPeriode: pemasukanPeriode,
+      pengeluaranKonsumsi: pengeluaranKonsumsi,
+      tabunganPeriode: tabunganPeriode,
+      targetTabungan: targetTabungan,
+      sisaTargetTabungan: sisaTargetTabungan,
+      totalAkumulasiTabungan: totalAkumulasiTabungan,
+      totalSeluruhRekening: totalSeluruhRekening,
+      totalAlokasiGaji: totalAlokasiGaji,
+      totalRealisasiGaji: totalRealisasiGaji,
+      sisaAlokasiGaji: totalAlokasiGaji - totalRealisasiGaji,
+      persenAlokasi: totalAlokasiGaji > 0 ? Math.round((totalRealisasiGaji / totalAlokasiGaji) * 1000) / 10 : 0,
+      jumlahTransaksi: periodTx.length,
+      transferPeriode: transferPeriode
+    },
+    kantongSummary: kantongSummary,
+    posSummary: posSummary,
+    suamiIstri: {
+      pengeluaran: pengeluaranSuamiIstri,
+      count: countSuamiIstri
+    },
+    dailyTrend: dailyTrend
+  };
+}
+
+function resolveKantongStatus_(kantong, anggaran, realisasi, persen) {
+  if (kantong === 'Tabungan Awal') {
+    if (realisasi > anggaran) return 'Over Budget';
+    if (realisasi === anggaran && anggaran > 0) return 'Tercapai';
+    if (realisasi > 0) return 'On Track';
+    return 'Belum Ada';
+  }
+  if (kantong === 'Tagihan Tetap') {
+    if (realisasi > anggaran) return 'Over Budget';
+    if (realisasi === anggaran && anggaran > 0) return 'Lunas';
+    if (realisasi > 0) return 'Sebagian';
+    return 'Belum Bayar';
+  }
+  if (kantong === 'Keluarga & Sosial') {
+    if (realisasi > anggaran) return 'Over Budget';
+    if (realisasi === anggaran && anggaran > 0) return 'Tersalurkan';
+    if (realisasi > 0) return 'Sebagian';
+    return 'Belum Salur';
+  }
+  if (kantong === 'Sinking Fund') {
+    if (realisasi > anggaran) return 'Over Budget';
+    if (realisasi === anggaran && anggaran > 0) return 'Tercapai';
+    if (realisasi > 0) return 'Sebagian';
+    return 'Aman';
+  }
+  if (realisasi > anggaran) return 'Over Budget';
+  if (persen >= 80) return 'Perhatian';
+  return 'Aman';
+}
+
+function buildPosOptions_(budgetItems) {
+  const options = [];
+  const seen = {};
+  budgetItems.forEach(function (b) {
+    if (!b.pos || seen[b.pos]) return;
+    seen[b.pos] = true;
+    let defaultTipe = 'Pengeluaran';
+    let defaultKantong = b.kantong;
+    if (b.pos === 'Gaji Tgl 26' || b.pos === 'Gaji Tgl 1') {
+      defaultTipe = 'Pemasukan';
+      defaultKantong = 'Pemasukan Rutin';
+    } else if (b.pos === 'Tabungan Dana Darurat' || b.pos === 'Tabungan Tujuan / Investasi') {
+      defaultTipe = 'Transfer';
+    } else if (b.pos === 'Gaji') {
+      defaultTipe = 'Pemasukan';
+      defaultKantong = 'Pemasukan Rutin';
+    }
+    options.push({ pos: b.pos, kantong: defaultKantong, tipe: defaultTipe });
+  });
+
+  if (!seen['Pemasukan Tambahan']) {
+    options.push({ pos: 'Pemasukan Tambahan', kantong: 'Pemasukan Tambahan', tipe: 'Pemasukan' });
+  }
+  if (!seen['Transfer Antar Akun']) {
+    options.push({ pos: 'Transfer Antar Akun', kantong: 'Transfer Antar Akun', tipe: 'Transfer' });
+  }
+  return options;
+}
+
+function resolveTipeAndKantongWriteMode_(pos, tipe, kantong, posToKantongMap) {
+  let formulaTipe = '';
+  let formulaKantong = '';
+
+  if (pos === 'Gaji Tgl 26' || pos === 'Gaji Tgl 1') {
+    formulaTipe = 'Pemasukan';
+    formulaKantong = 'Pemasukan Rutin';
+  } else if (pos === 'Tabungan Dana Darurat' || pos === 'Tabungan Tujuan / Investasi') {
+    formulaTipe = 'Transfer';
+    formulaKantong = posToKantongMap[pos] || 'Tabungan Awal';
+  } else if (pos && posToKantongMap.hasOwnProperty(pos)) {
+    formulaTipe = 'Pengeluaran';
+    formulaKantong = posToKantongMap[pos] || '';
+  }
+
+  return {
+    useFormulaTipe: Boolean(pos && formulaTipe === tipe),
+    useFormulaKantong: Boolean(pos && formulaKantong === kantong)
+  };
+}
+
+function findFirstEmptyCatatanRow_(catSheet) {
+  const maxCheck = Math.min(catSheet.getMaxRows(), CONFIG.CATATAN_MAX_ROW);
+  const count = maxCheck - CONFIG.CATATAN_START_ROW + 1;
+  if (count <= 0) throw new Error('Kapasitas baris CATATAN_HARIAN penuh.');
+  const colBVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, count, 1).getValues();
+  const colJVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 10, count, 1).getValues();
+  for (let i = 0; i < count; i++) {
+    const bEmpty = colBVals[i][0] === '' || colBVals[i][0] === null;
+    const jEmpty = colJVals[i][0] === '' || colJVals[i][0] === null;
+    if (bEmpty && jEmpty) {
+      return CONFIG.CATATAN_START_ROW + i;
+    }
+  }
+  throw new Error('Tidak ditemukan baris kosong di CATATAN_HARIAN.');
+}
+
+function getPosToKantongMap_(angSheet) {
+  const count = CONFIG.ANGGARAN_END_ROW - CONFIG.ANGGARAN_START_ROW + 1;
+  const vals = angSheet.getRange(CONFIG.ANGGARAN_START_ROW, 2, count, 2).getValues();
+  const map = {};
+  vals.forEach(function (r) {
+    const pos = String(r[0] || '').trim();
+    const kantong = String(r[1] || '').trim();
+    if (pos && pos.toUpperCase().indexOf('TOTAL') !== 0) map[pos] = kantong;
+  });
+  return map;
+}
+
+// Catatan: fungsi-fungsi tulis di bawah dipanggil lewat runWriteAction_, yang sudah memegang lock.
+
+function addTransaction(payload) {
+  validateTransactionPayload_(payload);
+
+  const ss = getSpreadsheet_();
+  const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+  const angSheet = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
+  const posToKantongMap = getPosToKantongMap_(angSheet);
+
+  const row = findFirstEmptyCatatanRow_(catSheet);
+  writeTransactionRow_(catSheet, row, payload, posToKantongMap);
+
+  SpreadsheetApp.flush();
+  const dateObj = parseDateValue_(payload.tanggal);
+  const targetPeriode = payload.selectedPeriode || computePeriodeBuku_(dateObj);
+  return getAppData(targetPeriode);
+}
+
+function updateTransaction(payload) {
+  validateTransactionPayload_(payload);
+
+  const ss = getSpreadsheet_();
+  const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+  const angSheet = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
+  const posToKantongMap = getPosToKantongMap_(angSheet);
+
+  const row = resolveTransactionRow_(catSheet, payload.rowNum, payload.fp);
+  writeTransactionRow_(catSheet, row, payload, posToKantongMap);
+
+  SpreadsheetApp.flush();
+  const dateObj = parseDateValue_(payload.tanggal);
+  const targetPeriode = payload.selectedPeriode || computePeriodeBuku_(dateObj);
+  return getAppData(targetPeriode);
+}
+
+function validateTransactionPayload_(p) {
+  if (!p) throw new Error('Data transaksi kosong.');
+  const d = parseDateValue_(p.tanggal);
+  if (!d) throw new Error('Tanggal transaksi tidak valid.');
+  const tipe = String(p.tipe || '').trim();
+  if (['Pemasukan', 'Pengeluaran', 'Transfer'].indexOf(tipe) === -1) {
+    throw new Error('Tipe transaksi harus Pemasukan, Pengeluaran, atau Transfer.');
+  }
+  const nominal = toNumber_(p.nominal);
+  if (nominal <= 0) throw new Error('Nominal harus lebih besar dari 0.');
+  const akunSumber = String(p.akunSumber || '').trim();
+  const akunTujuan = String(p.akunTujuan || '').trim();
+  if (tipe === 'Transfer') {
+    if (!akunSumber || !akunTujuan) throw new Error('Akun Sumber dan Akun Tujuan wajib diisi.');
+    if (akunSumber === akunTujuan) throw new Error('Akun Sumber dan Akun Tujuan tidak boleh sama.');
+  } else {
+    if (!akunSumber && !akunTujuan) throw new Error('Akun / Dompet Sumber wajib dipilih.');
+  }
+  const oleh = String(p.dicatatOleh || '').trim();
+  if (!oleh) throw new Error('Profil pencatat (Suami / Istri) wajib dipilih.');
+}
+
+function writeTransactionRow_(catSheet, row, p, posToKantongMap) {
+  const dateObj = parseDateValue_(p.tanggal);
+  const tipe = String(p.tipe || '').trim();
+  const kantong = String(p.kantong || '').trim();
+  const pos = String(p.pos || '').trim();
+  const deskripsi = String(p.deskripsi || '').trim();
+  const akunSumber = String(p.akunSumber || '').trim();
+  const akunTujuan = tipe === 'Transfer' ? String(p.akunTujuan || '').trim() : '';
+  const nominal = toNumber_(p.nominal);
+  const dicatatOleh = String(p.dicatatOleh || '').trim();
+
+  catSheet.getRange(row, 2).setValue(dateObj).setNumberFormat('dd/MM/yyyy');
+  catSheet.getRange(row, 3).setFormula(formulaPeriodeBuku_(row));
+
+  const mode = resolveTipeAndKantongWriteMode_(pos, tipe, kantong, posToKantongMap);
+  if (mode.useFormulaTipe) {
+    catSheet.getRange(row, 4).setFormula(formulaTipeTransaksi_(row));
+  } else {
+    catSheet.getRange(row, 4).setValue(tipe);
+  }
+
+  if (mode.useFormulaKantong) {
+    catSheet.getRange(row, 5).setFormula(formulaKantongDigital_(row));
+  } else {
+    catSheet.getRange(row, 5).setValue(kantong);
+  }
+
+  catSheet.getRange(row, 6, 1, 6).setValues([[
+    pos,
+    deskripsi,
+    akunSumber,
+    akunTujuan,
+    nominal,
+    dicatatOleh
+  ]]);
+  catSheet.getRange(row, 10).setNumberFormat('"Rp"#,##0');
+}
+
+function deleteTransaction(rowNum, fp, selectedPeriode) {
+  const ss = getSpreadsheet_();
+  const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+
+  const row = resolveTransactionRow_(catSheet, rowNum, fp);
+
+  const lastSheetRow = Math.min(catSheet.getLastRow(), CONFIG.CATATAN_MAX_ROW);
+  let lastDataRow = CONFIG.CATATAN_START_ROW - 1;
+  if (lastSheetRow >= CONFIG.CATATAN_START_ROW) {
+    const checkVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, lastSheetRow - CONFIG.CATATAN_START_ROW + 1, 9).getValues();
+    for (let i = checkVals.length - 1; i >= 0; i--) {
+      const b = checkVals[i][0];
+      const g = checkVals[i][5];
+      const j = checkVals[i][8];
+      if ((b !== '' && b !== null) || String(g || '').trim() !== '' || (j !== '' && j !== null && toNumber_(j) !== 0)) {
+        lastDataRow = CONFIG.CATATAN_START_ROW + i;
+        break;
+      }
+    }
+  }
+
+  if (row > lastDataRow) throw staleError_();
+
+  if (row < lastDataRow) {
+    // Geser semua baris di bawahnya naik satu baris (kolom B..K) dalam SATU operasi.
+    // copyTo ikut menyesuaikan rumus relatif (C, D, E) ke baris barunya, persis seperti
+    // menulis ulang formulaPeriodeBuku_/formulaTipeTransaksi_/formulaKantongDigital_ per baris,
+    // tetapi jauh lebih cepat untuk data yang banyak.
+    const shiftCount = lastDataRow - row;
+    catSheet.getRange(row + 1, 2, shiftCount, 10).copyTo(catSheet.getRange(row, 2, shiftCount, 10));
+  }
+
+  catSheet.getRange(lastDataRow, 2).clearContent();
+  catSheet.getRange(lastDataRow, 3).setFormula(formulaPeriodeBuku_(lastDataRow));
+  catSheet.getRange(lastDataRow, 4).setFormula(formulaTipeTransaksi_(lastDataRow));
+  catSheet.getRange(lastDataRow, 5).setFormula(formulaKantongDigital_(lastDataRow));
+  catSheet.getRange(lastDataRow, 6, 1, 6).clearContent();
+
+  SpreadsheetApp.flush();
+  return getAppData(selectedPeriode);
+}
+
+function saveAccount(payload) {
+  const nama = String(payload.nama || '').trim();
+  const kategori = String(payload.kategori || '').trim();
+  const pemilik = String(payload.pemilik || '').trim();
+  const saldoAwal = toNumber_(payload.saldoAwal);
+  const keterangan = String(payload.keterangan || '').trim();
+
+  if (!nama) throw new Error('Nama Rekening / Dompet wajib diisi.');
+  if (!kategori) throw new Error('Kategori Akun wajib dipilih.');
+  if (!pemilik) throw new Error('Pemilik Akun wajib dipilih.');
+
+  const ss = getSpreadsheet_();
+  const rekSheet = ss.getSheetByName(CONFIG.SHEETS.REKENING);
+  let targetRow = parseInt(payload.rowNum, 10);
+
+  if (isNaN(targetRow) || targetRow < CONFIG.REKENING_START_ROW || targetRow > CONFIG.REKENING_END_ROW) {
+    const count = CONFIG.REKENING_END_ROW - CONFIG.REKENING_START_ROW + 1;
+    const names = rekSheet.getRange(CONFIG.REKENING_START_ROW, 3, count, 1).getValues();
+    targetRow = -1;
+    for (let i = 0; i < names.length; i++) {
+      if (String(names[i][0] || '').trim() === '') {
+        targetRow = CONFIG.REKENING_START_ROW + i;
+        break;
+      }
+    }
+    if (targetRow === -1) throw new Error('Slot rekening maksimal 12 akun sudah penuh.');
+  }
+
+  rekSheet.getRange(targetRow, 3, 1, 4).setValues([[nama, kategori, pemilik, saldoAwal]]);
+  rekSheet.getRange(targetRow, 6).setNumberFormat('"Rp"#,##0');
+  rekSheet.getRange(targetRow, 10).setValue(keterangan);
+
+  syncAccountDropdownValidation_(ss, rekSheet);
+
+  SpreadsheetApp.flush();
+  return getAppData(payload.selectedPeriode);
+}
+
+function syncAccountDropdownValidation_(ss, rekSheet) {
+  try {
+    const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+    const count = CONFIG.REKENING_END_ROW - CONFIG.REKENING_START_ROW + 1;
+    const names = rekSheet.getRange(CONFIG.REKENING_START_ROW, 3, count, 1).getValues()
+      .map(function (r) { return String(r[0] || '').trim(); })
+      .filter(function (s) { return s !== ''; });
+    if (names.length === 0) return;
+
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(names, true)
+      .setAllowInvalid(true)
+      .build();
+    const rowSpan = CONFIG.CATATAN_MAX_ROW - CONFIG.CATATAN_START_ROW + 1;
+    catSheet.getRange(CONFIG.CATATAN_START_ROW, 8, rowSpan, 2).setDataValidation(rule);
+  } catch (e) {}
+}
+
+function saveBudgetItem(payload) {
+  const pos = String(payload.pos || '').trim();
+  const kantong = String(payload.kantong || '').trim();
+  const alokasi26 = toNumber_(payload.alokasi26);
+  const alokasi1 = toNumber_(payload.alokasi1);
+
+  if (!pos) throw new Error('Nama Pos Anggaran wajib diisi.');
+  if (!kantong) throw new Error('Kantong Digital wajib dipilih.');
+  if (alokasi26 < 0 || alokasi1 < 0) throw new Error('Nominal alokasi tidak boleh negatif.');
+
+  const ss = getSpreadsheet_();
+  const angSheet = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
+  let targetRow = parseInt(payload.rowNum, 10);
+
+  if (isNaN(targetRow) || targetRow < CONFIG.ANGGARAN_START_ROW || targetRow > CONFIG.ANGGARAN_END_ROW) {
+    const count = CONFIG.ANGGARAN_END_ROW - CONFIG.ANGGARAN_START_ROW + 1;
+    const posVals = angSheet.getRange(CONFIG.ANGGARAN_START_ROW, 2, count, 1).getValues();
+    targetRow = -1;
+    for (let i = 0; i < posVals.length; i++) {
+      if (String(posVals[i][0] || '').trim() === '') {
+        targetRow = CONFIG.ANGGARAN_START_ROW + i;
+        break;
+      }
+    }
+    if (targetRow === -1) throw new Error('Slot Pos Anggaran di ANGGARAN_GAJIAN sudah penuh.');
+  }
+
+  angSheet.getRange(targetRow, 2, 1, 4).setValues([[pos, kantong, alokasi26, alokasi1]]);
+  angSheet.getRange(targetRow, 4, 1, 2).setNumberFormat('"Rp"#,##0');
+
+  syncPosDropdownValidation_(ss, angSheet);
+
+  SpreadsheetApp.flush();
+  return getAppData(payload.selectedPeriode);
+}
+
+function syncPosDropdownValidation_(ss, angSheet) {
+  try {
+    const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+    const count = CONFIG.ANGGARAN_END_ROW - CONFIG.ANGGARAN_START_ROW + 1;
+    const posList = angSheet.getRange(CONFIG.ANGGARAN_START_ROW, 2, count, 1).getValues()
+      .map(function (r) { return String(r[0] || '').trim(); })
+      .filter(function (s) { return s !== '' && s.toUpperCase().indexOf('TOTAL') !== 0; });
+    if (posList.indexOf('Pemasukan Tambahan') === -1) posList.push('Pemasukan Tambahan');
+    if (posList.indexOf('Transfer Antar Akun') === -1) posList.push('Transfer Antar Akun');
+
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(posList, true)
+      .setAllowInvalid(true)
+      .build();
+    const rowSpan = CONFIG.CATATAN_MAX_ROW - CONFIG.CATATAN_START_ROW + 1;
+    catSheet.getRange(CONFIG.CATATAN_START_ROW, 6, rowSpan, 1).setDataValidation(rule);
+  } catch (e) {}
+}
+
+function setSheetActivePeriode(periodeStr) {
+  const d = periodeToDate_(periodeStr);
+  if (!d) throw new Error('Format periode tidak valid: ' + periodeStr);
+
+  const ss = getSpreadsheet_();
+  const dashSheet = ss.getSheetByName(CONFIG.SHEETS.DASHBOARD);
+  const cell = dashSheet.getRange('I3');
+
+  try {
+    cell.setValue(d);
+  } catch (e) {
+    try {
+      cell.setValue(periodeStr);
+    } catch (e2) {
+      throw new Error('Periode "' + periodeStr + '" belum ada di daftar dropdown DASHBOARD_RINGKASAN!I3.');
+    }
+  }
+
+  SpreadsheetApp.flush();
+  return getAppData(periodeStr);
+}
