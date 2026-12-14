@@ -1,0 +1,91 @@
+# Deploy otomatis backend Apps Script (apps-script/Code.gs) setiap ada perubahan di branch main.
+#
+# Butuh 3 repository secret (Settings → Secrets and variables → Actions):
+#   CLASPRC_JSON              isi file ~/.clasprc.json hasil `clasp login`
+#   APPS_SCRIPT_ID            Script ID (Apps Script → Project Settings → IDs)
+#   APPS_SCRIPT_DEPLOYMENT_ID ID deployment Web App (bagian AKfycb... dari URL /exec)
+#
+# URL /exec TIDAK berubah: workflow memperbarui deployment yang sudah ada ke versi baru.
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '.github/workflows/deploy-apps-script.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-apps-script
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Pasang clasp
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Siapkan kredensial dan konfigurasi proyek
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+          APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: |
+          missing=""
+          [ -z "$CLASPRC_JSON" ] && missing="$missing CLASPRC_JSON"
+          [ -z "$APPS_SCRIPT_ID" ] && missing="$missing APPS_SCRIPT_ID"
+          [ -z "$APPS_SCRIPT_DEPLOYMENT_ID" ] && missing="$missing APPS_SCRIPT_DEPLOYMENT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Secret belum diisi:$missing (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"apps-script"}\n' "$APPS_SCRIPT_ID" > .clasp.json
+          # Proyek sementara untuk membaca isi Apps Script yang sedang aktif.
+          mkdir -p "$RUNNER_TEMP/remote"
+          printf '{"scriptId":"%s","rootDir":"%s"}\n' "$APPS_SCRIPT_ID" "$RUNNER_TEMP/remote" > "$RUNNER_TEMP/remote.clasp.json"
+
+      - name: Ambil manifest aktif & cek file di Apps Script
+        run: |
+          clasp -P "$RUNNER_TEMP/remote.clasp.json" pull
+          echo "File di Apps Script saat ini:"; ls -1 "$RUNNER_TEMP/remote"
+          # clasp push menghapus file Apps Script yang tidak ada di folder apps-script/.
+          # Hentikan deploy jika ada file lain, supaya tidak ada kode yang hilang.
+          extra=""
+          for f in "$RUNNER_TEMP"/remote/*; do
+            base=$(basename "$f"); name="${base%.*}"
+            [ "$name" = "appsscript" ] && continue
+            if ! ls apps-script/"$name".* >/dev/null 2>&1; then extra="$extra $base"; fi
+          done
+          if [ -n "$extra" ]; then
+            echo "::error::File ini ada di Apps Script tapi tidak ada di folder apps-script/ repo:$extra. Tambahkan dulu ke repo agar tidak terhapus."
+            exit 1
+          fi
+          # Pakai manifest (zona waktu, pengaturan Web App, scope) yang sedang aktif apa adanya,
+          # kecuali repo menyediakan apps-script/appsscript.json sendiri.
+          if [ ! -f apps-script/appsscript.json ]; then
+            cp "$RUNNER_TEMP/remote/appsscript.json" apps-script/appsscript.json
+          fi
+
+      - name: Push kode ke Apps Script
+        run: clasp push --force
+
+      - name: Perbarui deployment Web App (URL tetap)
+        env:
+          APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: clasp redeploy "$APPS_SCRIPT_DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
+
+      - name: Hapus kredensial
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
