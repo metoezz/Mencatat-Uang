@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Mencatat Uang — Keuangan Rumah Tangga</title>
+  <meta name="theme-color" content="#f4f6f5" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0c1512" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Mencatat Uang" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -695,6 +704,76 @@
       }
     }
     @keyframes sheetUp { from { transform: translateY(40px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+    /* ===================== TAHAP 2 ===================== */
+    :root { color-scheme: light dark; }
+
+    /* Ringkasan kecil (Anggaran) */
+    .mini-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 20px; }
+    .mini-sum > div { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px; }
+    .mini-sum .lbl { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .mini-sum .val { font-size: 14px; font-weight: 800; margin-top: 2px; }
+
+    .group-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 8px; }
+    .group-head .cat-ico { width: 30px; height: 30px; border-radius: 10px; }
+    .group-head .cat-ico .ico { width: 16px; height: 16px; }
+    .group-head .g-name { flex: 1; font-size: 14px; font-weight: 800; }
+    .group-head .g-total { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .b-row { padding: 13px 16px; cursor: pointer; transition: background 0.15s; }
+    .b-row + .b-row { border-top: 1px solid var(--border); }
+    .b-row:hover, .b-row:active { background: var(--surface-2); }
+    .b-alloc { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
+    /* Rekening */
+    .hero.blue { background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #60a5fa 140%); box-shadow: 0 14px 30px rgba(37, 99, 235, 0.25); }
+    .hero-row { display: flex; gap: 18px; margin-top: 12px; font-size: 12px; opacity: 0.95; }
+    .hero-row strong { display: block; font-size: 15px; }
+    .acc-flow { font-size: 10.5px; margin-top: 2px; text-align: right; white-space: nowrap; }
+
+    /* Input nominal */
+    .amount-wrap {
+      display: flex; align-items: center; gap: 8px; padding: 6px 14px;
+      border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface);
+    }
+    .amount-wrap:focus-within { border-color: var(--primary); }
+    .amount-wrap span { font-size: 18px; font-weight: 800; color: var(--text-muted); }
+    .amount-wrap input { border: none; outline: none; background: transparent; width: 100%; font-size: 24px; font-weight: 800; color: var(--text); padding: 6px 0; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip {
+      padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+      font-size: 12px; font-weight: 700; color: var(--text); cursor: pointer;
+    }
+    .chip:active { transform: scale(0.96); }
+    .chip.ghost { color: var(--text-muted); }
+
+    /* Mode gelap: mengikuti pengaturan HP */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c1512; --surface: #131e1a; --surface-2: #1a2722; --border: #26352f;
+        --text: #e7f0eb; --text-muted: #93a69c;
+        --primary: #14b8a6; --primary-dark: #5eead4; --primary-soft: rgba(20, 184, 166, 0.16);
+        --emerald-soft: rgba(16, 185, 129, 0.16); --amber-soft: rgba(245, 158, 11, 0.16);
+        --rose-soft: rgba(244, 63, 94, 0.16); --blue-soft: rgba(59, 130, 246, 0.16);
+        --shadow-sm: none; --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+      .topbar { background: rgba(19, 30, 26, 0.9); }
+      .bottom-nav { background: rgba(19, 30, 26, 0.92); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+      .auth-screen { background: radial-gradient(circle at top right, #123a2f 0%, var(--bg) 55%); }
+      .pin-input:focus, .api-box input { background: var(--surface); }
+      .k-track, .progress-track, .split-bar { background: #26352f; }
+      .btn-primary { background: #0f766e; }
+      .btn-primary:hover:not(:disabled) { background: #0d9488; }
+      .btn-danger:hover { background: rgba(244, 63, 94, 0.25); }
+      .badge-emerald { color: #6ee7b7; } .badge-amber { color: #fcd34d; }
+      .badge-rose { color: #fda4af; } .badge-blue { color: #93c5fd; }
+      .badge-slate { background: #26352f; color: #cbd5e1; }
+      .text-emerald { color: #34d399; } .text-rose { color: #fb7185; } .text-primary { color: #2dd4bf; }
+      .seg-btn.active { color: #5eead4; }
+      .loading-overlay { background: rgba(12, 21, 18, 0.72); color: #5eead4; }
+      .modal-backdrop { background: rgba(0, 0, 0, 0.6); }
+      .toast { background: #e7f0eb; color: #0c1512; }
+      .hero, .hero.blue, .nav-fab { box-shadow: none; }
+      .cat-ico, .stat-ico { filter: brightness(1.7) saturate(1.1); }
+    }
   </style>
 </head>
 <body>
@@ -841,62 +920,28 @@
       <section id="tab-anggaran" class="hidden">
         <div class="section-head">
           <div>
-            <h2>Anggaran Gajian & Pos</h2>
-            <p>Alokasi Gaji Tgl 26 & Gaji Tgl 1 per pos anggaran</p>
+            <h2>Anggaran</h2>
+            <p>Alokasi gaji tgl 26 & tgl 1 per pos</p>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="openBudgetModal()">+ Tambah Pos Anggaran</button>
+          <button class="btn btn-primary btn-sm" onclick="openBudgetModal()">+ Pos Baru</button>
         </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Pos Anggaran</th>
-                <th>Kantong Digital</th>
-                <th class="text-right">Gaji Tgl 26</th>
-                <th class="text-right">Gaji Tgl 1</th>
-                <th class="text-right">Total Anggaran</th>
-                <th class="text-right">Realisasi</th>
-                <th class="text-right">Sisa</th>
-                <th>Status</th>
-                <th class="text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="budgetTableBody"></tbody>
-          </table>
-        </div>
+        <div class="mini-sum" id="budgetSummary"></div>
+        <div id="budgetList"></div>
       </section>
 
       <!-- TAB 4: REKENING -->
       <section id="tab-rekening" class="hidden">
         <div class="section-head">
           <div>
-            <h2>Saldo Rekening & Dompet</h2>
-            <p>Monitoring saldo awal, mutasi masuk/keluar, dan saldo akhir</p>
+            <h2>Rekening & Dompet</h2>
+            <p>Saldo akhir dan mutasi masuk/keluar</p>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="openAccountModal()">+ Tambah Rekening</button>
+          <button class="btn btn-primary btn-sm" onclick="openAccountModal()">+ Rekening</button>
         </div>
 
-        <div class="kpi-grid" id="accountKpiGrid" style="margin-bottom: 14px;"></div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Nama Rekening / Dompet</th>
-                <th>Kategori</th>
-                <th>Pemilik</th>
-                <th class="text-right">Saldo Awal</th>
-                <th class="text-right">Masuk</th>
-                <th class="text-right">Keluar</th>
-                <th class="text-right">Saldo Akhir</th>
-                <th>Keterangan</th>
-                <th class="text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="accountTableBody"></tbody>
-          </table>
-        </div>
+        <div id="accountHero"></div>
+        <div class="list-card" id="accountList"></div>
       </section>
     </main>
 
@@ -934,9 +979,19 @@
             <input type="date" id="txTanggal" class="input" required />
           </div>
 
-          <div class="form-group">
-            <label for="txNominal">Nominal (Rp)</label>
-            <input type="number" id="txNominal" class="input num" min="1" step="any" placeholder="50000" required />
+          <div class="form-group full">
+            <label for="txNominal">Nominal</label>
+            <div class="amount-wrap">
+              <span>Rp</span>
+              <input type="text" id="txNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" required />
+            </div>
+            <div class="chips">
+              <button type="button" class="chip" data-add="10000">+10rb</button>
+              <button type="button" class="chip" data-add="20000">+20rb</button>
+              <button type="button" class="chip" data-add="50000">+50rb</button>
+              <button type="button" class="chip" data-add="100000">+100rb</button>
+              <button type="button" class="chip ghost" data-add="0">Hapus</button>
+            </div>
           </div>
 
           <div class="form-group full">
@@ -1022,7 +1077,7 @@
 
           <div class="form-group full">
             <label for="accSaldoAwal">Saldo Awal (Rp)</label>
-            <input type="number" id="accSaldoAwal" class="input num" step="any" value="0" required />
+            <input type="text" id="accSaldoAwal" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
           </div>
 
           <div class="form-group full">
@@ -1061,12 +1116,12 @@
 
           <div class="form-group">
             <label for="budAlokasi26">Alokasi Gaji Tgl 26 (Rp)</label>
-            <input type="number" id="budAlokasi26" class="input num" min="0" step="any" value="0" required />
+            <input type="text" id="budAlokasi26" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
           </div>
 
           <div class="form-group">
             <label for="budAlokasi1">Alokasi Gaji Tgl 1 (Rp)</label>
-            <input type="number" id="budAlokasi1" class="input num" min="0" step="any" value="0" required />
+            <input type="text" id="budAlokasi1" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
           </div>
         </div>
 
@@ -1130,6 +1185,7 @@
       'circle-dollar-sign': "<circle cx='12' cy='12' r='10'/><path d='M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8'/><path d='M12 18V6'/>",
       'trending-up': "<path d='M16 7h6v6'/><path d='m22 7-8.5 8.5-5-5L2 17'/>",
       'trending-down': "<path d='M16 17h6v-6'/><path d='m22 17-8.5-8.5-5 5L2 7'/>",
+      'banknote': "<rect width='20' height='12' x='2' y='6' rx='2'/><circle cx='12' cy='12' r='2'/><path d='M6 12h.01M18 12h.01'/>",
       'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
     };
 
@@ -1163,7 +1219,7 @@
     }
 
     function catIcon(style) {
-      return `<div class="cat-ico" style="background:${style.bg}; color:${style.fg};">${icon(style.icon)}</div>`;
+      return `<div class="cat-ico" style="color:${style.fg}; background:color-mix(in srgb, ${style.fg} 15%, transparent);">${icon(style.icon)}</div>`;
     }
 
     function formatRpShort(num) {
@@ -1191,6 +1247,38 @@
       const [y, m, d] = iso.split('-').map(Number);
       const label = new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
       return y !== today.getFullYear() ? label + ' ' + y : label;
+    }
+
+    // ---------- Input uang berformat (Rp 150.000) ----------
+    function parseMoney(str) {
+      const raw = String(str || '').trim();
+      const neg = raw.startsWith('-');
+      const digits = raw.replace(/[^\d]/g, '');
+      const n = digits ? parseInt(digits, 10) : 0;
+      return neg ? -n : n;
+    }
+
+    function formatMoneyInput(n) {
+      const val = Number(n) || 0;
+      return (val < 0 ? '-' : '') + Math.abs(Math.round(val)).toLocaleString('id-ID');
+    }
+
+    function getMoney(id) { return parseMoney(document.getElementById(id).value); }
+
+    function setMoney(id, n) {
+      document.getElementById(id).value = n ? formatMoneyInput(n) : (id === 'txNominal' ? '' : '0');
+    }
+
+    const ACCOUNT_STYLE = {
+      'operasional': { icon: 'credit-card', fg: '#2563eb' },
+      'tabungan': { icon: 'piggy-bank', fg: '#0f766e' },
+      'e-wallet': { icon: 'wallet', fg: '#9333ea' },
+      'tunai': { icon: 'banknote', fg: '#16a34a' },
+      'investasi': { icon: 'trending-up', fg: '#ea580c' }
+    };
+
+    function accountStyle(kategori) {
+      return ACCOUNT_STYLE[String(kategori || '').toLowerCase()] || { icon: 'landmark', fg: '#475569' };
     }
 
     // Opsional: isi URL Web App /exec di bawah jika ingin tertanam permanen di file HTML
@@ -1434,7 +1522,7 @@
 
       const stat = (ic, fg, bg, label, value, valueCls, foot) => `
         <div class="stat">
-          <div class="stat-ico" style="background:${bg}; color:${fg};">${icon(ic)}</div>
+          <div class="stat-ico" style="color:${fg}; background:color-mix(in srgb, ${fg} 15%, transparent);">${icon(ic)}</div>
           <div class="stat-label">${label}</div>
           <div class="stat-value num ${valueCls || ''}">${value}</div>
           <div class="stat-foot">${foot}</div>
@@ -1590,68 +1678,88 @@
 
     function renderBudgets() {
       const posSummary = (appState.dashboard && appState.dashboard.posSummary) || [];
-      const tbody = document.getElementById('budgetTableBody');
+      const items = appState.budgetItems || [];
+      const sum26 = items.reduce((a, b) => a + (b.alokasi26 || 0), 0);
+      const sum1 = items.reduce((a, b) => a + (b.alokasi1 || 0), 0);
+      document.getElementById('budgetSummary').innerHTML = `
+        <div><div class="lbl">Gaji tgl 26</div><div class="val num">${formatRpShort(sum26)}</div></div>
+        <div><div class="lbl">Gaji tgl 1</div><div class="val num">${formatRpShort(sum1)}</div></div>
+        <div><div class="lbl">Total</div><div class="val num">${formatRpShort(sum26 + sum1)}</div></div>`;
 
+      const list = document.getElementById('budgetList');
       if (posSummary.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--text-muted);">Belum ada pos anggaran.</td></tr>`;
+        list.innerHTML = `<div class="list-card empty-state">Belum ada pos anggaran. Ketuk "+ Pos Baru" untuk menambah.</div>`;
         return;
       }
 
-      tbody.innerHTML = posSummary.map(b => {
-        const badgeCls = getStatusBadgeClass(b.status);
-        const sisaCls = b.sisa < 0 ? 'text-rose' : 'text-emerald';
+      const order = (appState.kantongList || []).slice();
+      posSummary.forEach(b => { if (order.indexOf(b.kantong) === -1) order.push(b.kantong); });
+
+      list.innerHTML = order.map(k => {
+        const rows = posSummary.filter(b => b.kantong === k);
+        if (rows.length === 0) return '';
+        const totA = rows.reduce((a, b) => a + b.anggaran, 0);
+        const totR = rows.reduce((a, b) => a + b.realisasi, 0);
+        const body = rows.map(b => {
+          const barWidth = Math.min(100, Math.max(0, b.persen));
+          const barColor = getProgressColor(b.status);
+          return `
+            <div class="b-row" onclick="openBudgetModal(${b.rowNum})" role="button" tabindex="0">
+              <div class="k-top">
+                <span class="k-name">${escapeHtml(b.pos)}</span>
+                <span class="k-sisa num ${b.sisa < 0 ? 'text-rose' : ''}">${b.sisa < 0 ? 'Lebih ' + formatRp(-b.sisa) : 'Sisa ' + formatRp(b.sisa)}</span>
+              </div>
+              <div class="k-track"><div style="width:${barWidth}%; background:${barColor};"></div></div>
+              <div class="k-sub">
+                <span class="num">${formatRpShort(b.realisasi)} dari ${formatRpShort(b.anggaran)}</span>
+                <span class="k-status" style="color:${barColor};">${escapeHtml(b.status)} · ${b.persen}%</span>
+              </div>
+              <div class="b-alloc num">Tgl 26: ${formatRpShort(b.alokasi26)} · Tgl 1: ${formatRpShort(b.alokasi1)}</div>
+            </div>`;
+        }).join('');
         return `
-          <tr>
-            <td><strong>${escapeHtml(b.pos)}</strong></td>
-            <td><span class="badge badge-slate">${escapeHtml(b.kantong)}</span></td>
-            <td class="text-right num">${formatRp(b.alokasi26)}</td>
-            <td class="text-right num">${formatRp(b.alokasi1)}</td>
-            <td class="text-right num"><strong>${formatRp(b.anggaran)}</strong></td>
-            <td class="text-right num">${formatRp(b.realisasi)}</td>
-            <td class="text-right num ${sisaCls}"><strong>${formatRp(b.sisa)}</strong></td>
-            <td><span class="badge ${badgeCls}">${escapeHtml(b.status)} (${b.persen}%)</span></td>
-            <td class="text-right">
-              <button class="btn btn-secondary btn-sm" onclick="openBudgetModal(${b.rowNum})">✏️ Edit</button>
-            </td>
-          </tr>
-        `;
+          <div class="day-group">
+            <div class="group-head">
+              ${catIcon(kantongStyle(k))}
+              <span class="g-name">${escapeHtml(k)}</span>
+              <span class="g-total num">${formatRpShort(totR)} / ${formatRpShort(totA)}</span>
+            </div>
+            <div class="list-card">${body}</div>
+          </div>`;
       }).join('');
     }
 
     function renderAccounts() {
       const kpi = appState.dashboard.kpi;
-      document.getElementById('accountKpiGrid').innerHTML = `
-        <div class="card">
-          <div class="kpi-label"><span>Total Seluruh Rekening & Dompet</span><span>💳</span></div>
-          <div class="kpi-value num">${formatRp(kpi.totalSeluruhRekening)}</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label"><span>Total Akumulasi Kategori Tabungan</span><span>🐷</span></div>
-          <div class="kpi-value num text-emerald">${formatRp(kpi.totalAkumulasiTabungan)}</div>
-        </div>
-      `;
-
       const accounts = appState.accounts || [];
-      const tbody = document.getElementById('accountTableBody');
+      document.getElementById('accountHero').innerHTML = `
+        <div class="hero blue">
+          <div class="hero-label">Total saldo semua rekening</div>
+          <div class="hero-value num">${formatRp(kpi.totalSeluruhRekening)}</div>
+          <div class="hero-row">
+            <div>Tabungan<strong class="num">${formatRp(kpi.totalAkumulasiTabungan)}</strong></div>
+            <div>Jumlah akun<strong>${accounts.length}</strong></div>
+          </div>
+        </div>`;
+
+      const list = document.getElementById('accountList');
       if (accounts.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--text-muted);">Belum ada data rekening.</td></tr>`;
+        list.innerHTML = `<div class="empty-state">Belum ada rekening. Ketuk "+ Rekening" untuk menambah.</div>`;
         return;
       }
 
-      tbody.innerHTML = accounts.map(a => `
-        <tr>
-          <td><strong>${escapeHtml(a.nama)}</strong></td>
-          <td><span class="badge ${a.kategori.toLowerCase() === 'tabungan' ? 'badge-emerald' : 'badge-slate'}">${escapeHtml(a.kategori)}</span></td>
-          <td>${escapeHtml(a.pemilik)}</td>
-          <td class="text-right num">${formatRp(a.saldoAwal)}</td>
-          <td class="text-right num text-emerald">+${formatRp(a.mutasiMasuk)}</td>
-          <td class="text-right num text-rose">-${formatRp(a.mutasiKeluar)}</td>
-          <td class="text-right num"><strong>${formatRp(a.saldoAkhir)}</strong></td>
-          <td style="color:var(--text-muted); font-size:12px;">${escapeHtml(a.keterangan)}</td>
-          <td class="text-right">
-            <button class="btn btn-secondary btn-sm" onclick="openAccountModal(${a.rowNum})">✏️ Edit</button>
-          </td>
-        </tr>
+      list.innerHTML = accounts.map(a => `
+        <div class="tx-row" onclick="openAccountModal(${a.rowNum})" role="button" tabindex="0">
+          ${catIcon(accountStyle(a.kategori))}
+          <div class="tx-main">
+            <div class="tx-name">${escapeHtml(a.nama)}</div>
+            <div class="tx-meta">${[a.kategori, a.pemilik, a.keterangan].filter(Boolean).map(escapeHtml).join(' · ')}</div>
+          </div>
+          <div>
+            <div class="tx-amt num ${a.saldoAkhir < 0 ? 'text-rose' : ''}">${formatRp(a.saldoAkhir)}</div>
+            <div class="acc-flow num"><span class="text-emerald">+${formatRpShort(a.mutasiMasuk)}</span> · <span class="text-rose">-${formatRpShort(a.mutasiKeluar)}</span></div>
+          </div>
+        </div>
       `).join('');
     }
 
@@ -1710,7 +1818,7 @@
         document.getElementById('txFp').value = tx.fp || '';
         document.getElementById('btnDeleteTx').classList.remove('hidden');
         document.getElementById('txTanggal').value = tx.tanggal;
-        document.getElementById('txNominal').value = tx.nominal;
+        setMoney('txNominal', tx.nominal);
         document.getElementById('txPos').value = tx.pos;
         document.getElementById('txTipe').value = tx.tipe;
         document.getElementById('txKantong').value = tx.kantong;
@@ -1755,7 +1863,7 @@
         document.getElementById('accNama').value = acc.nama;
         document.getElementById('accKategori').value = acc.kategori;
         document.getElementById('accPemilik').value = acc.pemilik;
-        document.getElementById('accSaldoAwal').value = acc.saldoAwal;
+        setMoney('accSaldoAwal', acc.saldoAwal);
         document.getElementById('accKeterangan').value = acc.keterangan;
       } else {
         document.getElementById('accountModalTitle').textContent = 'Tambah Rekening / Dompet';
@@ -1774,8 +1882,8 @@
         document.getElementById('budRowNum').value = bud.rowNum;
         document.getElementById('budPos').value = bud.pos;
         document.getElementById('budKantong').value = bud.kantong;
-        document.getElementById('budAlokasi26').value = bud.alokasi26;
-        document.getElementById('budAlokasi1').value = bud.alokasi1;
+        setMoney('budAlokasi26', bud.alokasi26);
+        setMoney('budAlokasi1', bud.alokasi1);
       } else {
         document.getElementById('budgetModalTitle').textContent = 'Tambah Pos Anggaran';
         document.getElementById('budRowNum').value = '';
@@ -1893,6 +2001,27 @@
       item.addEventListener('click', () => menuPanel.classList.add('hidden'));
     });
 
+    document.querySelectorAll('.money-input').forEach(el => {
+      el.addEventListener('input', () => {
+        const n = parseMoney(el.value);
+        el.value = el.value.trim() === '' ? '' : (n === 0 && el.value.trim() === '-' ? '-' : formatMoneyInput(n));
+      });
+      el.addEventListener('focus', () => { if (el.value === '0') el.select(); });
+    });
+
+    document.querySelectorAll('.chip[data-add]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const add = parseInt(chip.dataset.add, 10);
+        setMoney('txNominal', add === 0 ? 0 : getMoney('txNominal') + add);
+      });
+    });
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
     document.getElementById('btnDeleteTx').addEventListener('click', () => {
       const rowNum = parseInt(document.getElementById('txRowNum').value, 10);
       if (!rowNum) return;
@@ -1923,10 +2052,16 @@
         akunTujuan: document.getElementById('txTipe').value === 'Transfer'
           ? document.getElementById('txAkunTujuan').value
           : '',
-        nominal: Number(document.getElementById('txNominal').value),
+        nominal: getMoney('txNominal'),
         dicatatOleh: document.getElementById('txOleh').value,
         selectedPeriode
       };
+
+      if (!(payload.nominal > 0)) {
+        showToast('Isi nominal transaksi terlebih dahulu.', true);
+        document.getElementById('txNominal').focus();
+        return;
+      }
 
       setLoading(true, rowNum ? 'Memperbarui transaksi...' : 'Menyimpan transaksi...');
       try {
@@ -1956,7 +2091,7 @@
         nama: document.getElementById('accNama').value.trim(),
         kategori: document.getElementById('accKategori').value,
         pemilik: document.getElementById('accPemilik').value,
-        saldoAwal: Number(document.getElementById('accSaldoAwal').value),
+        saldoAwal: getMoney('accSaldoAwal'),
         keterangan: document.getElementById('accKeterangan').value.trim(),
         selectedPeriode
       };
@@ -1984,8 +2119,8 @@
         rowNum: rowNum ? parseInt(rowNum, 10) : undefined,
         pos: document.getElementById('budPos').value.trim(),
         kantong: document.getElementById('budKantong').value,
-        alokasi26: Number(document.getElementById('budAlokasi26').value),
-        alokasi1: Number(document.getElementById('budAlokasi1').value),
+        alokasi26: getMoney('budAlokasi26'),
+        alokasi1: getMoney('budAlokasi1'),
         selectedPeriode
       };
 
