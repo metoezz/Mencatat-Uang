@@ -544,6 +544,157 @@
       .form-grid { grid-template-columns: 1fr; }
       .kpi-value { font-size: 19px; }
     }
+    /* ===================== TAMPILAN BARU ===================== */
+    .ico { width: 20px; height: 20px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    body { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+
+    /* Header ringkas */
+    .topbar-inner { flex-wrap: nowrap; padding: 10px 16px; }
+    .brand-wrap { min-width: 0; flex: 1; }
+    .brand-wrap > div:last-child { min-width: 0; }
+    .brand-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-item small { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 1px; }
+    @media (max-width: 420px) { .brand-sub { display: none; } }
+    .brand-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-controls { flex-wrap: nowrap; gap: 4px; }
+    .period-pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 10px 7px 12px; border-radius: 999px;
+      background: var(--primary-soft); color: var(--primary-dark);
+    }
+    .period-pill .ico { width: 15px; height: 15px; }
+    .period-pill select {
+      appearance: none; -webkit-appearance: none; border: none; background: transparent;
+      font-weight: 700; font-size: 13px; color: inherit; outline: none; cursor: pointer;
+    }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 12px; border: none; background: transparent;
+      color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+    .menu-wrap { position: relative; }
+    .menu-panel {
+      position: absolute; right: 0; top: calc(100% + 6px); min-width: 236px; z-index: 50;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      box-shadow: var(--shadow-md); padding: 6px;
+    }
+    .menu-item {
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px;
+      border: none; background: none; border-radius: 10px; font-size: 13px; font-weight: 600;
+      color: var(--text); cursor: pointer; text-align: left;
+    }
+    .menu-item:hover { background: var(--surface-2); }
+    .menu-item .ico { width: 18px; height: 18px; color: var(--text-muted); }
+    .menu-item.danger, .menu-item.danger .ico { color: var(--rose); }
+
+    /* Navigasi bawah */
+    .bottom-nav {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      width: calc(100% - 24px); max-width: 480px; z-index: 40;
+      display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 22px;
+      box-shadow: 0 10px 30px rgba(15, 34, 27, 0.12); padding: 6px;
+    }
+    .bottom-nav .nav-tab {
+      min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 7px 2px; font-size: 10.5px; font-weight: 700; border-radius: 14px;
+      background: none; color: var(--text-muted); box-shadow: none;
+    }
+    .bottom-nav .nav-tab .ico { width: 22px; height: 22px; }
+    .bottom-nav .nav-tab.active { color: var(--primary); background: none; box-shadow: none; }
+    .bottom-nav .nav-tab.active .ico { stroke-width: 2.4; }
+    .nav-fab {
+      justify-self: center; width: 54px; height: 54px; margin-top: -24px; border-radius: 18px; border: none;
+      background: linear-gradient(135deg, #0f766e, #10b981); color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(15, 118, 110, 0.38);
+    }
+    .nav-fab .ico { width: 26px; height: 26px; stroke-width: 2.6; }
+    .nav-fab:active { transform: scale(0.95); }
+
+    /* Beranda: kartu utama */
+    .hero {
+      position: relative; overflow: hidden; border-radius: 24px; padding: 20px; color: #fff; margin-bottom: 12px;
+      background: linear-gradient(135deg, #0f766e 0%, #059669 60%, #34d399 140%);
+      box-shadow: 0 14px 30px rgba(15, 118, 110, 0.28);
+    }
+    .hero.over { background: linear-gradient(135deg, #be123c 0%, #e11d48 60%, #fb7185 140%); box-shadow: 0 14px 30px rgba(225, 29, 72, 0.28); }
+    .hero::after {
+      content: ''; position: absolute; right: -56px; top: -64px; width: 200px; height: 200px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.12);
+    }
+    .hero-label { font-size: 12.5px; font-weight: 600; opacity: 0.9; }
+    .hero-value { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; margin-top: 4px; }
+    .hero-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); margin: 14px 0 8px; overflow: hidden; }
+    .hero-fill { height: 100%; border-radius: 999px; background: #fff; }
+    .hero-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; opacity: 0.92; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
+    .stat-ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    .stat-ico .ico { width: 18px; height: 18px; }
+    .stat-label { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+    .stat-value { font-size: 16px; font-weight: 800; margin-top: 2px; letter-spacing: -0.01em; }
+    .stat-foot { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Daftar dalam kartu (kantong & transaksi) */
+    .list-card { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .cat-ico { width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .cat-ico .ico { width: 19px; height: 19px; }
+    .k-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+    .k-row + .k-row { border-top: 1px solid var(--border); }
+    .k-main { flex: 1; min-width: 0; }
+    .k-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .k-name { font-size: 14px; font-weight: 700; }
+    .k-sisa { font-size: 13px; font-weight: 800; white-space: nowrap; }
+    .k-track { height: 6px; border-radius: 999px; background: #edf2ef; margin: 7px 0 5px; overflow: hidden; }
+    .k-track > div { height: 100%; border-radius: 999px; }
+    .k-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-muted); }
+    .k-status { font-weight: 700; }
+
+    .section-head h2 { font-size: 17px; letter-spacing: -0.01em; }
+    #kantongList { margin-bottom: 18px; }
+
+    /* Transaksi */
+    .search-box { position: relative; margin-bottom: 10px; }
+    .search-box .ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--text-muted); }
+    .search-box .input { padding: 12px 12px 12px 40px; border-radius: 14px; }
+    .filter-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+    .filter-row .select { font-size: 12px; padding: 9px 8px; border-radius: 12px; font-weight: 600; }
+    .day-group { margin-bottom: 16px; }
+    .day-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 8px; font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
+    .tx-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; transition: background 0.15s; }
+    .tx-row:hover, .tx-row:active { background: var(--surface-2); }
+    .tx-row + .tx-row { border-top: 1px solid var(--border); }
+    .tx-main { flex: 1; min-width: 0; }
+    .tx-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tx-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tx-amt { font-size: 14px; font-weight: 800; text-align: right; white-space: nowrap; }
+    .tx-who { font-size: 10.5px; color: var(--text-muted); text-align: right; margin-top: 2px; }
+    .empty-state { text-align: center; color: var(--text-muted); font-size: 13px; padding: 28px 16px; }
+
+    /* Form */
+    .modal-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
+    .modal-actions .spacer { flex: 1; }
+    .modal-actions .btn .ico { width: 16px; height: 16px; }
+    .brand-badge .ico, .brand-icon .ico { width: 26px; height: 26px; }
+    .brand-icon .ico { width: 20px; height: 20px; }
+
+    @media (min-width: 760px) {
+      .stat-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    @media (max-width: 600px) {
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal {
+        border-radius: 24px 24px 0 0; max-height: 92vh;
+        padding-bottom: calc(22px + env(safe-area-inset-bottom));
+        animation: sheetUp 0.22s ease-out;
+      }
+    }
+    @keyframes sheetUp { from { transform: translateY(40px); opacity: 0.6; } to { transform: none; opacity: 1; } }
   </style>
 </head>
 <body>
@@ -557,7 +708,7 @@
   <!-- AUTH / PIN SCREEN -->
   <div id="authScreen" class="auth-screen">
     <div class="auth-card">
-      <div class="brand-badge">💰</div>
+      <div class="brand-badge"><i data-icon="wallet"></i></div>
       <h1>Mencatat Uang</h1>
       <p>Aplikasi Keuangan Rumah Tangga<br>Siklus Buku Tgl 26 s/d Tgl 25</p>
 
@@ -595,7 +746,7 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-wrap">
-          <div class="brand-icon">💰</div>
+          <div class="brand-icon"><i data-icon="wallet"></i></div>
           <div>
             <div class="brand-title" id="sheetTitle">Mencatat Uang</div>
             <div class="brand-sub" id="sheetSub">Siklus Buku Tgl 26 – 25</div>
@@ -603,36 +754,38 @@
         </div>
 
         <div class="topbar-controls">
-          <select id="periodeSelect" class="period-select" title="Pilih Periode Buku"></select>
-          <button id="btnSyncPeriode" class="btn btn-secondary btn-sm" title="Setel periode ini sebagai aktif di cell I3 Google Sheet">
-            📌 Aktifkan di Sheet
-          </button>
-          <button id="btnRefresh" class="btn btn-secondary btn-sm" title="Muat Ulang Data">🔄</button>
-          <button id="btnSettings" class="btn btn-ghost btn-sm" title="Pengaturan URL API">⚙️</button>
-          <button id="btnLogout" class="btn btn-ghost btn-sm" title="Kunci Aplikasi">🔒</button>
+          <label class="period-pill" title="Pilih Periode Buku">
+            <i data-icon="calendar"></i>
+            <select id="periodeSelect"></select>
+            <i data-icon="chevron-down"></i>
+          </label>
+          <div class="menu-wrap">
+            <button id="btnMenu" class="icon-btn" type="button" title="Menu" aria-haspopup="true"><i data-icon="ellipsis-vertical"></i></button>
+            <div id="menuPanel" class="menu-panel hidden">
+              <button id="btnSyncPeriode" class="menu-item" type="button"><i data-icon="pin"></i><span>Jadikan periode aktif di Sheet<small id="lblSheetActive"></small></span></button>
+              <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
+              <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
+              <button id="btnLogout" class="menu-item danger" type="button"><i data-icon="lock"></i> Kunci aplikasi</button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
 
     <main class="container">
-      <nav class="nav-tabs">
-        <button class="nav-tab active" data-tab="dashboard">📊 Ringkasan</button>
-        <button class="nav-tab" data-tab="transaksi">🧾 Transaksi</button>
-        <button class="nav-tab" data-tab="anggaran">🎯 Anggaran</button>
-        <button class="nav-tab" data-tab="rekening">💳 Rekening</button>
-      </nav>
 
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard">
-        <div class="kpi-grid" id="kpiGrid"></div>
+        <div id="heroBox"></div>
+        <div class="stat-grid" id="kpiGrid"></div>
 
         <div class="section-head">
           <div>
-            <h2>6 Kantong Digital</h2>
+            <h2>Kantong Digital</h2>
             <p>Realisasi anggaran periode <span id="lblPeriodeKantong">-</span></p>
           </div>
         </div>
-        <div class="kantong-grid" id="kantongGrid"></div>
+        <div class="list-card" id="kantongList"></div>
 
         <div class="analytics-grid">
           <div class="card">
@@ -658,22 +811,24 @@
             <h2>Catatan Harian</h2>
             <p id="txCountInfo">0 transaksi pada periode ini</p>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ Catat Transaksi</button>
         </div>
 
-        <div class="filter-bar">
-          <input type="text" id="filterSearch" class="input" placeholder="Cari deskripsi / pos..." />
+        <div class="search-box">
+          <i data-icon="search"></i>
+          <input type="search" id="filterSearch" class="input" placeholder="Cari transaksi..." />
+        </div>
+        <div class="filter-row">
           <select id="filterTipe" class="select">
-            <option value="">Semua Tipe</option>
+            <option value="">Jenis</option>
             <option value="Pengeluaran">Pengeluaran</option>
             <option value="Pemasukan">Pemasukan</option>
             <option value="Transfer">Transfer</option>
           </select>
           <select id="filterKantong" class="select">
-            <option value="">Semua Kantong</option>
+            <option value="">Kantong</option>
           </select>
           <select id="filterOleh" class="select">
-            <option value="">Suami & Istri</option>
+            <option value="">Siapa</option>
             <option value="Suami">Suami</option>
             <option value="Istri">Istri</option>
           </select>
@@ -745,7 +900,13 @@
       </section>
     </main>
 
-    <button class="fab" onclick="openTxModal()">＋ Catat Transaksi</button>
+    <nav class="bottom-nav">
+      <button class="nav-tab active" data-tab="dashboard"><i data-icon="house"></i><span>Beranda</span></button>
+      <button class="nav-tab" data-tab="transaksi"><i data-icon="list-ordered"></i><span>Transaksi</span></button>
+      <button class="nav-fab" type="button" onclick="openTxModal()" aria-label="Catat transaksi" title="Catat transaksi"><i data-icon="plus"></i></button>
+      <button class="nav-tab" data-tab="anggaran"><i data-icon="target"></i><span>Anggaran</span></button>
+      <button class="nav-tab" data-tab="rekening"><i data-icon="credit-card"></i><span>Rekening</span></button>
+    </nav>
   </div>
 
   <!-- MODAL: TRANSAKSI -->
@@ -762,8 +923,8 @@
           <div class="form-group full">
             <label>Dicatat Oleh</label>
             <div class="segmented">
-              <button type="button" class="seg-btn active" data-oleh="Suami" onclick="selectOleh('Suami')">👨 Suami</button>
-              <button type="button" class="seg-btn" data-oleh="Istri" onclick="selectOleh('Istri')">👩 Istri</button>
+              <button type="button" class="seg-btn active" data-oleh="Suami" onclick="selectOleh('Suami')">Suami</button>
+              <button type="button" class="seg-btn" data-oleh="Istri" onclick="selectOleh('Istri')">Istri</button>
             </div>
             <input type="hidden" id="txOleh" value="Suami" required />
           </div>
@@ -814,9 +975,11 @@
           </div>
         </div>
 
-        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;">
+        <div class="modal-actions">
+          <button type="button" id="btnDeleteTx" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('txModal')">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Transaksi</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
         </div>
       </form>
     </div>
@@ -939,6 +1102,97 @@
   </div>
 
   <script>
+    const ICONS = {
+      'house': "<path d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/><path d='M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/>",
+      'list-ordered': "<path d='M11 5h10'/><path d='M11 12h10'/><path d='M11 19h10'/><path d='M4 4h1v5'/><path d='M4 9h2'/><path d='M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02'/>",
+      'plus': "<path d='M5 12h14'/><path d='M12 5v14'/>",
+      'target': "<circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='2'/>",
+      'credit-card': "<rect width='20' height='14' x='2' y='5' rx='2'/><line x1='2' x2='22' y1='10' y2='10'/><path d='M6 14h2'/>",
+      'wallet': "<path d='M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1'/><path d='M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4'/>",
+      'calendar': "<path d='M8 2v3'/><path d='M16 2v3'/><rect x='3' y='3' width='18' height='18' rx='2'/><path d='M3 9h18'/>",
+      'ellipsis-vertical': "<circle cx='12' cy='12' r='1'/><circle cx='12' cy='5' r='1'/><circle cx='12' cy='19' r='1'/>",
+      'refresh-cw': "<path d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/><path d='M21 3v5h-5'/><path d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/><path d='M8 16H3v5'/>",
+      'settings': "<path d='M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'/><circle cx='12' cy='12' r='3'/>",
+      'lock': "<rect width='18' height='11' x='3' y='11' rx='2' ry='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/>",
+      'pin': "<path d='M12 17v5'/><path d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/>",
+      'piggy-bank': "<path d='M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z'/><path d='M16 10h.01'/><path d='M2 8v1a2 2 0 0 0 2 2h1'/>",
+      'receipt': "<path d='M12 17V7'/><path d='M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8'/><path d='M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z'/>",
+      'shopping-basket': "<path d='m15 11-1 9'/><path d='m19 11-4-7'/><path d='M2 11h20'/><path d='m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4'/><path d='M4.5 15.5h15'/><path d='m5 11 4-7'/><path d='m9 11 1 9'/>",
+      'coffee': "<path d='M10 2v2'/><path d='M14 2v2'/><path d='M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1'/><path d='M6 2v2'/>",
+      'heart-handshake': "<path d='M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762'/>",
+      'umbrella': "<path d='M12 13v7a2 2 0 0 0 4 0'/><path d='M12 2v2'/><path d='M20.992 13a1 1 0 0 0 .97-1.274 10.284 10.284 0 0 0-19.923 0A1 1 0 0 0 3 13z'/>",
+      'arrow-down-left': "<path d='M17 7 7 17'/><path d='M17 17H7V7'/>",
+      'arrow-left-right': "<path d='M8 3 4 7l4 4'/><path d='M4 7h16'/><path d='m16 21 4-4-4-4'/><path d='M20 17H4'/>",
+      'search': "<path d='m21 21-4.34-4.34'/><circle cx='11' cy='11' r='8'/>",
+      'chevron-down': "<path d='m6 9 6 6 6-6'/>",
+      'trash-2': "<path d='M10 11v6'/><path d='M14 11v6'/><path d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/><path d='M3 6h18'/><path d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/>",
+      'x': "<path d='M18 6 6 18'/><path d='m6 6 12 12'/>",
+      'circle-dollar-sign': "<circle cx='12' cy='12' r='10'/><path d='M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8'/><path d='M12 18V6'/>",
+      'trending-up': "<path d='M16 7h6v6'/><path d='m22 7-8.5 8.5-5-5L2 17'/>",
+      'trending-down': "<path d='M16 17h6v-6'/><path d='m22 17-8.5-8.5-5 5L2 7'/>",
+      'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
+    };
+
+    function icon(name, extraClass) {
+      return `<svg class="ico${extraClass ? ' ' + extraClass : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+    }
+
+    function hydrateIcons(root) {
+      (root || document).querySelectorAll('i[data-icon]').forEach(el => {
+        el.outerHTML = icon(el.dataset.icon);
+      });
+    }
+
+    const KANTONG_STYLE = {
+      'Tabungan Awal': { icon: 'piggy-bank', fg: '#0f766e', bg: '#ccfbf1' },
+      'Tagihan Tetap': { icon: 'receipt', fg: '#2563eb', bg: '#dbeafe' },
+      'Dapur & Rumah': { icon: 'shopping-basket', fg: '#ea580c', bg: '#ffedd5' },
+      'Operasional & Jajan': { icon: 'coffee', fg: '#9333ea', bg: '#f3e8ff' },
+      'Keluarga & Sosial': { icon: 'heart-handshake', fg: '#e11d48', bg: '#ffe4e6' },
+      'Sinking Fund': { icon: 'umbrella', fg: '#0891b2', bg: '#cffafe' }
+    };
+
+    function kantongStyle(kantong) {
+      return KANTONG_STYLE[kantong] || { icon: 'circle-dollar-sign', fg: '#475569', bg: '#e2e8f0' };
+    }
+
+    function txStyle(t) {
+      if (t.tipe === 'Pemasukan') return { icon: 'arrow-down-left', fg: '#059669', bg: '#d1fae5' };
+      if (t.tipe === 'Transfer' && !KANTONG_STYLE[t.kantong]) return { icon: 'arrow-left-right', fg: '#475569', bg: '#e2e8f0' };
+      return kantongStyle(t.kantong);
+    }
+
+    function catIcon(style) {
+      return `<div class="cat-ico" style="background:${style.bg}; color:${style.fg};">${icon(style.icon)}</div>`;
+    }
+
+    function formatRpShort(num) {
+      const val = Number(num) || 0;
+      const abs = Math.abs(val);
+      const sign = val < 0 ? '-' : '';
+      const fmt = n => (Math.round(n * 10) / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+      if (abs >= 1e9) return sign + 'Rp' + fmt(abs / 1e9) + 'M';
+      if (abs >= 1e6) return sign + 'Rp' + fmt(abs / 1e6) + 'jt';
+      if (abs >= 1e3) return sign + 'Rp' + Math.round(abs / 1e3) + 'rb';
+      return sign + 'Rp' + abs;
+    }
+
+    function isoLocal(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function dayLabel(iso) {
+      if (!iso) return 'Tanpa tanggal';
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(today.getDate() - 1);
+      if (iso === isoLocal(today)) return 'Hari ini';
+      if (iso === isoLocal(yesterday)) return 'Kemarin';
+      const [y, m, d] = iso.split('-').map(Number);
+      const label = new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+      return y !== today.getFullYear() ? label + ' ' + y : label;
+    }
+
     // Opsional: isi URL Web App /exec di bawah jika ingin tertanam permanen di file HTML
     const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwcG-B4JP81vfo7X8aw1XOBZTodImZ1XD7BDflcz57nvCzWVAa6TP4LpQy-1-4wVW4iIw/exec';
 
@@ -1119,9 +1373,8 @@
 
     function renderAll() {
       if (!appState) return;
-      document.getElementById('sheetTitle').textContent = appState.spreadsheetName || 'Mencatat Uang';
-      document.getElementById('sheetSub').textContent =
-        'Siklus 26–25 • Aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
+      document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
+      document.getElementById('lblSheetActive').textContent = 'Sekarang aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
 
       renderPeriodeSelector();
       renderDashboard();
@@ -1135,7 +1388,7 @@
       const sel = document.getElementById('periodeSelect');
       sel.innerHTML = (appState.periodes || []).map(p => {
         const isSelected = p === selectedPeriode ? 'selected' : '';
-        const isSheetActive = p === appState.activePeriodeSheet ? ' (Aktif)' : '';
+        const isSheetActive = '';
         return `<option value="${escapeHtml(p)}" ${isSelected}>${escapeHtml(p)}${isSheetActive}</option>`;
       }).join('');
     }
@@ -1165,50 +1418,51 @@
         ? Math.min(100, Math.round((kpi.tabunganPeriode / kpi.targetTabungan) * 100))
         : 0;
 
-      document.getElementById('kpiGrid').innerHTML = `
-        <div class="card">
-          <div class="kpi-label"><span>Pemasukan Periode</span><span>📥</span></div>
-          <div class="kpi-value num text-emerald">${formatRp(kpi.pemasukanPeriode)}</div>
-          <div class="kpi-foot">${kpi.jumlahTransaksi} total transaksi tercatat</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label"><span>Pengeluaran Konsumsi</span><span>🛒</span></div>
-          <div class="kpi-value num text-rose">${formatRp(kpi.pengeluaranKonsumsi)}</div>
-          <div class="kpi-foot">Realisasi gaji: ${kpi.persenAlokasi}% dari alokasi</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label"><span>Tabungan Periode Ini</span><span>🎯</span></div>
-          <div class="kpi-value num text-primary">${formatRp(kpi.tabunganPeriode)}</div>
-          <div class="kpi-foot">Target: ${formatRp(kpi.targetTabungan)} (${tabPct}%)</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label"><span>Total Seluruh Rekening</span><span>🏦</span></div>
-          <div class="kpi-value num">${formatRp(kpi.totalSeluruhRekening)}</div>
-          <div class="kpi-foot">Akumulasi tabungan: <strong>${formatRp(kpi.totalAkumulasiTabungan)}</strong></div>
+      const sisa = kpi.sisaAlokasiGaji;
+      const pakaiPct = Math.max(0, Math.min(100, kpi.persenAlokasi || 0));
+      document.getElementById('heroBox').innerHTML = `
+        <div class="hero${sisa < 0 ? ' over' : ''}">
+          <div class="hero-label">${sisa < 0 ? 'Melebihi anggaran' : 'Sisa anggaran'} · ${escapeHtml(selectedPeriode)}</div>
+          <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>
+          <div class="hero-track"><div class="hero-fill" style="width:${pakaiPct}%"></div></div>
+          <div class="hero-foot">
+            <span>Terpakai <strong class="num">${formatRp(kpi.totalRealisasiGaji)}</strong></span>
+            <span class="num">${kpi.persenAlokasi}% dari ${formatRpShort(kpi.totalAlokasiGaji)}</span>
+          </div>
         </div>
       `;
 
+      const stat = (ic, fg, bg, label, value, valueCls, foot) => `
+        <div class="stat">
+          <div class="stat-ico" style="background:${bg}; color:${fg};">${icon(ic)}</div>
+          <div class="stat-label">${label}</div>
+          <div class="stat-value num ${valueCls || ''}">${value}</div>
+          <div class="stat-foot">${foot}</div>
+        </div>`;
+      document.getElementById('kpiGrid').innerHTML =
+        stat('trending-up', '#059669', '#d1fae5', 'Pemasukan', formatRp(kpi.pemasukanPeriode), 'text-emerald', `${kpi.jumlahTransaksi} transaksi`) +
+        stat('trending-down', '#e11d48', '#ffe4e6', 'Pengeluaran', formatRp(kpi.pengeluaranKonsumsi), 'text-rose', 'Belanja & tagihan') +
+        stat('piggy-bank', '#0f766e', '#ccfbf1', 'Ditabung', formatRp(kpi.tabunganPeriode), '', `${tabPct}% dari target ${formatRpShort(kpi.targetTabungan)}`) +
+        stat('landmark', '#2563eb', '#dbeafe', 'Semua Rekening', formatRp(kpi.totalSeluruhRekening), '', `Tabungan ${formatRpShort(kpi.totalAkumulasiTabungan)}`);
+
       document.getElementById('lblPeriodeKantong').textContent = selectedPeriode;
-      document.getElementById('kantongGrid').innerHTML = (d.kantongSummary || []).map(k => {
+      document.getElementById('kantongList').innerHTML = (d.kantongSummary || []).map(k => {
         const barWidth = Math.min(100, Math.max(0, k.persen));
-        const badgeCls = getStatusBadgeClass(k.status);
         const barColor = getProgressColor(k.status);
-        const sisaClass = k.sisa < 0 ? 'text-rose' : 'text-emerald';
+        const st = kantongStyle(k.kantong);
         return `
-          <div class="kantong-card">
-            <div class="kantong-top">
-              <div class="kantong-name">${escapeHtml(k.kantong)}</div>
-              <span class="badge ${badgeCls}">${escapeHtml(k.status)} • ${k.persen}%</span>
-            </div>
-            <div class="progress-track">
-              <div class="progress-fill" style="width:${barWidth}%; background:${barColor};"></div>
-            </div>
-            <div class="kantong-meta">
-              <span>Terpakai: <strong class="num">${formatRp(k.realisasi)}</strong></span>
-              <span>Sisa: <strong class="num ${sisaClass}">${formatRp(k.sisa)}</strong></span>
-            </div>
-            <div class="kantong-meta" style="margin-top:4px;">
-              <span>Anggaran: <span class="num">${formatRp(k.anggaran)}</span></span>
+          <div class="k-row">
+            ${catIcon(st)}
+            <div class="k-main">
+              <div class="k-top">
+                <span class="k-name">${escapeHtml(k.kantong)}</span>
+                <span class="k-sisa num ${k.sisa < 0 ? 'text-rose' : ''}">${k.sisa < 0 ? 'Lebih ' + formatRp(-k.sisa) : 'Sisa ' + formatRp(k.sisa)}</span>
+              </div>
+              <div class="k-track"><div style="width:${barWidth}%; background:${barColor};"></div></div>
+              <div class="k-sub">
+                <span class="num">${formatRpShort(k.realisasi)} dari ${formatRpShort(k.anggaran)}</span>
+                <span class="k-status" style="color:${barColor};">${escapeHtml(k.status)} · ${k.persen}%</span>
+              </div>
             </div>
           </div>
         `;
@@ -1228,12 +1482,12 @@
         </div>
         <div style="display:flex; justify-content:space-between; gap:12px; font-size:13px;">
           <div>
-            <div style="color:var(--text-muted); font-size:12px;">👨 Suami (${si.count.Suami || 0} tx)</div>
+            <div style="color:var(--text-muted); font-size:12px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#0f766e;margin-right:5px;"></span>Suami · ${si.count.Suami || 0} transaksi</div>
             <strong class="num" style="font-size:16px;">${formatRp(totSuami)}</strong>
             <span style="font-size:11px; color:var(--text-muted);">(${pctSuami}%)</span>
           </div>
           <div style="text-align:right;">
-            <div style="color:var(--text-muted); font-size:12px;">👩 Istri (${si.count.Istri || 0} tx)</div>
+            <div style="color:var(--text-muted); font-size:12px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:5px;"></span>Istri · ${si.count.Istri || 0} transaksi</div>
             <strong class="num" style="font-size:16px;">${formatRp(totIstri)}</strong>
             <span style="font-size:11px; color:var(--text-muted);">(${pctIstri}%)</span>
           </div>
@@ -1279,50 +1533,58 @@
           return hay.includes(search);
         })
         .slice()
-        .reverse();
+        .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.rowNum - a.rowNum);
 
       document.getElementById('txCountInfo').textContent =
         `Menampilkan ${list.length} transaksi pada periode ${selectedPeriode}`;
 
       const container = document.getElementById('txList');
       if (list.length === 0) {
-        container.innerHTML = `<div class="card" style="text-align:center; color:var(--text-muted); font-size:13px;">Tidak ada transaksi yang sesuai filter pada periode ini.</div>`;
+        container.innerHTML = `<div class="list-card empty-state">Tidak ada transaksi yang sesuai filter pada periode ini.</div>`;
         return;
       }
 
-      container.innerHTML = list.map(t => {
-        let amtClass = 'text-rose';
-        let prefix = '-';
-        if (t.tipe === 'Pemasukan') { amtClass = 'text-emerald'; prefix = '+'; }
-        else if (t.tipe === 'Transfer') { amtClass = 'text-primary'; prefix = '⇄ '; }
+      const groups = [];
+      list.forEach(t => {
+        const last = groups[groups.length - 1];
+        if (last && last.tanggal === t.tanggal) last.items.push(t);
+        else groups.push({ tanggal: t.tanggal, items: [t] });
+      });
 
-        const akunText = t.tipe === 'Transfer' && t.akunTujuan
-          ? `${escapeHtml(t.akunSumber)} → ${escapeHtml(t.akunTujuan)}`
-          : escapeHtml(t.akunSumber);
+      container.innerHTML = groups.map(g => {
+        const keluar = g.items.filter(t => t.tipe === 'Pengeluaran').reduce((sum, t) => sum + (t.nominal || 0), 0);
+        const rows = g.items.map(t => {
+          let amtClass = 'text-rose';
+          let prefix = '-';
+          if (t.tipe === 'Pemasukan') { amtClass = 'text-emerald'; prefix = '+'; }
+          else if (t.tipe === 'Transfer') { amtClass = 'text-primary'; prefix = ''; }
 
+          const akunText = t.tipe === 'Transfer' && t.akunTujuan
+            ? `${escapeHtml(t.akunSumber)} → ${escapeHtml(t.akunTujuan)}`
+            : escapeHtml(t.akunSumber);
+          const meta = [escapeHtml(t.pos || t.kantong), akunText].filter(Boolean).join(' · ');
+
+          return `
+            <div class="tx-row" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
+              ${catIcon(txStyle(t))}
+              <div class="tx-main">
+                <div class="tx-name">${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</div>
+                <div class="tx-meta">${meta}</div>
+              </div>
+              <div>
+                <div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div>
+                <div class="tx-who">${escapeHtml(t.dicatatOleh)}</div>
+              </div>
+            </div>`;
+        }).join('');
         return `
-          <div class="tx-item">
-            <div class="tx-left">
-              <div class="tx-title">
-                <span>${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</span>
-                <span class="badge badge-slate">${escapeHtml(t.kantong || t.tipe)}</span>
-              </div>
-              <div class="tx-sub">
-                <span>📅 ${escapeHtml(t.tanggalDisplay || t.tanggal)}</span>
-                <span>• 🏷️ ${escapeHtml(t.pos)}</span>
-                <span>• 💳 ${akunText}</span>
-                <span>• ${t.dicatatOleh === 'Istri' ? '👩' : '👨'} ${escapeHtml(t.dicatatOleh)}</span>
-              </div>
+          <div class="day-group">
+            <div class="day-head">
+              <span>${escapeHtml(dayLabel(g.tanggal))}</span>
+              ${keluar > 0 ? `<span class="num">-${formatRp(keluar)}</span>` : ''}
             </div>
-            <div class="tx-right">
-              <div class="tx-amount num ${amtClass}">${prefix}${formatRp(t.nominal)}</div>
-              <div class="tx-actions">
-                <button class="btn btn-secondary btn-sm" onclick="openTxModal(${t.rowNum})" title="Edit">✏️</button>
-                <button class="btn btn-danger btn-sm" onclick="confirmDeleteTx(${t.rowNum})" title="Hapus">🗑️</button>
-              </div>
-            </div>
-          </div>
-        `;
+            <div class="list-card">${rows}</div>
+          </div>`;
       }).join('');
     }
 
@@ -1397,7 +1659,7 @@
       const filterKantong = document.getElementById('filterKantong');
       const prevFK = filterKantong.value;
       const kantongList = appState.kantongList || [];
-      filterKantong.innerHTML = `<option value="">Semua Kantong</option>` +
+      filterKantong.innerHTML = `<option value="">Kantong</option>` +
         kantongList.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
       filterKantong.value = prevFK;
 
@@ -1446,6 +1708,7 @@
         document.getElementById('txModalTitle').textContent = 'Edit Transaksi';
         document.getElementById('txRowNum').value = tx.rowNum;
         document.getElementById('txFp').value = tx.fp || '';
+        document.getElementById('btnDeleteTx').classList.remove('hidden');
         document.getElementById('txTanggal').value = tx.tanggal;
         document.getElementById('txNominal').value = tx.nominal;
         document.getElementById('txPos').value = tx.pos;
@@ -1459,6 +1722,7 @@
         document.getElementById('txModalTitle').textContent = 'Catat Transaksi Baru';
         document.getElementById('txRowNum').value = '';
         document.getElementById('txFp').value = '';
+        document.getElementById('btnDeleteTx').classList.add('hidden');
         const today = new Date();
         const yyyy = today.getFullYear();
         const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -1611,7 +1875,29 @@
         ['dashboard', 'transaksi', 'anggaran', 'rekening'].forEach(id => {
           document.getElementById('tab-' + id).classList.toggle('hidden', id !== target);
         });
+        window.scrollTo({ top: 0 });
       });
+    });
+
+    hydrateIcons();
+
+    const menuPanel = document.getElementById('menuPanel');
+    document.getElementById('btnMenu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      menuPanel.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!menuPanel.contains(e.target)) menuPanel.classList.add('hidden');
+    });
+    menuPanel.querySelectorAll('.menu-item').forEach(item => {
+      item.addEventListener('click', () => menuPanel.classList.add('hidden'));
+    });
+
+    document.getElementById('btnDeleteTx').addEventListener('click', () => {
+      const rowNum = parseInt(document.getElementById('txRowNum').value, 10);
+      if (!rowNum) return;
+      closeModal('txModal');
+      confirmDeleteTx(rowNum);
     });
 
     ['filterSearch', 'filterTipe', 'filterKantong', 'filterOleh'].forEach(id => {
