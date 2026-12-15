@@ -793,6 +793,58 @@
     }
     .tx-row.pending { opacity: 0.55; }
     .tx-row.pending .tx-who { font-style: italic; }
+    /* ===================== FITUR BARU: JATAH HARIAN, CATAT CEPAT, BANDINGKAN ===================== */
+    .insight { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+    .insight-top { display: flex; align-items: center; gap: 12px; }
+    .insight-top .cat-ico { width: 44px; height: 44px; }
+    .insight-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .insight-value { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .insight-value small { font-size: 13px; font-weight: 700; color: var(--text-muted); }
+    .insight-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .insight-list { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+    .insight-item { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.4; }
+    .insight-item .ico { width: 16px; height: 16px; margin-top: 1px; }
+
+    .quick-wrap { margin-bottom: 20px; }
+    .quick-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 8px; }
+    .quick-head h3 { font-size: 14px; font-weight: 800; }
+    .quick-head span { font-size: 11px; color: var(--text-muted); }
+    .quick-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .quick-row::-webkit-scrollbar { display: none; }
+    .quick-chip {
+      position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px 8px 8px; border-radius: 16px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none; touch-action: manipulation;
+    }
+    .quick-chip:active { transform: scale(0.97); }
+    .quick-chip .cat-ico { width: 30px; height: 30px; border-radius: 10px; }
+    .quick-chip .cat-ico .ico { width: 15px; height: 15px; }
+    .quick-chip .q-name { font-size: 12.5px; font-weight: 700; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+    .quick-chip .q-amt { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .quick-chip.pinned { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+    .quick-chip .q-del {
+      position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+      display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    }
+    .quick-chip .q-del .ico { width: 11px; height: 11px; stroke-width: 3; }
+    .quick-empty { font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px dashed var(--border); border-radius: 14px; padding: 12px; }
+    .fav-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+    .fav-toggle input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+    .cmp-card { margin-bottom: 18px; }
+    .cmp-row { display: flex; align-items: center; gap: 10px; padding: 11px 16px; }
+    .cmp-row + .cmp-row { border-top: 1px solid var(--border); }
+    .cmp-row .cat-ico { width: 34px; height: 34px; border-radius: 11px; }
+    .cmp-row .cat-ico .ico { width: 17px; height: 17px; }
+    .cmp-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.25; }
+    .cmp-name small { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+    .cmp-delta { width: 70px; flex-shrink: 0; text-align: right; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .cmp-delta small { display: block; font-size: 10.5px; font-weight: 600; color: var(--text-muted); }
+    .spark { flex-shrink: 0; }
+    .up { color: var(--rose); } .down { color: var(--emerald); } .flat { color: var(--text-muted); }
+    @media (prefers-color-scheme: dark) { .up { color: #fb7185; } .down { color: #34d399; } }
   </style>
 </head>
 <body>
@@ -878,6 +930,8 @@
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard">
         <div id="heroBox"></div>
+        <div id="insightBox"></div>
+        <div class="quick-wrap" id="quickBox"></div>
         <div class="stat-grid" id="kpiGrid"></div>
 
         <div class="section-head">
@@ -887,6 +941,14 @@
           </div>
         </div>
         <div class="list-card" id="kantongList"></div>
+
+        <div class="section-head" id="cmpHead">
+          <div>
+            <h2>Dibanding Bulan Lalu</h2>
+            <p id="cmpSub">-</p>
+          </div>
+        </div>
+        <div class="list-card cmp-card" id="cmpBox"></div>
 
         <div class="analytics-grid">
           <div class="card">
@@ -1049,6 +1111,10 @@
           <div class="form-group full">
             <label for="txDeskripsi">Deskripsi / Catatan</label>
             <input type="text" id="txDeskripsi" class="input" placeholder="Contoh: Belanja sayur & lauk mingguan" />
+          </div>
+
+          <div class="form-group full">
+            <label class="fav-toggle"><input type="checkbox" id="txFav" /> Jadikan tombol <strong>Catat cepat</strong> di Beranda</label>
           </div>
         </div>
 
@@ -1495,12 +1561,324 @@
       return Boolean(document.querySelector('.modal-backdrop.open'));
     }
 
+    // =====================================================================
+    // FITUR: Jatah harian & prediksi, Catat cepat, Dibanding bulan lalu
+    // =====================================================================
+    const DAILY_KANTONG = ['Dapur & Rumah', 'Operasional & Jajan'];
+    const FAV_KEY = 'mencatat_uang_favs_v1';
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    function dateFromIso(iso) {
+      const [y, m, d] = String(iso).split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function startOfToday() {
+      const n = new Date();
+      return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    }
+
+    // Periode "Des 2026" = 26 Nov 2026 s.d. 25 Des 2026
+    function periodeRange(label) {
+      const parts = String(label || '').trim().split(/\s+/);
+      const idx = MONTHS_ID.indexOf(parts[0]);
+      const yr = parseInt(parts[1], 10);
+      if (idx === -1 || isNaN(yr)) return null;
+      return { start: new Date(yr, idx - 1, 26), end: new Date(yr, idx, 25) };
+    }
+
+    function shiftPeriode(label, delta) {
+      const parts = String(label || '').trim().split(/\s+/);
+      let idx = MONTHS_ID.indexOf(parts[0]);
+      let yr = parseInt(parts[1], 10);
+      if (idx === -1 || isNaN(yr)) return null;
+      idx += delta;
+      while (idx < 0) { idx += 12; yr -= 1; }
+      while (idx > 11) { idx -= 12; yr += 1; }
+      return MONTHS_ID[idx] + ' ' + yr;
+    }
+
+    function fmtTgl(d) {
+      return d.getDate() + ' ' + MONTHS_ID[d.getMonth()];
+    }
+
+    // ---------- 1. Jatah harian & prediksi ----------
+    function renderInsights() {
+      const box = document.getElementById('insightBox');
+      const range = periodeRange(selectedPeriode);
+      const today = startOfToday();
+      if (!range || today < range.start || today > range.end) { box.innerHTML = ''; return; }
+
+      const ks = (appState.dashboard && appState.dashboard.kantongSummary) || [];
+      const daily = ks.filter(k => DAILY_KANTONG.indexOf(k.kantong) !== -1 && k.anggaran > 0);
+      if (daily.length === 0) { box.innerHTML = ''; return; }
+
+      const daysLeft = Math.round((range.end - today) / DAY_MS) + 1;          // termasuk hari ini
+      const daysGone = Math.round((today - range.start) / DAY_MS) + 1;
+      const sisa = daily.reduce((a, k) => a + Math.max(0, k.anggaran - k.realisasi), 0);
+      const perDay = Math.floor(sisa / daysLeft / 500) * 500;
+
+      const items = daily.map(k => {
+        const st = kantongStyle(k.kantong);
+        if (k.realisasi > k.anggaran) {
+          return `<div class="insight-item up">${icon('trending-up')}<span><strong>${escapeHtml(k.kantong)}</strong> sudah lebih ${formatRp(k.realisasi - k.anggaran)} dari anggaran.</span></div>`;
+        }
+        if (daysGone < 3) return '';
+        const rate = k.realisasi / daysGone;
+        if (rate <= 0) {
+          return `<div class="insight-item down">${icon('target')}<span><strong>${escapeHtml(k.kantong)}</strong> belum terpakai periode ini.</span></div>`;
+        }
+        const emptyDay = new Date(today.getTime() + Math.floor((k.anggaran - k.realisasi) / rate) * DAY_MS);
+        if (emptyDay < range.end) {
+          const perDayK = Math.floor((k.anggaran - k.realisasi) / daysLeft / 500) * 500;
+          return `<div class="insight-item" style="color:#d97706;">${icon('trending-down')}<span>Dengan pola sekarang, <strong>${escapeHtml(k.kantong)}</strong> habis sekitar <strong>${fmtTgl(emptyDay)}</strong>. Supaya cukup, maksimal ${formatRpShort(perDayK)}/hari.</span></div>`;
+        }
+        return `<div class="insight-item down">${icon('target')}<span><strong>${escapeHtml(k.kantong)}</strong> diperkirakan cukup sampai ${fmtTgl(range.end)}.</span></div>`;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="insight">
+          <div class="insight-top">
+            ${catIcon({ icon: 'calendar', fg: '#0f766e' })}
+            <div>
+              <div class="insight-label">Aman dipakai untuk belanja harian</div>
+              <div class="insight-value num">${formatRp(perDay)} <small>/hari</small></div>
+              <div class="insight-sub">${daysLeft} hari lagi s.d. ${fmtTgl(range.end)} · sisa ${formatRpShort(sisa)} (Dapur + Jajan)</div>
+            </div>
+          </div>
+          ${items ? `<div class="insight-list">${items}</div>` : (daysGone < 3 ? `<div class="insight-list"><div class="insight-item flat">${icon('calendar')}<span>Prediksi muncul setelah 3 hari pertama periode.</span></div></div>` : '')}
+        </div>`;
+    }
+
+    // ---------- 2. Catat cepat ----------
+    function loadFavs() {
+      try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+    }
+    function saveFavs(list) { try { localStorage.setItem(FAV_KEY, JSON.stringify(list.slice(0, 12))); } catch (e) {} }
+    function favKey(f) {
+      return [String(f.deskripsi || '').trim().toLowerCase(), f.pos, f.tipe, f.akunSumber, f.akunTujuan || '', Number(f.nominal)].join('|');
+    }
+    // Kunci longgar: transaksi yang sama walau nominalnya pernah berbeda.
+    function favLooseKey(f) {
+      return [String(f.deskripsi || '').trim().toLowerCase(), f.pos, f.tipe, f.akunSumber].join('|');
+    }
+    function toFav(p) {
+      return { tipe: p.tipe, kantong: p.kantong, pos: p.pos, deskripsi: p.deskripsi, akunSumber: p.akunSumber, akunTujuan: p.akunTujuan || '', nominal: Number(p.nominal), dicatatOleh: p.dicatatOleh };
+    }
+    function addFav(p) {
+      const f = toFav(p);
+      const list = loadFavs().filter(x => favKey(x) !== favKey(f));
+      list.unshift(f);
+      saveFavs(list);
+    }
+    function removeFav(key) {
+      saveFavs(loadFavs().filter(x => favKey(x) !== key));
+      renderQuickAdd();
+    }
+
+    // Saran otomatis: transaksi yang dicatat >= 2 kali dalam 90 hari terakhir.
+    function suggestedFavs() {
+      const since = startOfToday().getTime() - 90 * DAY_MS;
+      const groups = {};
+      ((serverState && serverState.transactions) || []).forEach(t => {
+        if (!t.tanggal || t.pending || dateFromIso(t.tanggal).getTime() < since) return;
+        if (!t.pos || !t.akunSumber || !(t.nominal > 0)) return;
+        const f = toFav(t);
+        const k = favLooseKey(f);
+        if (!groups[k]) groups[k] = { fav: f, count: 0, last: '' };
+        groups[k].count += 1;
+        if (t.tanggal >= groups[k].last) { groups[k].last = t.tanggal; groups[k].fav = f; }  // pakai nominal terakhir
+      });
+      return Object.values(groups)
+        .filter(g => g.count >= 2)
+        .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
+        .map(g => g.fav);
+    }
+
+    let quickItems = [];
+    function renderQuickAdd() {
+      const box = document.getElementById('quickBox');
+      const pinned = loadFavs();
+      const pinnedKeys = pinned.map(favLooseKey);
+      const auto = suggestedFavs().filter(f => pinnedKeys.indexOf(favLooseKey(f)) === -1);
+      quickItems = pinned.map(f => ({ fav: f, pinned: true })).concat(auto.map(f => ({ fav: f, pinned: false }))).slice(0, 10);
+
+      const chips = quickItems.map((q, i) => {
+        const f = q.fav;
+        return `
+          <div class="quick-chip${q.pinned ? ' pinned' : ''}" data-q="${i}" role="button" tabindex="0" title="Ketuk: catat langsung · Tahan: ubah dulu">
+            ${catIcon(txStyle(f))}
+            <div>
+              <div class="q-name">${escapeHtml(f.deskripsi || f.pos)}</div>
+              <div class="q-amt num">${formatRpShort(f.nominal)} · ${escapeHtml(f.akunSumber)}</div>
+            </div>
+            ${q.pinned ? `<button type="button" class="q-del" data-del="${i}" aria-label="Hapus dari catat cepat">${icon('x')}</button>` : ''}
+          </div>`;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="quick-head"><h3>Catat cepat</h3><span>${quickItems.length ? 'Ketuk = catat · tahan = ubah dulu' : ''}</span></div>
+        ${quickItems.length
+          ? `<div class="quick-row">${chips}</div>`
+          : `<div class="quick-empty">Belum ada. Centang <strong>“Jadikan tombol Catat cepat”</strong> saat mencatat transaksi, atau tombol akan muncul sendiri untuk transaksi yang sering Anda catat.</div>`}`;
+    }
+
+    function quickPayload(f) {
+      return {
+        tanggal: isoLocal(new Date()), tipe: f.tipe, kantong: f.kantong, pos: f.pos, deskripsi: f.deskripsi,
+        akunSumber: f.akunSumber, akunTujuan: f.tipe === 'Transfer' ? f.akunTujuan : '', nominal: f.nominal,
+        dicatatOleh: localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || f.dicatatOleh || 'Suami',
+        selectedPeriode
+      };
+    }
+
+    function quickIsValid(f) {
+      const posOk = (appState.posOptions || []).some(o => o.pos === f.pos);
+      const accs = (appState.accounts || []).map(a => a.nama);
+      const akunOk = accs.indexOf(f.akunSumber) !== -1 && (f.tipe !== 'Transfer' || accs.indexOf(f.akunTujuan) !== -1);
+      return posOk && akunOk;
+    }
+
+    function quickEdit(q) {
+      fillTxForm(quickPayload(q.fav));
+      document.getElementById('txFav').checked = q.pinned;
+    }
+
+    function quickRecord(q) {
+      const f = q.fav;
+      if (!quickIsValid(f)) {
+        showToast('Pos atau rekening ini sudah berubah. Periksa dulu, lalu simpan.', true);
+        quickEdit(q);
+        return;
+      }
+      const payload = quickPayload(f);
+      queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
+      showToast(`Dicatat: ${f.deskripsi || f.pos} · ${formatRp(f.nominal)}`);
+    }
+
+    (function setupQuickChips() {
+      const box = document.getElementById('quickBox');
+      let timer = null, longPressed = false, startX = 0, startY = 0;
+      box.addEventListener('pointerdown', (e) => {
+        const chip = e.target.closest('.quick-chip');
+        if (!chip || e.target.closest('.q-del')) return;
+        longPressed = false; startX = e.clientX; startY = e.clientY;
+        timer = setTimeout(() => {
+          longPressed = true;
+          const q = quickItems[+chip.dataset.q];
+          if (q) quickEdit(q);
+        }, 550);
+      });
+      const cancel = () => { clearTimeout(timer); timer = null; };
+      box.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8) cancel(); });
+      box.addEventListener('pointerup', cancel);
+      box.addEventListener('pointercancel', cancel);
+      box.addEventListener('contextmenu', (e) => { if (e.target.closest('.quick-chip')) e.preventDefault(); });
+      box.addEventListener('click', (e) => {
+        const del = e.target.closest('.q-del');
+        if (del) {
+          e.stopPropagation();
+          const q = quickItems[+del.dataset.del];
+          if (q && confirm(`Hapus "${q.fav.deskripsi || q.fav.pos}" dari Catat cepat?`)) removeFav(favKey(q.fav));
+          return;
+        }
+        const chip = e.target.closest('.quick-chip');
+        if (!chip) return;
+        if (longPressed) { longPressed = false; return; }
+        const q = quickItems[+chip.dataset.q];
+        if (q) quickRecord(q);
+      });
+    })();
+
+    // ---------- 3. Dibanding bulan lalu ----------
+    function spendBy(periode, kantong, maxDays) {
+      const range = periodeRange(periode);
+      return ((appState && appState.transactions) || []).reduce((sum, t) => {
+        if (t.periode !== periode || t.kantong !== kantong) return sum;
+        if (maxDays && range && t.tanggal) {
+          const day = Math.round((dateFromIso(t.tanggal) - range.start) / DAY_MS) + 1;
+          if (day > maxDays) return sum;
+        }
+        return sum + (Number(t.nominal) || 0);
+      }, 0);
+    }
+
+    function sparkline(values, highlightLast) {
+      const w = 48, h = 22, n = values.length, gap = 2;
+      const bw = (w - gap * (n - 1)) / n;
+      const max = Math.max(...values, 1);
+      const bars = values.map((v, i) => {
+        const bh = Math.max(2, Math.round((v / max) * h));
+        const isLast = i === n - 1;
+        const color = isLast && highlightLast ? 'var(--primary)' : 'color-mix(in srgb, var(--text-muted) 40%, transparent)';
+        return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${h - bh}" width="${bw.toFixed(1)}" height="${bh}" rx="1.5" fill="${color}"/>`;
+      }).join('');
+      return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${bars}</svg>`;
+    }
+
+    function renderCompare() {
+      const box = document.getElementById('cmpBox');
+      const sub = document.getElementById('cmpSub');
+      const prev = shiftPeriode(selectedPeriode, -1);
+      const range = periodeRange(selectedPeriode);
+      if (!prev || !range) { box.innerHTML = ''; return; }
+
+      const today = startOfToday();
+      const isCurrent = today >= range.start && today <= range.end;
+      const dayN = isCurrent ? Math.round((today - range.start) / DAY_MS) + 1 : null;
+      const kantongs = (appState.kantongList || []).filter(k => k !== 'Tabungan Awal');
+      const periods = [5, 4, 3, 2, 1, 0].map(d => shiftPeriode(selectedPeriode, -d));
+      const prevHasData = ((appState && appState.transactions) || []).some(t => t.periode === prev);
+
+      sub.textContent = isCurrent
+        ? `${selectedPeriode} vs ${prev}, sama-sama sampai hari ke-${dayN} · grafik: 6 periode`
+        : `${selectedPeriode} vs ${prev} · grafik: 6 periode`;
+
+      if (!prevHasData) {
+        box.innerHTML = `<div class="empty-state">Belum ada catatan di periode ${escapeHtml(prev)} untuk dibandingkan.</div>`;
+        return;
+      }
+
+      let totNow = 0, totPrev = 0;
+      const rows = kantongs.map(k => {
+        const now = spendBy(selectedPeriode, k, dayN);
+        const before = spendBy(prev, k, dayN);
+        totNow += now; totPrev += before;
+        const series = periods.map((p, i) => spendBy(p, k, null));
+        return { k, now, before, diff: now - before, series };
+      }).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+
+      const deltaHtml = (now, before) => {
+        const diff = now - before;
+        if (Math.abs(diff) < 1000) return `<div class="cmp-delta flat">Sama<small>${formatRpShort(now)}</small></div>`;
+        const cls = diff > 0 ? 'up' : 'down';
+        const arrow = diff > 0 ? '▲' : '▼';
+        const pct = before > 0 ? `${arrow} ${Math.abs(Math.round(diff / before * 100))}%` : `${arrow} baru`;
+        return `<div class="cmp-delta ${cls}">${pct}<small>${diff > 0 ? '+' : '-'}${formatRpShort(Math.abs(diff))}</small></div>`;
+      };
+
+      box.innerHTML = rows.map(r => `
+        <div class="cmp-row">
+          ${catIcon(kantongStyle(r.k))}
+          <div class="cmp-name">${escapeHtml(r.k)}<small class="num">${formatRpShort(r.now)} vs ${formatRpShort(r.before)}</small></div>
+          ${sparkline(r.series, true)}
+          ${deltaHtml(r.now, r.before)}
+        </div>`).join('') + `
+        <div class="cmp-row" style="background:var(--surface-2);">
+          <div class="cmp-name">Total pengeluaran<small class="num">${formatRpShort(totNow)} vs ${formatRpShort(totPrev)}</small></div>
+          ${deltaHtml(totNow, totPrev)}
+        </div>`;
+    }
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
       document.getElementById('lblSheetActive').textContent = 'Sekarang aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
       renderPeriodeSelector();
       renderDashboard();
+      renderInsights();
+      renderQuickAdd();
+      renderCompare();
       renderTransactions();
       renderBudgets();
       renderAccounts();
@@ -2380,6 +2758,11 @@
         showToast('Isi nominal transaksi terlebih dahulu.', true);
         document.getElementById('txNominal').focus();
         return;
+      }
+
+      if (document.getElementById('txFav').checked) {
+        addFav(payload);
+        renderQuickAdd();
       }
 
       closeModal('txModal');
