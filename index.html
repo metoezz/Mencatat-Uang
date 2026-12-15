@@ -909,6 +909,29 @@
     .recap-actions .btn { background: #fff; color: #111; }
     .recap-actions .btn .ico { width: 16px; height: 16px; }
     .recap-hint { position: absolute; left: 0; right: 0; bottom: calc(70px + env(safe-area-inset-bottom)); text-align: center; font-size: 11px; opacity: 0.6; }
+    /* ===================== KALENDER PENGELUARAN ===================== */
+    .cal-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+    .cal-stats > span { font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal-wd { text-align: center; font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding-bottom: 2px; }
+    .cal-cell {
+      position: relative; aspect-ratio: 1 / 1.08; border: none; border-radius: 10px; padding: 4px 2px;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      background: var(--surface-2); color: var(--text); cursor: pointer; font-family: inherit; min-width: 0;
+    }
+    .cal-cell .d { font-size: 12px; font-weight: 800; line-height: 1; }
+    .cal-cell .m { font-size: 8.5px; font-weight: 700; color: var(--text-muted); line-height: 1; }
+    .cal-cell .v { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; max-width: 100%; }
+    .cal-cell.empty { background: transparent; cursor: default; }
+    .cal-cell.future { background: transparent; border: 1px dashed var(--border); color: var(--text-muted); cursor: default; }
+    .cal-cell.l1 { background: color-mix(in srgb, #10b981 22%, transparent); }
+    .cal-cell.l2 { background: color-mix(in srgb, #f59e0b 26%, transparent); }
+    .cal-cell.l3 { background: color-mix(in srgb, #f97316 40%, transparent); }
+    .cal-cell.l4 { background: color-mix(in srgb, #e11d48 48%, transparent); }
+    .cal-cell.today { box-shadow: inset 0 0 0 2px var(--primary); }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--text-muted); align-items: center; }
+    .cal-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 4px; vertical-align: -2px; }
+    .day-total { font-size: 13px; color: var(--text-muted); margin: -6px 0 12px; }
   </style>
 </head>
 <body>
@@ -1028,7 +1051,10 @@
 
           <div class="card">
             <div class="section-head" style="margin-bottom: 6px;">
-              <h2>Tren Pengeluaran Harian</h2>
+              <div>
+                <h2>Kalender Pengeluaran</h2>
+                <p id="calSub">Ketuk tanggal untuk melihat transaksinya</p>
+              </div>
             </div>
             <div id="dailyChartBox"></div>
           </div>
@@ -1193,6 +1219,22 @@
           <button type="submit" class="btn btn-primary">Simpan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TRANSAKSI PER HARI -->
+  <div id="dayModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="dayModalTitle">-</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('dayModal')">✕</button>
+      </div>
+      <div class="day-total" id="dayModalTotal"></div>
+      <div class="list-card" id="dayModalList"></div>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" id="btnDayAdd">+ Catat di tanggal ini</button>
+      </div>
     </div>
   </div>
 
@@ -2388,6 +2430,122 @@
       showToast('Gambar disimpan.');
     });
 
+    // =====================================================================
+    // KALENDER PENGELUARAN (per periode buku 26 – 25)
+    // =====================================================================
+    const isConsumption = t => t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal';
+
+    function renderCalendar() {
+      const box = document.getElementById('dailyChartBox');
+      const range = periodeRange(selectedPeriode);
+      if (!range) { box.innerHTML = ''; return; }
+
+      const txs = (appState.transactions || []).filter(t => t.periode === selectedPeriode && t.tanggal);
+      const byDay = {};
+      txs.filter(isConsumption).forEach(t => { byDay[t.tanggal] = (byDay[t.tanggal] || 0) + (Number(t.nominal) || 0); });
+
+      const nDays = Math.round((range.end - range.start) / DAY_MS) + 1;
+      const ks = (appState.dashboard && appState.dashboard.kantongSummary) || [];
+      const budget = ks.filter(k => k.kantong !== 'Tabungan Awal').reduce((a, k) => a + (k.anggaran || 0), 0);
+      const spentDays = Object.values(byDay);
+      const target = budget > 0 ? budget / nDays
+        : (spentDays.length ? spentDays.reduce((a, b) => a + b, 0) / spentDays.length : 0);
+      const today = startOfToday();
+
+      const level = v => {
+        if (!v) return 'l0';
+        if (!target) return 'l2';
+        if (v <= target * 0.7) return 'l1';
+        if (v <= target * 1.3) return 'l2';
+        if (v <= target * 2) return 'l3';
+        return 'l4';
+      };
+
+      const wd = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => `<div class="cal-wd">${d}</div>`).join('');
+      const lead = (range.start.getDay() + 6) % 7;   // Senin = 0
+      let cells = '';
+      for (let i = 0; i < lead; i++) cells += '<div class="cal-cell empty"></div>';
+
+      let noSpend = 0, pastDays = 0, worst = null;
+      for (let i = 0; i < nDays; i++) {
+        const d = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate() + i);
+        const iso = isoLocal(d);
+        const v = byDay[iso] || 0;
+        const isFuture = d > today;
+        const isToday = d.getTime() === today.getTime();
+        if (!isFuture) {
+          pastDays += 1;
+          if (!v && !isToday) noSpend += 1;
+          if (v && (!worst || v > worst.v)) worst = { iso, v };
+        }
+        const monthTag = (d.getDate() === 1 || i === 0) ? `<span class="m">${MONTHS_ID[d.getMonth()]}</span>` : '<span class="m">&nbsp;</span>';
+        const cls = isFuture && !v ? 'future' : level(v);
+        cells += `
+          <button type="button" class="cal-cell ${cls}${isToday ? ' today' : ''}" data-day="${iso}" ${isFuture && !v ? 'disabled' : ''}
+            aria-label="${d.getDate()} ${MONTHS_ID[d.getMonth()]}: ${v ? formatRp(v) : 'tidak ada pengeluaran'}">
+            ${monthTag}<span class="d">${d.getDate()}</span><span class="v num">${v ? formatRpShort(v).replace('Rp', '') : ''}</span>
+          </button>`;
+      }
+
+      const stats = [];
+      if (pastDays) stats.push(`<span>${noSpend} hari tanpa belanja</span>`);
+      if (target) stats.push(`<span class="num">Patokan ${formatRpShort(target)}/hari</span>`);
+      if (worst) stats.push(`<span>Terboros: ${fmtTgl(dateFromIso(worst.iso))} · <span class="num">${formatRpShort(worst.v)}</span></span>`);
+
+      box.innerHTML = `
+        <div class="cal-stats">${stats.join('')}</div>
+        <div class="cal-grid">${wd}${cells}</div>
+        <div class="cal-legend">
+          <span><i style="background:var(--surface-2); border:1px solid var(--border)"></i>Tidak ada</span>
+          <span><i style="background:color-mix(in srgb, #10b981 40%, transparent)"></i>Hemat</span>
+          <span><i style="background:color-mix(in srgb, #f59e0b 45%, transparent)"></i>Wajar</span>
+          <span><i style="background:color-mix(in srgb, #f97316 55%, transparent)"></i>Tinggi</span>
+          <span><i style="background:color-mix(in srgb, #e11d48 60%, transparent)"></i>Boros</span>
+        </div>`;
+    }
+
+    let dayModalIso = '';
+    function openDay(iso) {
+      dayModalIso = iso;
+      const list = (appState.transactions || []).filter(t => t.tanggal === iso)
+        .sort((a, b) => txOrder(b) - txOrder(a));
+      const keluar = list.filter(isConsumption).reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+      document.getElementById('dayModalTitle').textContent =
+        dateFromIso(iso).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      document.getElementById('dayModalTotal').innerHTML = list.length
+        ? `${list.length} transaksi · pengeluaran <strong class="num">${formatRp(keluar)}</strong>`
+        : 'Tidak ada transaksi di tanggal ini.';
+      document.getElementById('dayModalList').innerHTML = list.length ? list.map(t => {
+        let amtClass = 'text-rose', prefix = '-';
+        if (t.tipe === 'Pemasukan') { amtClass = 'text-emerald'; prefix = '+'; }
+        else if (t.tipe === 'Transfer') { amtClass = 'text-primary'; prefix = ''; }
+        const meta = [escapeHtml(t.pos || t.kantong), escapeHtml(t.akunSumber)].filter(Boolean).join(' · ');
+        return `
+          <div class="tx-row${t.pending ? ' pending' : ''}" data-row="${t.rowNum}" role="button" tabindex="0">
+            ${catIcon(txStyle(t))}
+            <div class="tx-main"><div class="tx-name">${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</div><div class="tx-meta">${meta}</div></div>
+            <div><div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div><div class="tx-who">${t.pending ? 'menyimpan…' : escapeHtml(t.dicatatOleh)}</div></div>
+          </div>`;
+      }).join('') : '<div class="empty-state">Hari yang hemat!</div>';
+      document.getElementById('dayModal').classList.add('open');
+    }
+
+    document.getElementById('dailyChartBox').addEventListener('click', (e) => {
+      const cell = e.target.closest('.cal-cell[data-day]');
+      if (cell && !cell.disabled) openDay(cell.dataset.day);
+    });
+    document.getElementById('dayModalList').addEventListener('click', (e) => {
+      const row = e.target.closest('.tx-row[data-row]');
+      if (!row) return;
+      closeModal('dayModal');
+      openTxModal(parseInt(row.dataset.row, 10));
+    });
+    document.getElementById('btnDayAdd').addEventListener('click', () => {
+      closeModal('dayModal');
+      openTxModal();
+      document.getElementById('txTanggal').value = dayModalIso;
+    });
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
@@ -2399,6 +2557,7 @@
       renderInsights();
       renderQuickAdd();
       renderCompare();
+      renderCalendar();
       renderTransactions();
       renderBudgets();
       renderAccounts();
