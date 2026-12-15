@@ -932,6 +932,29 @@
     .cal-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--text-muted); align-items: center; }
     .cal-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 4px; vertical-align: -2px; }
     .day-total { font-size: 13px; color: var(--text-muted); margin: -6px 0 12px; }
+    /* ===================== TARGET TABUNGAN & PENGINGAT TAGIHAN ===================== */
+    .target-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; }
+    .target-card:active { background: var(--surface-2); }
+    .target-top { display: flex; align-items: center; gap: 12px; }
+    .target-name { font-size: 14px; font-weight: 800; }
+    .target-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+    .target-pct { margin-left: auto; font-size: 15px; font-weight: 800; }
+    .target-info { font-size: 12px; margin-top: 6px; line-height: 1.45; }
+    .due-chip {
+      display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 4px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; border: 1px dashed var(--border); color: var(--text-muted); background: var(--surface-2); cursor: pointer;
+    }
+    .due-chip.set { border-style: solid; color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+    .due-chip .ico { width: 12px; height: 12px; }
+    .bill-card { background: var(--surface); border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--border)); border-radius: 20px; margin-bottom: 12px; overflow: hidden; }
+    .bill-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px 6px; font-size: 13px; font-weight: 800; color: #b45309; }
+    .bill-head .ico { width: 18px; height: 18px; }
+    .bill-row { display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer; }
+    .bill-row + .bill-row { border-top: 1px solid var(--border); }
+    .bill-row:active { background: var(--surface-2); }
+    .bill-when { font-size: 11.5px; font-weight: 700; }
+    .bill-pay { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--primary); white-space: nowrap; }
+    @media (prefers-color-scheme: dark) { .bill-head { color: #fbbf24; } }
   </style>
 </head>
 <body>
@@ -1020,6 +1043,7 @@
       <section id="tab-dashboard">
         <div id="heroBox"></div>
         <div id="paydayBox"></div>
+        <div id="billBox"></div>
         <div id="recapBanner"></div>
         <div id="insightBox"></div>
         <div class="quick-wrap" id="quickBox"></div>
@@ -1120,6 +1144,15 @@
 
         <div id="accountHero"></div>
         <div class="list-card" id="accountList"></div>
+
+        <div class="section-head" style="margin-top: 22px;">
+          <div>
+            <h2>Target Tabungan</h2>
+            <p>Progres dihitung dari saldo rekening yang dipilih</p>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openTargetModal()">+ Target</button>
+        </div>
+        <div id="targetList"></div>
       </section>
     </main>
 
@@ -1238,6 +1271,72 @@
     </div>
   </div>
 
+  <!-- MODAL: TARGET TABUNGAN -->
+  <div id="targetModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="targetModalTitle">Target Tabungan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('targetModal')">✕</button>
+      </div>
+      <form id="targetForm">
+        <input type="hidden" id="tgRow" />
+        <input type="hidden" id="tgOrigName" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="tgNama">Nama target</label>
+            <input type="text" id="tgNama" class="input" placeholder="Contoh: Dana Mudik 2027" required />
+          </div>
+          <div class="form-group full">
+            <label for="tgNominal">Jumlah target</label>
+            <div class="amount-wrap"><span>Rp</span>
+              <input type="text" id="tgNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="tgRekening">Ditabung di rekening</label>
+            <select id="tgRekening" class="select" required></select>
+          </div>
+          <div class="form-group">
+            <label for="tgTenggat">Tenggat (opsional)</label>
+            <input type="month" id="tgTenggat" class="input" />
+          </div>
+          <div class="form-group full"><p class="pay-note">Progres memakai saldo akhir rekening tersebut. Pilih rekening yang khusus untuk target ini agar hasilnya akurat.</p></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnTargetDelete" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('targetModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PENGINGAT TAGIHAN -->
+  <div id="reminderModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="reminderTitle">Pengingat tagihan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('reminderModal')">✕</button>
+      </div>
+      <form id="reminderForm">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="remDay">Jatuh tempo setiap tanggal</label>
+            <input type="number" id="remDay" class="input" min="1" max="31" inputmode="numeric" placeholder="Contoh: 5" />
+          </div>
+          <div class="form-group full"><p class="pay-note">Mulai 5 hari sebelum jatuh tempo, Beranda menampilkan pengingat selama tagihan ini belum lunas di periode berjalan.</p></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnReminderDelete" class="btn btn-danger hidden">Hapus pengingat</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('reminderModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: GAJIAN -->
   <div id="paydayModal" class="modal-backdrop">
     <div class="modal">
@@ -1339,7 +1438,7 @@
 
           <div class="form-group full">
             <label for="accSaldoAwal">Saldo Awal (Rp)</label>
-            <input type="text" id="accSaldoAwal" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
+            <input type="text" id="accSaldoAwal" class="input num money-input" inputmode="numeric" autocomplete="off" placeholder="0" />
           </div>
 
           <div class="form-group full">
@@ -1378,12 +1477,12 @@
 
           <div class="form-group">
             <label for="budAlokasi26">Alokasi Gaji Tgl 26 (Rp)</label>
-            <input type="text" id="budAlokasi26" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
+            <input type="text" id="budAlokasi26" class="input num money-input" inputmode="numeric" autocomplete="off" placeholder="0" />
           </div>
 
           <div class="form-group">
             <label for="budAlokasi1">Alokasi Gaji Tgl 1 (Rp)</label>
-            <input type="text" id="budAlokasi1" class="input num money-input" inputmode="numeric" autocomplete="off" value="0" required />
+            <input type="text" id="budAlokasi1" class="input num money-input" inputmode="numeric" autocomplete="off" placeholder="0" />
           </div>
         </div>
 
@@ -1535,7 +1634,8 @@
     function getMoney(id) { return parseMoney(document.getElementById(id).value); }
 
     function setMoney(id, n) {
-      document.getElementById(id).value = n ? formatMoneyInput(n) : (id === 'txNominal' ? '' : '0');
+      // Kosong (bukan "0") supaya ketikan tidak tersambung di belakang/depan angka 0.
+      document.getElementById(id).value = n ? formatMoneyInput(n) : '';
     }
 
     const ACCOUNT_STYLE = {
@@ -2546,13 +2646,233 @@
       document.getElementById('txTanggal').value = dayModalIso;
     });
 
+    // =====================================================================
+    // Aksi tulis "biasa" (target, pengingat): tunggu antrean, lalu kirim.
+    // =====================================================================
+    async function simpleWrite(action, payload, loadingMsg, okMsg, modalId) {
+      setLoading(true, loadingMsg);
+      try {
+        await waitForSyncIdle();
+        const res = await callApi(action, { payload: Object.assign({ selectedPeriode }, payload) });
+        if (!res || !res.ok) {
+          if (res && res.stale && res.data && res.data.ok) setServerState(res.data);
+          throw new Error((res && res.message) || 'Gagal menyimpan.');
+        }
+        if (modalId) closeModal(modalId);
+        setServerState(res);
+        showToast(okMsg + timingText(res));
+        return true;
+      } catch (err) {
+        showToast(err.message || String(err), true);
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function ymLabel(ym) {
+      const [y, m] = String(ym).split('-').map(Number);
+      return MONTHS_ID[m - 1] + ' ' + y;
+    }
+
+    // =====================================================================
+    // TARGET TABUNGAN
+    // =====================================================================
+    function monthlyDeposit(rekening) {
+      const periods = [0, 1, 2].map(d => shiftPeriode(periodeBuku(isoLocal(new Date())), -d));
+      const total = ((serverState && serverState.transactions) || []).reduce((sum, t) => {
+        if (periods.indexOf(t.periode) === -1) return sum;
+        const masuk = (t.tipe === 'Transfer' && t.akunTujuan === rekening) || (t.tipe === 'Pemasukan' && t.akunSumber === rekening);
+        const keluar = (t.tipe === 'Transfer' || t.tipe === 'Pengeluaran') && t.akunSumber === rekening;
+        return sum + (masuk ? Number(t.nominal) || 0 : 0) - (keluar ? Number(t.nominal) || 0 : 0);
+      }, 0);
+      return total / 3;
+    }
+
+    function renderTargets() {
+      const box = document.getElementById('targetList');
+      const targets = appState.targets || [];
+      if (!targets.length) {
+        box.innerHTML = `<div class="quick-empty">Belum ada target. Contoh: <strong>Dana Mudik Rp5jt</strong> di rekening tabungan, tenggat Mar 2027. Ketuk <strong>+ Target</strong> untuk mulai.</div>`;
+        return;
+      }
+      const now = new Date();
+      box.innerHTML = targets.map(t => {
+        const acc = (appState.accounts || []).find(a => a.nama === t.rekening);
+        const saved = acc ? Math.max(0, acc.saldoAkhir) : 0;
+        const pct = t.nominal > 0 ? Math.min(100, Math.round(saved / t.nominal * 100)) : 0;
+        const remaining = Math.max(0, t.nominal - saved);
+        const avg = monthlyDeposit(t.rekening);
+        let info, color = 'var(--text-muted)';
+        if (!acc) {
+          info = `Rekening "${escapeHtml(t.rekening)}" tidak ditemukan. Ketuk untuk memilih ulang.`;
+          color = '#d97706';
+        } else if (remaining <= 0) {
+          info = 'Target tercapai. Selamat!';
+          color = 'var(--emerald)';
+        } else if (t.tenggat) {
+          const [ty, tm] = t.tenggat.split('-').map(Number);
+          const months = Math.max(1, (ty - now.getFullYear()) * 12 + (tm - 1 - now.getMonth()) + 1);
+          const need = remaining / months;
+          const onTrack = avg >= need;
+          info = `Perlu ${formatRpShort(need)}/bln sampai ${ymLabel(t.tenggat)}` +
+            (avg > 0 ? ` · setoran rata-rata ${formatRpShort(avg)}/bln ${onTrack ? '(sesuai jalur)' : '(kurang)'}` : '');
+          color = onTrack ? 'var(--emerald)' : '#d97706';
+        } else if (avg > 0) {
+          const months = Math.ceil(remaining / avg);
+          const eta = new Date(now.getFullYear(), now.getMonth() + months, 1);
+          info = `Dengan setoran rata-rata ${formatRpShort(avg)}/bln, tercapai sekitar ${MONTHS_ID[eta.getMonth()]} ${eta.getFullYear()}`;
+        } else {
+          info = 'Belum ada setoran rutin ke rekening ini dalam 3 periode terakhir.';
+        }
+        return `
+          <div class="target-card" onclick="openTargetModal(${t.row})" role="button" tabindex="0">
+            <div class="target-top">
+              ${catIcon({ icon: 'piggy-bank', fg: '#0f766e' })}
+              <div style="min-width:0">
+                <div class="target-name">${escapeHtml(t.nama)}</div>
+                <div class="target-sub num">${formatRpShort(saved)} dari ${formatRpShort(t.nominal)} · ${escapeHtml(t.rekening)}</div>
+              </div>
+              <div class="target-pct num">${pct}%</div>
+            </div>
+            <div class="k-track"><div style="width:${pct}%; background:${remaining <= 0 ? 'var(--emerald)' : 'var(--primary)'};"></div></div>
+            <div class="target-info" style="color:${color};">${info}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function openTargetModal(row) {
+      document.getElementById('targetForm').reset();
+      const t = (appState.targets || []).find(x => x.row === row);
+      const accs = appState.accounts || [];
+      const defRek = t ? t.rekening : ((accs.find(a => /tabungan/i.test(a.kategori)) || accs[0] || {}).nama || '');
+      document.getElementById('tgRekening').innerHTML = accountOptions(defRek);
+      document.getElementById('targetModalTitle').textContent = t ? 'Edit Target' : 'Target Baru';
+      document.getElementById('tgRow').value = t ? t.row : '';
+      document.getElementById('tgOrigName').value = t ? t.nama : '';
+      document.getElementById('tgNama').value = t ? t.nama : '';
+      setMoney('tgNominal', t ? t.nominal : 0);
+      document.getElementById('tgTenggat').value = t ? t.tenggat : '';
+      document.getElementById('btnTargetDelete').classList.toggle('hidden', !t);
+      document.getElementById('targetModal').classList.add('open');
+    }
+
+    document.getElementById('targetForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nominal = getMoney('tgNominal');
+      if (!(nominal > 0)) { showToast('Isi jumlah target terlebih dahulu.', true); return; }
+      simpleWrite('saveTarget', {
+        row: document.getElementById('tgRow').value || undefined,
+        nama: document.getElementById('tgNama').value.trim(),
+        nominal,
+        rekening: document.getElementById('tgRekening').value,
+        tenggat: document.getElementById('tgTenggat').value
+      }, 'Menyimpan target...', 'Target tersimpan', 'targetModal');
+    });
+
+    document.getElementById('btnTargetDelete').addEventListener('click', () => {
+      const nama = document.getElementById('tgOrigName').value;
+      if (!confirm(`Hapus target "${nama}"? Saldo rekeningnya tidak berubah.`)) return;
+      simpleWrite('deleteTarget', { row: document.getElementById('tgRow').value, nama },
+        'Menghapus target...', 'Target dihapus', 'targetModal');
+    });
+
+    // =====================================================================
+    // PENGINGAT TAGIHAN
+    // =====================================================================
+    let reminderPos = '';
+    const dueChipPos = [];
+
+    function dueChip(pos) {
+      const day = (appState.reminders || {})[pos];
+      const i = dueChipPos.push(pos) - 1;
+      return `<span class="due-chip${day ? ' set' : ''}" onclick="event.stopPropagation(); openReminder(${i})">${icon('calendar')} ${day ? 'Jatuh tempo tgl ' + day : 'Atur jatuh tempo'}</span>`;
+    }
+
+    function openReminder(i) {
+      reminderPos = dueChipPos[i];
+      const day = (appState.reminders || {})[reminderPos];
+      document.getElementById('reminderTitle').textContent = 'Pengingat: ' + reminderPos;
+      document.getElementById('remDay').value = day || '';
+      document.getElementById('btnReminderDelete').classList.toggle('hidden', !day);
+      document.getElementById('reminderModal').classList.add('open');
+    }
+
+    document.getElementById('reminderForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const day = parseInt(document.getElementById('remDay').value, 10);
+      if (!(day >= 1 && day <= 31)) { showToast('Isi tanggal 1–31.', true); return; }
+      simpleWrite('saveReminder', { pos: reminderPos, hari: day }, 'Menyimpan pengingat...', 'Pengingat tersimpan', 'reminderModal');
+    });
+    document.getElementById('btnReminderDelete').addEventListener('click', () => {
+      simpleWrite('saveReminder', { pos: reminderPos, hari: '' }, 'Menghapus pengingat...', 'Pengingat dihapus', 'reminderModal');
+    });
+
+    function dueDateInPeriode(range, day) {
+      // Periode 26 → 25: tanggal 26–31 jatuh di bulan awal, 1–25 di bulan akhir.
+      const base = day >= 26 ? range.start : range.end;
+      const last = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+      return new Date(base.getFullYear(), base.getMonth(), Math.min(day, last));
+    }
+
+    let billItems = [];
+    function renderBills() {
+      const box = document.getElementById('billBox');
+      const range = periodeRange(selectedPeriode);
+      const today = startOfToday();
+      const reminders = appState.reminders || {};
+      if (!range || today < range.start || today > range.end || !Object.keys(reminders).length) { box.innerHTML = ''; return; }
+      billItems = ((appState.dashboard && appState.dashboard.posSummary) || [])
+        .filter(b => reminders[b.pos] && b.realisasi < b.anggaran)
+        .map(b => {
+          const due = dueDateInPeriode(range, reminders[b.pos]);
+          return { b, due, diff: Math.round((due - today) / DAY_MS) };
+        })
+        .filter(x => x.diff <= 5)
+        .sort((a, b) => a.diff - b.diff);
+      if (!billItems.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="bill-card">
+          <div class="bill-head">${icon('receipt')} Tagihan yang perlu dibayar</div>
+          ${billItems.map((x, i) => {
+            const when = x.diff < 0 ? `terlambat ${-x.diff} hari` : (x.diff === 0 ? 'jatuh tempo hari ini' : `${x.diff} hari lagi`);
+            const col = x.diff < 0 ? 'var(--rose)' : (x.diff <= 1 ? '#d97706' : 'var(--text-muted)');
+            return `
+              <div class="bill-row" onclick="payBill(${i})" role="button" tabindex="0">
+                ${catIcon(kantongStyle(x.b.kantong))}
+                <div style="min-width:0">
+                  <div class="tx-name">${escapeHtml(x.b.pos)}</div>
+                  <div class="bill-when" style="color:${col};">${fmtTgl(x.due)} · ${when}</div>
+                </div>
+                <div class="bill-pay num">Bayar ${formatRpShort(x.b.anggaran - x.b.realisasi)}</div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function payBill(i) {
+      const x = billItems[i];
+      if (!x) return;
+      const last = ((serverState && serverState.transactions) || [])
+        .filter(t => t.pos === x.b.pos && t.akunSumber)
+        .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))[0];
+      fillTxForm({
+        tanggal: isoLocal(new Date()), tipe: 'Pengeluaran', kantong: x.b.kantong, pos: x.b.pos,
+        deskripsi: x.b.pos, akunSumber: last ? last.akunSumber : ((appState.accounts || [])[0] || {}).nama,
+        akunTujuan: '', nominal: x.b.anggaran - x.b.realisasi,
+        dicatatOleh: localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Suami'
+      });
+    }
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
       document.getElementById('lblSheetActive').textContent = 'Sekarang aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
       renderPeriodeSelector();
       renderDashboard();
+      dueChipPos.length = 0;
       renderPayday();
+      renderBills();
       renderRecapBanner();
       renderInsights();
       renderQuickAdd();
@@ -2561,6 +2881,7 @@
       renderTransactions();
       renderBudgets();
       renderAccounts();
+      renderTargets();
       // Jangan mengganggu form yang sedang diisi.
       if (!anyModalOpen()) populateFormOptions();
     }
@@ -3095,6 +3416,7 @@
                 <span class="k-status" style="color:${barColor};">${escapeHtml(b.status)} · ${b.persen}%</span>
               </div>
               <div class="b-alloc num">Tgl 26: ${formatRpShort(b.alokasi26)} · Tgl 1: ${formatRpShort(b.alokasi1)}</div>
+              ${b.kantong === 'Tagihan Tetap' ? dueChip(b.pos) : ''}
             </div>`;
         }).join('');
         return `
@@ -3383,7 +3705,7 @@
         const n = parseMoney(el.value);
         el.value = el.value.trim() === '' ? '' : (n === 0 && el.value.trim() === '-' ? '-' : formatMoneyInput(n));
       });
-      el.addEventListener('focus', () => { if (el.value === '0') el.select(); });
+      el.addEventListener('focus', () => { if (parseMoney(el.value) === 0) el.value = ''; });
     });
 
     document.querySelectorAll('.chip[data-add]').forEach(chip => {

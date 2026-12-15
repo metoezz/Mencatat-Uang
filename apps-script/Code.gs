@@ -15,7 +15,10 @@ const CONFIG = {
     DASHBOARD: 'DASHBOARD_RINGKASAN',
     REKENING: 'SALDO_REKENING',
     ANGGARAN: 'ANGGARAN_GAJIAN',
-    CATATAN: 'CATATAN_HARIAN'
+    CATATAN: 'CATATAN_HARIAN',
+    // Sheet tambahan, dibuat otomatis saat pertama kali dipakai:
+    TARGET: 'TARGET_TABUNGAN',
+    TAGIHAN: 'PENGINGAT_TAGIHAN'
   },
   CATATAN_START_ROW: 6,
   CATATAN_MAX_ROW: 3000,
@@ -33,7 +36,12 @@ const CONFIG = {
   ],
   MONTH_NAMES_ID: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
-  WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode'],
+  WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
+    'saveTarget', 'deleteTarget', 'saveReminder'],
+  // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
+  PIN_MAX_FAILS: 10,
+  PIN_LOCK_SECONDS: 15 * 60,
+  APP_URL: 'https://metoezz.github.io/Mencatat-Uang/',
   // Berapa lama (detik) requestId diingat untuk mencegah transaksi tercatat ganda.
   REQUEST_ID_TTL: 6 * 60 * 60
 };
@@ -84,15 +92,31 @@ function handleApiRequestInner_(rawBody) {
   try {
     req = JSON.parse(rawBody || '{}');
 
-    // Validasi PIN keamanan
-    const inputPin = String(req.pin || '').trim();
-    if (!inputPin || inputPin !== getAppPin_()) {
+    // Validasi PIN keamanan + batas percobaan salah
+    const pinCache = CacheService.getScriptCache();
+    const fails = parseInt(pinCache.get('pin_fails') || '0', 10);
+    if (fails >= CONFIG.PIN_MAX_FAILS) {
       return {
         ok: false,
         unauthorized: true,
-        message: 'PIN salah. Silakan masukkan PIN keluarga yang benar.'
+        locked: true,
+        message: 'Terlalu banyak PIN salah. Aplikasi dikunci sementara, coba lagi sekitar 15 menit lagi.'
       };
     }
+    const inputPin = String(req.pin || '').trim();
+    if (!inputPin || inputPin !== getAppPin_()) {
+      pinCache.put('pin_fails', String(fails + 1), CONFIG.PIN_LOCK_SECONDS);
+      Utilities.sleep(800);  // memperlambat tebakan beruntun
+      const left = CONFIG.PIN_MAX_FAILS - fails - 1;
+      return {
+        ok: false,
+        unauthorized: true,
+        message: left > 0
+          ? 'PIN salah. Sisa ' + left + ' percobaan sebelum dikunci sementara.'
+          : 'Terlalu banyak PIN salah. Aplikasi dikunci sementara, coba lagi sekitar 15 menit lagi.'
+      };
+    }
+    if (fails > 0) pinCache.remove('pin_fails');
 
     const action = String(req.action || '').trim();
 
@@ -166,6 +190,15 @@ function runWriteAction_(action, req) {
         break;
       case 'saveBudgetItem':
         result = saveBudgetItem(req.payload);
+        break;
+      case 'saveTarget':
+        result = saveTarget(req.payload);
+        break;
+      case 'deleteTarget':
+        result = deleteTarget(req.payload);
+        break;
+      case 'saveReminder':
+        result = saveReminder(req.payload);
         break;
     }
 
@@ -577,7 +610,9 @@ function getAppData(selectedPeriodeParam) {
       kantongList: CONFIG.KANTONG_ORDER.slice(),
       posOptions: posOptions,
       transactions: transactions,
-      dashboard: dashboard
+      dashboard: dashboard,
+      targets: readTargets_(ss),
+      reminders: readReminders_(ss)
     };
   } catch (err) {
     return {
@@ -1081,6 +1116,193 @@ function syncPosDropdownValidation_(ss, angSheet) {
     const rowSpan = CONFIG.CATATAN_MAX_ROW - CONFIG.CATATAN_START_ROW + 1;
     catSheet.getRange(CONFIG.CATATAN_START_ROW, 6, rowSpan, 1).setDataValidation(rule);
   } catch (e) {}
+}
+
+// =====================================================================
+// TARGET TABUNGAN (sheet TARGET_TABUNGAN, dibuat otomatis)
+// Kolom: A Nama | B Target (Rp) | C Tenggat (YYYY-MM, boleh kosong) | D Rekening | E Dibuat
+// =====================================================================
+function ensureSheet_(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readTargets_(ss) {
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TARGET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues()
+    .map(function (r, i) {
+      const tenggat = r[2] instanceof Date || Object.prototype.toString.call(r[2]) === '[object Date]'
+        ? r[2].getFullYear() + '-' + ('0' + (r[2].getMonth() + 1)).slice(-2)
+        : String(r[2] || '').trim();
+      return { row: i + 2, nama: String(r[0] || '').trim(), nominal: toNumber_(r[1]), tenggat: tenggat, rekening: String(r[3] || '').trim() };
+    })
+    .filter(function (t) { return t.nama; });
+}
+
+function saveTarget(p) {
+  if (!p) throw new Error('Data target kosong.');
+  const nama = String(p.nama || '').trim();
+  const nominal = toNumber_(p.nominal);
+  const tenggat = String(p.tenggat || '').trim();
+  const rekening = String(p.rekening || '').trim();
+  if (!nama) throw new Error('Nama target wajib diisi.');
+  if (nominal <= 0) throw new Error('Nominal target harus lebih dari 0.');
+  if (tenggat && !/^\d{4}-\d{2}$/.test(tenggat)) throw new Error('Format tenggat tidak valid.');
+  if (!rekening) throw new Error('Pilih rekening tempat target ini ditabung.');
+
+  const ss = getSpreadsheet_();
+  const sh = ensureSheet_(ss, CONFIG.SHEETS.TARGET, ['Nama Target', 'Target (Rp)', 'Tenggat (YYYY-MM)', 'Rekening', 'Dibuat']);
+  let row = parseInt(p.row, 10);
+  if (isNaN(row) || row < 2 || row > sh.getLastRow()) row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 4).setValues([[nama, nominal, tenggat, rekening]]);
+  sh.getRange(row, 3).setNumberFormat('@');
+  sh.getRange(row, 2).setNumberFormat('"Rp"#,##0');
+  if (!sh.getRange(row, 5).getValue()) sh.getRange(row, 5).setValue(new Date());
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+function deleteTarget(p) {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TARGET);
+  const row = parseInt(p && p.row, 10);
+  if (!sh || isNaN(row) || row < 2 || row > sh.getLastRow()) throw new Error('Target tidak ditemukan.');
+  if (String(sh.getRange(row, 1).getValue()).trim() !== String(p.nama || '').trim()) {
+    throw staleError_('Target ini sudah berubah dari perangkat lain. Data terbaru sudah dimuat ulang.');
+  }
+  sh.deleteRow(row);
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+// =====================================================================
+// PENGINGAT TAGIHAN (sheet PENGINGAT_TAGIHAN, dibuat otomatis)
+// Kolom: A Pos Anggaran | B Tanggal jatuh tempo (1–31)
+// =====================================================================
+function readReminders_(ss) {
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TAGIHAN);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    const pos = String(r[0] || '').trim();
+    const day = parseInt(r[1], 10);
+    if (pos && day >= 1 && day <= 31) out[pos] = day;
+  });
+  return out;
+}
+
+function saveReminder(p) {
+  const pos = String((p && p.pos) || '').trim();
+  const day = parseInt(p && p.hari, 10);
+  if (!pos) throw new Error('Pos tagihan wajib diisi.');
+  if (!isNaN(day) && (day < 1 || day > 31)) throw new Error('Tanggal jatuh tempo harus 1–31.');
+
+  const ss = getSpreadsheet_();
+  const sh = ensureSheet_(ss, CONFIG.SHEETS.TAGIHAN, ['Pos Anggaran', 'Tanggal Jatuh Tempo']);
+  const last = sh.getLastRow();
+  let row = -1;
+  if (last >= 2) {
+    const names = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = 0; i < names.length; i++) {
+      if (String(names[i][0]).trim() === pos) { row = i + 2; break; }
+    }
+  }
+  if (isNaN(day)) {
+    if (row !== -1) sh.deleteRow(row);               // kosong = hapus pengingat
+  } else if (row !== -1) {
+    sh.getRange(row, 2).setValue(day);
+  } else {
+    sh.getRange(last + 1, 1, 1, 2).setValues([[pos, day]]);
+  }
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+// =====================================================================
+// RINGKASAN EMAIL BULANAN
+// Pasang sekali: di editor Apps Script pilih fungsi "pasangRingkasanEmail" lalu Run.
+// Penerima: Script Property EMAIL_RINGKASAN (pisahkan dengan koma), atau email pemilik.
+// =====================================================================
+function pasangRingkasanEmail() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return t.getHandlerFunction() === 'kirimRingkasanBulanan'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('kirimRingkasanBulanan')
+    .timeBased().onMonthDay(25).atHour(20).inTimezone(CONFIG.TIMEZONE)
+    .create();
+  kirimRingkasanBulanan();  // kirim contoh sekarang supaya langsung terlihat hasilnya
+}
+
+function hentikanRingkasanEmail() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return t.getHandlerFunction() === 'kirimRingkasanBulanan'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
+
+function rp_(n) {
+  const v = Math.round(Number(n) || 0);
+  return (v < 0 ? '-' : '') + 'Rp' + Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function kirimRingkasanBulanan() {
+  const periode = computePeriodeBuku_(new Date());
+  const data = getAppData(periode);
+  if (!data.ok) throw new Error(data.message);
+  const kpi = data.dashboard.kpi;
+  const prop = PropertiesService.getScriptProperties().getProperty('EMAIL_RINGKASAN');
+  const to = String(prop || Session.getEffectiveUser().getEmail() || '').trim();
+  if (!to) throw new Error('Penerima email belum diatur (Script Property EMAIL_RINGKASAN).');
+
+  const rows = data.dashboard.kantongSummary.map(function (k) {
+    const over = k.sisa < 0;
+    return '<tr><td style="padding:6px 8px">' + esc_(k.kantong) + '</td>' +
+      '<td style="padding:6px 8px;text-align:right">' + rp_(k.realisasi) + '</td>' +
+      '<td style="padding:6px 8px;text-align:right">' + rp_(k.anggaran) + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;color:' + (over ? '#e11d48' : '#059669') + '">' + rp_(k.sisa) + '</td>' +
+      '<td style="padding:6px 8px">' + esc_(k.status) + '</td></tr>';
+  }).join('');
+
+  const top = data.transactions
+    .filter(function (t) { return t.periode === periode && t.tipe === 'Pengeluaran'; })
+    .sort(function (a, b) { return b.nominal - a.nominal; })
+    .slice(0, 5)
+    .map(function (t) { return '<li>' + esc_(t.deskripsi || t.pos) + ' · ' + rp_(t.nominal) + ' <span style="color:#6b7280">(' + esc_(t.tanggalDisplay) + ', ' + esc_(t.dicatatOleh) + ')</span></li>'; })
+    .join('');
+
+  const over = data.dashboard.kantongSummary.filter(function (k) { return k.sisa < 0; });
+  const html =
+    '<div style="font-family:Arial,sans-serif;max-width:560px;color:#13221b">' +
+    '<h2 style="margin:0 0 4px">Ringkasan Keuangan ' + esc_(periode) + '</h2>' +
+    '<p style="margin:0 0 16px;color:#5c6f65">Siklus buku tgl 26–25 · ' + esc_(data.spreadsheetName) + '</p>' +
+    '<table style="border-collapse:collapse;width:100%;margin-bottom:16px">' +
+    '<tr><td>Pemasukan</td><td style="text-align:right"><b>' + rp_(kpi.pemasukanPeriode) + '</b></td></tr>' +
+    '<tr><td>Pengeluaran</td><td style="text-align:right"><b>' + rp_(kpi.pengeluaranKonsumsi) + '</b></td></tr>' +
+    '<tr><td>Ditabung</td><td style="text-align:right"><b>' + rp_(kpi.tabunganPeriode) + '</b> dari target ' + rp_(kpi.targetTabungan) + '</td></tr>' +
+    '<tr><td>Sisa anggaran</td><td style="text-align:right"><b>' + rp_(kpi.sisaAlokasiGaji) + '</b></td></tr>' +
+    '<tr><td>Total semua rekening</td><td style="text-align:right"><b>' + rp_(kpi.totalSeluruhRekening) + '</b></td></tr>' +
+    '</table>' +
+    (over.length ? '<p style="background:#ffe4e6;padding:10px;border-radius:8px">Melebihi anggaran: <b>' +
+      over.map(function (k) { return esc_(k.kantong) + ' (' + rp_(-k.sisa) + ')'; }).join(', ') + '</b></p>' : '') +
+    '<h3 style="margin:16px 0 6px">Per kantong</h3>' +
+    '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
+    '<tr style="background:#f4f6f5"><th style="padding:6px 8px;text-align:left">Kantong</th><th style="padding:6px 8px;text-align:right">Terpakai</th>' +
+    '<th style="padding:6px 8px;text-align:right">Anggaran</th><th style="padding:6px 8px;text-align:right">Sisa</th><th style="padding:6px 8px;text-align:left">Status</th></tr>' +
+    rows + '</table>' +
+    (top ? '<h3 style="margin:16px 0 6px">5 pengeluaran terbesar</h3><ol style="padding-left:18px;font-size:13px">' + top + '</ol>' : '') +
+    '<p style="margin-top:20px"><a href="' + CONFIG.APP_URL + '" style="background:#0f766e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Buka Mencatat Uang</a></p>' +
+    '</div>';
+
+  MailApp.sendEmail({ to: to, subject: 'Ringkasan Keuangan ' + periode, htmlBody: html });
 }
 
 function setSheetActivePeriode(periodeStr) {
