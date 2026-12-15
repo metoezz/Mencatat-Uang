@@ -572,6 +572,10 @@
       background: var(--primary-soft); color: var(--primary-dark);
     }
     .period-pill .ico { width: 15px; height: 15px; }
+    .topbar-controls, .period-pill { min-width: 0; }
+    .period-pill select { max-width: 5.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .brand-wrap > div:last-child { min-width: 92px; }
+    html, body { overflow-x: clip; }
     .period-pill select {
       appearance: none; -webkit-appearance: none; border: none; background: transparent;
       font-weight: 700; font-size: 13px; color: inherit; outline: none; cursor: pointer;

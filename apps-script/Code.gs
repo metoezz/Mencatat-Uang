@@ -251,7 +251,7 @@ function toNumber_(val) {
 }
 
 function parseDateValue_(val) {
-  if (val instanceof Date && !isNaN(val.getTime())) {
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
     return new Date(val.getFullYear(), val.getMonth(), val.getDate());
   }
   if (typeof val === 'number' && val > 20000) {
@@ -540,14 +540,20 @@ function getAppData(selectedPeriodeParam) {
         const vals = dv.getCriteriaValues()[0];
         if (Array.isArray(vals)) {
           vals.forEach(function (v) {
-            if (v) periodeSet[String(v).trim()] = true;
+            // Isi dropdown bisa berupa tanggal (Date): ubah ke format "Des 2025",
+            // sama seperti cara sel I3 dibaca. Teks lain hanya dipakai jika formatnya periode.
+            const d = parseDateValue_(v);
+            const label = d
+              ? CONFIG.MONTH_NAMES_ID[d.getMonth()] + ' ' + d.getFullYear()
+              : String(v || '').trim();
+            if (label && periodeSortKey_(label) > 0) periodeSet[label] = true;
           });
         }
       }
     } catch (e) {}
 
     const periodes = Object.keys(periodeSet)
-      .filter(function (p) { return p !== ''; })
+      .filter(function (p) { return p !== '' && periodeSortKey_(p) > 0; })
       .sort(function (a, b) { return periodeSortKey_(b) - periodeSortKey_(a); });
 
     const selectedPeriode = (selectedPeriodeParam && periodeSet[selectedPeriodeParam])
