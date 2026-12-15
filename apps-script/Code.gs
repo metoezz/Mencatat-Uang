@@ -73,6 +73,13 @@ function staleError_(msg) {
  * Pemroses utama request API (dipakai bersama oleh doGet dan doPost)
  */
 function handleApiRequest_(rawBody) {
+  const startedAt = Date.now();
+  const result = handleApiRequestInner_(rawBody);
+  if (result && typeof result === 'object') result.serverMs = Date.now() - startedAt;
+  return result;
+}
+
+function handleApiRequestInner_(rawBody) {
   let req = {};
   try {
     req = JSON.parse(rawBody || '{}');
@@ -332,9 +339,14 @@ function txFingerprint_(r) {
     toNumber_(r[9]),             // J Nominal
     String(r[10] || '').trim()   // K Dicatat Oleh
   ].join('|');
-  return Utilities.base64EncodeWebSafe(
-    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8)
-  ).slice(0, 16);
+  // FNV-1a 32-bit: jauh lebih cepat daripada MD5 untuk ratusan baris, dan cukup
+  // untuk membedakan transaksi (baris yang ditunjuk selalu dicek lebih dulu).
+  let h = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36) + '-' + raw.length.toString(36);
 }
 
 /**
@@ -350,12 +362,13 @@ function resolveTransactionRow_(catSheet, rowNum, fp) {
   const lastRow = Math.min(catSheet.getLastRow(), CONFIG.CATATAN_MAX_ROW);
   if (lastRow < CONFIG.CATATAN_START_ROW) throw staleError_();
 
-  const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, lastRow - CONFIG.CATATAN_START_ROW + 1, 12).getValues();
   const row = parseInt(rowNum, 10);
-  const idx = row - CONFIG.CATATAN_START_ROW;
-  if (!isNaN(row) && idx >= 0 && idx < vals.length && txFingerprint_(vals[idx]) === fp) {
-    return row;
+  if (!isNaN(row) && row >= CONFIG.CATATAN_START_ROW && row <= lastRow) {
+    const one = catSheet.getRange(row, 1, 1, 12).getValues()[0];
+    if (txFingerprint_(one) === fp) return row;
   }
+
+  const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, lastRow - CONFIG.CATATAN_START_ROW + 1, 12).getValues();
 
   const matches = [];
   for (let i = 0; i < vals.length; i++) {
@@ -486,14 +499,11 @@ function getAppData(selectedPeriodeParam) {
     periodeSet[currentCyclePeriode] = true;
 
     if (numRows > 0) {
-      const catRange = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, numRows, 12);
-      const catVals = catRange.getValues();
-      const catDisp = catRange.getDisplayValues();
+      const catVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, numRows, 12).getValues();
 
       for (let i = 0; i < catVals.length; i++) {
         const rowNum = CONFIG.CATATAN_START_ROW + i;
         const r = catVals[i];
-        const dDisp = catDisp[i];
 
         const hasDate = r[1] !== '' && r[1] !== null;
         const hasAmount = r[9] !== '' && r[9] !== null && toNumber_(r[9]) !== 0;
@@ -501,7 +511,7 @@ function getAppData(selectedPeriodeParam) {
         if (!hasDate && !hasAmount && !hasDesc) continue;
 
         const parsedDate = parseDateValue_(r[1]);
-        const periode = String(dDisp[2] || r[2] || '').trim() || (parsedDate ? computePeriodeBuku_(parsedDate) : '');
+        const periode = String(r[2] || '').trim() || (parsedDate ? computePeriodeBuku_(parsedDate) : '');
         if (periode) periodeSet[periode] = true;
 
         transactions.push({
@@ -509,7 +519,7 @@ function getAppData(selectedPeriodeParam) {
           fp: txFingerprint_(r),
           no: toNumber_(r[0]) || (transactions.length + 1),
           tanggal: parsedDate ? formatIsoDate_(parsedDate) : '',
-          tanggalDisplay: parsedDate ? formatDisplayDate_(parsedDate) : String(dDisp[1] || '').trim(),
+          tanggalDisplay: parsedDate ? formatDisplayDate_(parsedDate) : String(r[1] || '').trim(),
           periode: periode,
           tipe: String(r[3] || '').trim(),
           kantong: String(r[4] || '').trim(),
@@ -789,8 +799,10 @@ function resolveTipeAndKantongWriteMode_(pos, tipe, kantong, posToKantongMap) {
 
 function findFirstEmptyCatatanRow_(catSheet) {
   const maxCheck = Math.min(catSheet.getMaxRows(), CONFIG.CATATAN_MAX_ROW);
-  const count = maxCheck - CONFIG.CATATAN_START_ROW + 1;
-  if (count <= 0) throw new Error('Kapasitas baris CATATAN_HARIAN penuh.');
+  const lastUsed = Math.min(catSheet.getLastRow(), maxCheck);
+  // Baris setelah baris terakhir yang terisi pasti kosong: tidak perlu dipindai.
+  if (lastUsed < CONFIG.CATATAN_START_ROW) return CONFIG.CATATAN_START_ROW;
+  const count = lastUsed - CONFIG.CATATAN_START_ROW + 1;
   const colBVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, count, 1).getValues();
   const colJVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 10, count, 1).getValues();
   for (let i = 0; i < count; i++) {
@@ -800,7 +812,8 @@ function findFirstEmptyCatatanRow_(catSheet) {
       return CONFIG.CATATAN_START_ROW + i;
     }
   }
-  throw new Error('Tidak ditemukan baris kosong di CATATAN_HARIAN.');
+  if (lastUsed < maxCheck) return lastUsed + 1;
+  throw new Error('Tidak ditemukan baris kosong di CATATAN_HARIAN (maksimal ' + CONFIG.CATATAN_MAX_ROW + ' baris).');
 }
 
 function getPosToKantongMap_(angSheet) {

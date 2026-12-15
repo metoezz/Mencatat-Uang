@@ -774,11 +774,29 @@
       .hero, .hero.blue, .nav-fab { box-shadow: none; }
       .cat-ico, .stat-ico { filter: brightness(1.7) saturate(1.1); }
     }
+    /* ===================== SINKRONISASI LATAR ===================== */
+    .sync-badge {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 45;
+      display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+      background: var(--text); color: var(--bg); font-size: 12px; font-weight: 700;
+      box-shadow: var(--shadow-md);
+    }
+    .mini-spin {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid rgba(127, 127, 127, 0.35); border-top-color: currentColor;
+      animation: spin 0.75s linear infinite;
+    }
+    .tx-row.pending { opacity: 0.55; }
+    .tx-row.pending .tx-who { font-style: italic; }
   </style>
 </head>
 <body>
 
   <div id="toast" class="toast"></div>
+  <div id="syncBadge" class="sync-badge hidden" role="status" aria-live="polite">
+    <span class="mini-spin"></span><span id="syncText">Menyinkronkan…</span>
+  </div>
   <div id="loader" class="loading-overlay">
     <div class="spinner"></div>
     <div id="loaderText">Menyinkronkan dengan Google Sheets...</div>
@@ -1372,9 +1390,7 @@
     // server menyertakan data terbaru: tampilkan supaya pengguna melihat kondisi sebenarnya.
     function applyStaleData(res) {
       if (res && res.stale && res.data && res.data.ok) {
-        appState = res.data;
-        selectedPeriode = res.data.selectedPeriode;
-        renderAll();
+        setServerState(res.data);
         return true;
       }
       return false;
@@ -1392,6 +1408,14 @@
       // sehingga server tahu itu permintaan yang sama dan tidak mencatatnya dua kali.
       const bodyObj = Object.assign({ pin, action, requestId: newRequestId() }, extraBody);
       const serialized = JSON.stringify(bodyObj);
+      const t0 = performance.now();
+      const done = (obj, via) => {
+        if (obj && typeof obj === 'object') {
+          obj._clientMs = Math.round(performance.now() - t0);
+          obj._via = via;
+        }
+        return obj;
+      };
 
       try {
         const resp = await fetch(apiUrl, {
@@ -1402,7 +1426,7 @@
         });
         if (resp.ok) {
           const text = await resp.text();
-          return JSON.parse(text);
+          return done(JSON.parse(text), 'post');
         }
       } catch (e) {}
 
@@ -1414,11 +1438,175 @@
         });
         if (respGet.ok) {
           const textGet = await respGet.text();
-          return JSON.parse(textGet);
+          return done(JSON.parse(textGet), 'get');
         }
       } catch (e2) {}
 
-      return await callApiJsonp(apiUrl, bodyObj);
+      return done(await callApiJsonp(apiUrl, bodyObj), 'jsonp');
+    }
+
+    // =====================================================================
+    // Simpan & hapus "instan": perubahan langsung tampil, lalu dikirim ke
+    // Google Sheet di belakang layar satu per satu (berurutan). Jika server
+    // menolak/gagal, perubahan itu dibatalkan dari tampilan dan muncul pesan.
+    // =====================================================================
+    let serverState = null;          // data terakhir yang sudah dikonfirmasi server
+    const pendingOps = [];           // perubahan yang belum dikonfirmasi
+    let syncRunning = false;
+    let tempSeq = 0;
+    const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    function cloneState(st) {
+      return typeof structuredClone === 'function' ? structuredClone(st) : JSON.parse(JSON.stringify(st));
+    }
+
+    function periodeBuku(iso) {
+      const [y, m, d] = String(iso).split('-').map(Number);
+      let mo = m - 1, yr = y;
+      if (d >= 26) { mo += 1; if (mo > 11) { mo = 0; yr += 1; } }
+      return MONTHS_ID[mo] + ' ' + yr;
+    }
+
+    function txFromPayload(p, extra) {
+      const [y, m, d] = String(p.tanggal).split('-').map(Number);
+      return Object.assign({
+        tanggal: p.tanggal,
+        tanggalDisplay: String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + y,
+        periode: periodeBuku(p.tanggal),
+        tipe: p.tipe, kantong: p.kantong, pos: p.pos, deskripsi: p.deskripsi,
+        akunSumber: p.akunSumber, akunTujuan: p.akunTujuan,
+        nominal: p.nominal, dicatatOleh: p.dicatatOleh
+      }, extra);
+    }
+
+    function findTxIndex(list, ref) {
+      if (ref.fp) {
+        const i = list.findIndex(t => t.fp === ref.fp);
+        if (i !== -1) return i;
+      }
+      return list.findIndex(t => t.rowNum === ref.rowNum);
+    }
+
+    function anyModalOpen() {
+      return Boolean(document.querySelector('.modal-backdrop.open'));
+    }
+
+    function renderData() {
+      if (!appState) return;
+      document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
+      document.getElementById('lblSheetActive').textContent = 'Sekarang aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
+      renderPeriodeSelector();
+      renderDashboard();
+      renderTransactions();
+      renderBudgets();
+      renderAccounts();
+      // Jangan mengganggu form yang sedang diisi.
+      if (!anyModalOpen()) populateFormOptions();
+    }
+
+    function recomputeState() {
+      if (!serverState) return;
+      let st = cloneState(serverState);
+      pendingOps.forEach(op => { st = op.apply(st) || st; });
+      appState = st;
+      renderData();
+      updateSyncBadge();
+    }
+
+    function setServerState(res) {
+      serverState = res;
+      selectedPeriode = res.selectedPeriode;
+      recomputeState();
+    }
+
+    function updateSyncBadge() {
+      const n = pendingOps.length;
+      document.getElementById('syncBadge').classList.toggle('hidden', n === 0);
+      document.getElementById('syncText').textContent = n > 1 ? `Menyinkronkan ${n} perubahan…` : 'Menyinkronkan…';
+    }
+
+    function timingText(res) {
+      if (!res || !res._clientMs) return '';
+      const sec = ms => (ms / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+      let t = ` · ${sec(res._clientMs)} dtk`;
+      if (typeof res.serverMs === 'number') t += ` (server ${sec(res.serverMs)} dtk)`;
+      if (res._via && res._via !== 'post') t += ` · via ${res._via.toUpperCase()}`;
+      return t;
+    }
+
+    function waitForSyncIdle() {
+      return new Promise(resolve => {
+        const check = () => (!syncRunning && pendingOps.length === 0) ? resolve() : setTimeout(check, 150);
+        check();
+      });
+    }
+
+    function queueWrite(op) {
+      pendingOps.push(op);
+      recomputeState();
+      runSyncQueue();
+    }
+
+    async function runSyncQueue() {
+      if (syncRunning) return;
+      syncRunning = true;
+      try {
+        while (pendingOps.length) {
+          const op = pendingOps[0];
+          let res = null, err = null;
+          try { res = await callApi(op.action, op.body); } catch (e) { err = e; }
+          pendingOps.shift();
+
+          if (res && res.ok) {
+            setServerState(res);
+            showToast(op.okMsg + timingText(res));
+            continue;
+          }
+
+          if (res && res.unauthorized) {
+            pendingOps.length = 0;
+            sessionStorage.removeItem(STORAGE_KEYS.PIN);
+            showToast((res && res.message) || 'PIN tidak valid.', true);
+            showAuthScreen();
+            break;
+          }
+
+          if (res && res.stale && res.data && res.data.ok) setServerState(res.data);
+          else recomputeState();
+          const msg = (res && res.message) || (err && err.message) || 'Koneksi ke server gagal.';
+          showToast(op.failMsg + ': ' + msg, true);
+          if (op.onFail && !(res && res.stale)) op.onFail();
+        }
+      } finally {
+        syncRunning = false;
+        updateSyncBadge();
+      }
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+      if (pendingOps.length) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    function fillTxForm(p) {
+      openTxModal();
+      const isEdit = Boolean(p.rowNum);
+      document.getElementById('txModalTitle').textContent = isEdit ? 'Edit Transaksi' : 'Catat Transaksi Baru';
+      document.getElementById('txRowNum').value = isEdit ? p.rowNum : '';
+      document.getElementById('txFp').value = isEdit ? (p.fp || '') : '';
+      document.getElementById('btnDeleteTx').classList.toggle('hidden', !isEdit);
+      document.getElementById('txTanggal').value = p.tanggal;
+      setMoney('txNominal', p.nominal);
+      document.getElementById('txPos').value = p.pos;
+      document.getElementById('txTipe').value = p.tipe;
+      document.getElementById('txKantong').value = p.kantong;
+      document.getElementById('txAkunSumber').value = p.akunSumber;
+      if (p.akunTujuan) document.getElementById('txAkunTujuan').value = p.akunTujuan;
+      document.getElementById('txDeskripsi').value = p.deskripsi;
+      selectOleh(p.dicatatOleh || 'Suami');
+      syncTxTypeVisibility();
     }
 
     async function loadAppData(targetPeriode, loadingMsg) {
@@ -1436,10 +1624,8 @@
           throw new Error((res && res.message) || 'Gagal mengambil data dari server.');
         }
 
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
         showMainApp();
-        renderAll();
+        setServerState(res);
       } catch (err) {
         showToast(err.message || String(err), true);
         if (!appState) showAuthScreen();
@@ -1461,15 +1647,8 @@
 
     function renderAll() {
       if (!appState) return;
-      document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
-      document.getElementById('lblSheetActive').textContent = 'Sekarang aktif di Sheet: ' + (appState.activePeriodeSheet || '-');
-
-      renderPeriodeSelector();
-      renderDashboard();
-      renderTransactions();
-      renderBudgets();
-      renderAccounts();
-      populateFormOptions();
+      renderData();
+      if (anyModalOpen()) populateFormOptions();
     }
 
     function renderPeriodeSelector() {
@@ -1604,6 +1783,9 @@
       }
     }
 
+    // Transaksi yang masih disimpan (rowNum negatif) tampil paling atas di harinya.
+    function txOrder(t) { return t.pending && t.rowNum < 0 ? 1e9 - t.rowNum : t.rowNum; }
+
     function renderTransactions() {
       const search = document.getElementById('filterSearch').value.trim().toLowerCase();
       const fTipe = document.getElementById('filterTipe').value;
@@ -1621,7 +1803,7 @@
           return hay.includes(search);
         })
         .slice()
-        .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.rowNum - a.rowNum);
+        .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || txOrder(b) - txOrder(a));
 
       document.getElementById('txCountInfo').textContent =
         `Menampilkan ${list.length} transaksi pada periode ${selectedPeriode}`;
@@ -1653,7 +1835,7 @@
           const meta = [escapeHtml(t.pos || t.kantong), akunText].filter(Boolean).join(' · ');
 
           return `
-            <div class="tx-row" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
+            <div class="tx-row${t.pending ? ' pending' : ''}" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
               ${catIcon(txStyle(t))}
               <div class="tx-main">
                 <div class="tx-name">${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</div>
@@ -1661,7 +1843,7 @@
               </div>
               <div>
                 <div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div>
-                <div class="tx-who">${escapeHtml(t.dicatatOleh)}</div>
+                <div class="tx-who">${t.pending ? 'menyimpan…' : escapeHtml(t.dicatatOleh)}</div>
               </div>
             </div>`;
         }).join('');
@@ -1813,6 +1995,7 @@
       if (rowNum) {
         const tx = (appState.transactions || []).find(t => t.rowNum === rowNum);
         if (!tx) return;
+        if (tx.pending) { showToast('Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
         document.getElementById('txModalTitle').textContent = 'Edit Transaksi';
         document.getElementById('txRowNum').value = tx.rowNum;
         document.getElementById('txFp').value = tx.fp || '';
@@ -1895,27 +2078,25 @@
       document.getElementById(id).classList.remove('open');
     }
 
-    async function confirmDeleteTx(rowNum) {
+    function confirmDeleteTx(rowNum) {
       const tx = (appState.transactions || []).find(t => t.rowNum === rowNum);
-      const label = tx ? `${tx.deskripsi || tx.pos} (${formatRp(tx.nominal)})` : `baris ${rowNum}`;
+      if (!tx) return;
+      if (tx.pending) { showToast('Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
+      const label = `${tx.deskripsi || tx.pos} (${formatRp(tx.nominal)})`;
       if (!confirm(`Hapus transaksi "${label}"?`)) return;
 
-      setLoading(true, 'Menghapus transaksi...');
-      try {
-        const res = await callApi('deleteTransaction', { rowNum, fp: tx ? tx.fp : '', selectedPeriode });
-        if (!res || !res.ok) {
-          applyStaleData(res);
-          throw new Error((res && res.message) || 'Gagal menghapus transaksi.');
-        }
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
-        renderAll();
-        showToast('Transaksi berhasil dihapus.');
-      } catch (err) {
-        showToast(err.message || String(err), true);
-      } finally {
-        setLoading(false);
-      }
+      const ref = { fp: tx.fp, rowNum: tx.rowNum };
+      queueWrite({
+        action: 'deleteTransaction',
+        body: { rowNum: tx.rowNum, fp: tx.fp, selectedPeriode },
+        apply: st => {
+          const i = findTxIndex(st.transactions || [], ref);
+          if (i !== -1) st.transactions.splice(i, 1);
+          return st;
+        },
+        okMsg: 'Transaksi dihapus',
+        failMsg: 'Gagal menghapus'
+      });
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -1937,12 +2118,11 @@
       if (!selectedPeriode) return;
       setLoading(true, 'Mengatur periode aktif di Google Sheet...');
       try {
+        await waitForSyncIdle();
         const res = await callApi('setSheetActivePeriode', { periode: selectedPeriode });
         if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal memperbarui periode sheet.');
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
-        renderAll();
-        showToast(`Periode "${selectedPeriode}" aktif di Google Sheet.`);
+        setServerState(res);
+        showToast(`Periode "${selectedPeriode}" aktif di Google Sheet.` + timingText(res));
       } catch (err) {
         showToast(err.message || String(err), true);
       } finally {
@@ -1971,6 +2151,9 @@
     document.getElementById('btnLogout').addEventListener('click', () => {
       sessionStorage.removeItem(STORAGE_KEYS.PIN);
       appState = null;
+      serverState = null;
+      pendingOps.length = 0;
+      updateSyncBadge();
       document.getElementById('pinInput').value = '';
       showAuthScreen();
     });
@@ -2063,23 +2246,35 @@
         return;
       }
 
-      setLoading(true, rowNum ? 'Memperbarui transaksi...' : 'Menyimpan transaksi...');
-      try {
-        const action = rowNum ? 'updateTransaction' : 'addTransaction';
-        const res = await callApi(action, { payload });
-        if (!res || !res.ok) {
-          if (applyStaleData(res)) closeModal('txModal');
-          throw new Error((res && res.message) || 'Gagal menyimpan transaksi.');
-        }
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
-        closeModal('txModal');
-        renderAll();
-        showToast(rowNum ? 'Transaksi diperbarui!' : 'Transaksi berhasil dicatat!');
-      } catch (err) {
-        showToast(err.message || String(err), true);
-      } finally {
-        setLoading(false);
+      closeModal('txModal');
+      if (rowNum) {
+        const ref = { fp: payload.fp, rowNum: payload.rowNum };
+        queueWrite({
+          action: 'updateTransaction',
+          body: { payload },
+          apply: st => {
+            const list = st.transactions || [];
+            const i = findTxIndex(list, ref);
+            if (i !== -1) list[i] = txFromPayload(payload, { rowNum: list[i].rowNum, fp: list[i].fp, pending: true });
+            return st;
+          },
+          okMsg: 'Transaksi diperbarui',
+          failMsg: 'Gagal memperbarui',
+          onFail: () => { if (!anyModalOpen()) fillTxForm(payload); }
+        });
+      } else {
+        const tempRow = -(++tempSeq);
+        queueWrite({
+          action: 'addTransaction',
+          body: { payload },
+          apply: st => {
+            (st.transactions = st.transactions || []).push(txFromPayload(payload, { rowNum: tempRow, fp: '', pending: true }));
+            return st;
+          },
+          okMsg: 'Transaksi tercatat',
+          failMsg: 'Gagal mencatat',
+          onFail: () => { if (!anyModalOpen()) fillTxForm(payload); }
+        });
       }
     });
 
@@ -2098,13 +2293,12 @@
 
       setLoading(true, 'Menyimpan data rekening...');
       try {
+        await waitForSyncIdle();
         const res = await callApi('saveAccount', { payload });
         if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menyimpan rekening.');
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
         closeModal('accountModal');
-        renderAll();
-        showToast('Data rekening tersimpan!');
+        setServerState(res);
+        showToast('Data rekening tersimpan!' + timingText(res));
       } catch (err) {
         showToast(err.message || String(err), true);
       } finally {
@@ -2126,12 +2320,11 @@
 
       setLoading(true, 'Menyimpan pos anggaran...');
       try {
+        await waitForSyncIdle();
         const res = await callApi('saveBudgetItem', { payload });
         if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menyimpan pos anggaran.');
-        appState = res;
-        selectedPeriode = res.selectedPeriode;
         closeModal('budgetModal');
-        renderAll();
+        setServerState(res);
         showToast('Pos anggaran tersimpan!');
       } catch (err) {
         showToast(err.message || String(err), true);
