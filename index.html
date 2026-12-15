@@ -955,6 +955,21 @@
     .bill-when { font-size: 11.5px; font-weight: 700; }
     .bill-pay { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--primary); white-space: nowrap; }
     @media (prefers-color-scheme: dark) { .bill-head { color: #fbbf24; } }
+    /* ===================== JATAH SUAMI / ISTRI ===================== */
+    .jatah-box { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+    .jt-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+    .jt-who { width: 38px; font-weight: 700; color: var(--text-muted); }
+    .jt-row .k-track { flex: 1; margin: 0; height: 5px; }
+    .jt-sisa { width: 92px; text-align: right; font-weight: 700; white-space: nowrap; }
+    .jt-warn { font-size: 10.5px; color: #d97706; }
+    .tx-hint { font-size: 12px; font-weight: 600; margin-top: 6px; line-height: 1.4; }
+    .seg-mini { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
+    .seg-mini button { border: none; background: none; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; font-family: inherit; }
+    .seg-mini button.on { background: var(--primary); color: #fff; }
+    .jt-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+    .jt-item .k-top { font-size: 13px; }
+    .jt-sum { font-size: 12px; margin-top: 2px; }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -1044,6 +1059,7 @@
         <div id="heroBox"></div>
         <div id="paydayBox"></div>
         <div id="billBox"></div>
+        <div id="jatahBox"></div>
         <div id="recapBanner"></div>
         <div id="insightBox"></div>
         <div class="quick-wrap" id="quickBox"></div>
@@ -1208,6 +1224,7 @@
           <div class="form-group full">
             <label for="txPos">Pos Transaksi</label>
             <select id="txPos" class="select" required></select>
+            <div class="tx-hint" id="txJatahHint"></div>
           </div>
 
           <div class="form-group">
@@ -1331,6 +1348,42 @@
           <button type="button" id="btnReminderDelete" class="btn btn-danger hidden">Hapus pengingat</button>
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('reminderModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: JATAH SUAMI / ISTRI -->
+  <div id="jatahModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="jatahTitle">Jatah per orang</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('jatahModal')">✕</button>
+      </div>
+      <form id="jatahForm">
+        <div class="form-grid">
+          <div class="form-group full"><p class="pay-note" id="jatahInfo"></p></div>
+          <div class="form-group">
+            <label for="jtSuami">Jatah Suami</label>
+            <input type="text" id="jtSuami" class="input num money-input" inputmode="numeric" autocomplete="off" placeholder="0" />
+          </div>
+          <div class="form-group">
+            <label for="jtIstri">Jatah Istri</label>
+            <input type="text" id="jtIstri" class="input num money-input" inputmode="numeric" autocomplete="off" placeholder="0" />
+          </div>
+          <div class="form-group full">
+            <div class="chip-row">
+              <button type="button" class="chip" id="jtHalf">Bagi 50:50</button>
+              <button type="button" class="chip" id="jtRest">Istri = sisa anggaran</button>
+            </div>
+          </div>
+          <div class="form-group full"><p class="tx-hint" id="jatahSum"></p></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnJatahDelete" class="btn btn-danger hidden">Hapus pembagian</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('jatahModal')">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
         </div>
       </form>
@@ -1553,6 +1606,7 @@
       'download': "<path d='M12 15V3'/><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><path d='m7 10 5 5 5-5'/>",
       'hand-coins': "<path d='M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17'/><path d='m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9'/><path d='m2 16 6 6'/><circle cx='16' cy='9' r='2.9'/><circle cx='6' cy='5' r='3'/>",
       'share-2': "<circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><line x1='8.59' x2='15.42' y1='13.51' y2='17.49'/><line x1='15.41' x2='8.59' y1='6.51' y2='10.49'/>",
+      'users': "<path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><path d='M16 3.128a4 4 0 0 1 0 7.744'/><path d='M22 21v-2a4 4 0 0 0-3-3.87'/><circle cx='9' cy='7' r='4'/>",
       'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
     };
 
@@ -2034,6 +2088,8 @@
         return;
       }
       const payload = quickPayload(f);
+      const overWarn = overspendWarning(payload, null);
+      if (overWarn && !confirm(overWarn)) return;
       queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
       showToast(`Dicatat: ${f.deskripsi || f.pos} · ${formatRp(f.nominal)}`);
     }
@@ -2864,6 +2920,206 @@
       });
     }
 
+    // =====================================================================
+    // JATAH SUAMI / ISTRI PER POS
+    // - Jatah tiap orang per pos (sheet JATAH_POS), berlaku setiap periode.
+    // - Pengeluaran memotong jatah orang yang mencatat ("Dicatat Oleh").
+    // - Melebihi sisa jatah (atau sisa anggaran pos bila belum dibagi):
+    //   muncul peringatan, tetap bisa disimpan setelah dikonfirmasi.
+    // =====================================================================
+    const PEOPLE = ['Suami', 'Istri'];
+    let jatahView = null;
+    let jatahPos = '';
+    const jatahChipPos = [];
+
+    function rpRaw(n) { return 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
+
+    function jatahFor(pos) {
+      const j = (appState && appState.jatah || {})[pos];
+      return j ? { Suami: Number(j.suami) || 0, Istri: Number(j.istri) || 0 } : null;
+    }
+
+    function usedBy(pos, oleh, periode, excludeRow) {
+      return ((appState && appState.transactions) || []).reduce((sum, t) => {
+        if (t.pos !== pos || t.periode !== periode || t.tipe === 'Pemasukan') return sum;
+        if (oleh && t.dicatatOleh !== oleh) return sum;
+        if (excludeRow != null && t.rowNum === excludeRow) return sum;
+        return sum + (Number(t.nominal) || 0);
+      }, 0);
+    }
+
+    function budgetFor(pos) {
+      const b = (appState.budgetItems || []).find(x => x.pos === pos);
+      return b ? b.anggaran : 0;
+    }
+
+    // Sisa yang boleh dipakai orang ini di pos ini (null = tidak ada batas yang diketahui)
+    function remainingFor(pos, oleh, periode, excludeRow) {
+      const j = jatahFor(pos);
+      if (j && PEOPLE.indexOf(oleh) !== -1) {
+        return { kind: 'jatah', limit: j[oleh], used: usedBy(pos, oleh, periode, excludeRow) };
+      }
+      const anggaran = budgetFor(pos);
+      if (anggaran > 0) return { kind: 'pos', limit: anggaran, used: usedBy(pos, null, periode, excludeRow) };
+      return null;
+    }
+
+    function overspendWarning(p, excludeRow) {
+      if (!p || p.tipe === 'Pemasukan' || !p.pos || !p.tanggal) return '';
+      const per = periodeBuku(p.tanggal);
+      const r = remainingFor(p.pos, p.dicatatOleh, per, excludeRow);
+      if (!r) return '';
+      const sisa = r.limit - r.used;
+      const n = Number(p.nominal) || 0;
+      if (n <= sisa) return '';
+      const lebih = n - Math.max(0, sisa);
+      const siapa = r.kind === 'jatah' ? `jatah ${p.dicatatOleh}` : 'anggaran';
+      return `Transaksi ini melebihi sisa ${siapa} di pos "${p.pos}" (${per}).\n\n` +
+        `Sisa ${siapa}: ${rpRaw(Math.max(0, sisa))}\n` +
+        `Transaksi: ${rpRaw(n)}\n` +
+        `Kelebihan: ${rpRaw(lebih)}\n\n` +
+        `Kelebihannya berarti memakai uang ${r.kind === 'jatah' ? 'jatah pasangan atau pos lain' : 'pos lain'}. Tetap simpan?`;
+    }
+
+    function updateJatahHint() {
+      const el = document.getElementById('txJatahHint');
+      if (!el || !appState) return;
+      const tipe = document.getElementById('txTipe').value;
+      const pos = document.getElementById('txPos').value;
+      const tanggal = document.getElementById('txTanggal').value;
+      const oleh = document.getElementById('txOleh').value;
+      if (tipe === 'Pemasukan' || !pos || !tanggal) { el.innerHTML = ''; return; }
+      const rowNum = document.getElementById('txRowNum').value;
+      const per = periodeBuku(tanggal);
+      const r = remainingFor(pos, oleh, per, rowNum ? parseInt(rowNum, 10) : null);
+      if (!r) { el.innerHTML = ''; return; }
+      const sisa = r.limit - r.used;
+      const n = getMoney('txNominal');
+      const label = r.kind === 'jatah' ? `Sisa jatah ${escapeHtml(oleh)} di pos ini` : 'Sisa anggaran pos ini';
+      if (n > sisa) {
+        el.style.color = 'var(--rose)';
+        el.innerHTML = `${label} (${escapeHtml(per)}): <span class="num">${formatRp(Math.max(0, sisa))}</span> · melebihi <span class="num">${formatRp(n - Math.max(0, sisa))}</span>`;
+      } else {
+        el.style.color = sisa - n < r.limit * 0.2 ? '#d97706' : 'var(--emerald)';
+        el.innerHTML = `${label} (${escapeHtml(per)}): <span class="num">${formatRp(sisa)}</span>${n ? ` → setelah ini <span class="num">${formatRp(sisa - n)}</span>` : ''}`;
+      }
+    }
+    ['txPos', 'txTipe', 'txTanggal'].forEach(id => document.getElementById(id).addEventListener('change', updateJatahHint));
+    document.getElementById('txNominal').addEventListener('input', updateJatahHint);
+    document.querySelectorAll('.chip[data-add]').forEach(c => c.addEventListener('click', () => setTimeout(updateJatahHint, 0)));
+
+    function jatahRowsHtml(pos, j, periode) {
+      return PEOPLE.map(o => {
+        const used = usedBy(pos, o, periode, null);
+        const sisa = j[o] - used;
+        const pct = j[o] > 0 ? Math.min(100, Math.round(used / j[o] * 100)) : (used > 0 ? 100 : 0);
+        const col = sisa < 0 ? 'var(--rose)' : (pct >= 80 ? '#d97706' : 'var(--emerald)');
+        return `
+          <div class="jt-row">
+            <span class="jt-who">${o}</span>
+            <div class="k-track"><div style="width:${pct}%; background:${col};"></div></div>
+            <span class="jt-sisa num" style="color:${sisa < 0 ? 'var(--rose)' : 'inherit'};">${sisa < 0 ? 'Lebih ' + formatRpShort(-sisa) : 'Sisa ' + formatRpShort(sisa)}</span>
+          </div>`;
+      }).join('');
+    }
+
+    function jatahBlock(b) {
+      const i = jatahChipPos.push(b.pos) - 1;
+      const j = jatahFor(b.pos);
+      if (!j) {
+        return `<span class="due-chip" onclick="event.stopPropagation(); openJatah(${i})">${icon('users')} Bagi jatah Suami/Istri</span>`;
+      }
+      const total = j.Suami + j.Istri;
+      return `
+        <div class="jatah-box" onclick="event.stopPropagation(); openJatah(${i})" role="button" tabindex="0">
+          ${jatahRowsHtml(b.pos, j, selectedPeriode)}
+          ${Math.round(total) !== Math.round(b.anggaran) ? `<div class="jt-warn num">Jumlah jatah ${formatRpShort(total)} ≠ anggaran ${formatRpShort(b.anggaran)}</div>` : ''}
+        </div>`;
+    }
+
+    function renderJatahCard() {
+      const box = document.getElementById('jatahBox');
+      const jatah = (appState && appState.jatah) || {};
+      const posList = ((appState.dashboard && appState.dashboard.posSummary) || []).filter(b => jatah[b.pos]);
+      if (!posList.length) { box.innerHTML = ''; return; }
+      if (!jatahView) jatahView = localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Suami';
+      let totalSisa = 0;
+      const rows = posList.map(b => {
+        const j = jatahFor(b.pos);
+        const used = usedBy(b.pos, jatahView, selectedPeriode, null);
+        const sisa = j[jatahView] - used;
+        totalSisa += Math.max(0, sisa);
+        const pct = j[jatahView] > 0 ? Math.min(100, Math.round(used / j[jatahView] * 100)) : (used > 0 ? 100 : 0);
+        const col = sisa < 0 ? 'var(--rose)' : (pct >= 80 ? '#d97706' : 'var(--emerald)');
+        return `
+          <div class="jt-item">
+            <div class="k-top">
+              <span class="k-name">${escapeHtml(b.pos)}</span>
+              <span class="k-sisa num" style="color:${sisa < 0 ? 'var(--rose)' : 'inherit'};">${sisa < 0 ? 'Lebih ' + formatRp(-sisa) : 'Sisa ' + formatRp(sisa)}</span>
+            </div>
+            <div class="k-track"><div style="width:${pct}%; background:${col};"></div></div>
+            <div class="k-sub num"><span>${formatRpShort(used)} dari jatah ${formatRpShort(j[jatahView])}</span><span>${escapeHtml(b.kantong)}</span></div>
+          </div>`;
+      }).join('');
+      box.innerHTML = `
+        <div class="insight">
+          <div class="quick-head" style="padding:0 0 4px;">
+            <h3>Sisa jatah per pos</h3>
+            <div class="seg-mini">${PEOPLE.map(o => `<button type="button" class="${o === jatahView ? 'on' : ''}" onclick="setJatahView('${o}')">${o}</button>`).join('')}</div>
+          </div>
+          <div class="jt-sum">Total sisa jatah ${jatahView}: <strong class="num">${formatRp(totalSisa)}</strong> · uang tiap pos tidak untuk pos lain</div>
+          <div class="jt-list">${rows}</div>
+        </div>`;
+    }
+
+    function setJatahView(o) { jatahView = o; renderJatahCard(); }
+
+    function updateJatahSum() {
+      const total = getMoney('jtSuami') + getMoney('jtIstri');
+      const anggaran = budgetFor(jatahPos);
+      const el = document.getElementById('jatahSum');
+      const diff = anggaran - total;
+      if (!anggaran) { el.innerHTML = ''; return; }
+      el.style.color = diff === 0 ? 'var(--emerald)' : '#d97706';
+      el.innerHTML = diff === 0
+        ? `Pas: total jatah = anggaran pos <span class="num">${formatRp(anggaran)}</span>`
+        : `Total jatah <span class="num">${formatRp(total)}</span> · anggaran <span class="num">${formatRp(anggaran)}</span> (${diff > 0 ? 'kurang' : 'lebih'} <span class="num">${formatRp(Math.abs(diff))}</span>)`;
+    }
+
+    function openJatah(i) {
+      jatahPos = jatahChipPos[i];
+      const j = jatahFor(jatahPos);
+      const anggaran = budgetFor(jatahPos);
+      document.getElementById('jatahTitle').textContent = 'Jatah: ' + jatahPos;
+      document.getElementById('jatahInfo').innerHTML =
+        `Anggaran pos ini <strong class="num">${formatRp(anggaran)}</strong> per periode. Pengeluaran memotong jatah orang yang mencatatnya. Kalau melebihi sisa jatah, aplikasi memberi peringatan sebelum menyimpan.`;
+      setMoney('jtSuami', j ? j.Suami : 0);
+      setMoney('jtIstri', j ? j.Istri : 0);
+      document.getElementById('btnJatahDelete').classList.toggle('hidden', !j);
+      updateJatahSum();
+      document.getElementById('jatahModal').classList.add('open');
+    }
+
+    ['jtSuami', 'jtIstri'].forEach(id => document.getElementById(id).addEventListener('input', updateJatahSum));
+    document.getElementById('jtHalf').addEventListener('click', () => {
+      const a = budgetFor(jatahPos);
+      const half = Math.round(a / 2);
+      setMoney('jtSuami', half); setMoney('jtIstri', a - half); updateJatahSum();
+    });
+    document.getElementById('jtRest').addEventListener('click', () => {
+      setMoney('jtIstri', Math.max(0, budgetFor(jatahPos) - getMoney('jtSuami'))); updateJatahSum();
+    });
+    document.getElementById('jatahForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const suami = getMoney('jtSuami'), istri = getMoney('jtIstri');
+      if (suami + istri <= 0) { showToast('Isi jatah minimal salah satu.', true); return; }
+      simpleWrite('saveJatah', { pos: jatahPos, suami, istri }, 'Menyimpan jatah...', 'Jatah tersimpan', 'jatahModal');
+    });
+    document.getElementById('btnJatahDelete').addEventListener('click', () => {
+      if (!confirm(`Hapus pembagian jatah di pos "${jatahPos}"?`)) return;
+      simpleWrite('saveJatah', { pos: jatahPos, suami: 0, istri: 0 }, 'Menghapus pembagian...', 'Pembagian dihapus', 'jatahModal');
+    });
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
@@ -2871,8 +3127,10 @@
       renderPeriodeSelector();
       renderDashboard();
       dueChipPos.length = 0;
+      jatahChipPos.length = 0;
       renderPayday();
       renderBills();
+      renderJatahCard();
       renderRecapBanner();
       renderInsights();
       renderQuickAdd();
@@ -3124,6 +3382,7 @@
       document.getElementById('txDeskripsi').value = p.deskripsi;
       selectOleh(p.dicatatOleh || 'Suami');
       syncTxTypeVisibility();
+      updateJatahHint();
     }
 
     async function loadAppData(targetPeriode, loadingMsg) {
@@ -3417,6 +3676,7 @@
               </div>
               <div class="b-alloc num">Tgl 26: ${formatRpShort(b.alokasi26)} · Tgl 1: ${formatRpShort(b.alokasi1)}</div>
               ${b.kantong === 'Tagihan Tetap' ? dueChip(b.pos) : ''}
+              ${jatahBlock(b)}
             </div>`;
         }).join('');
         return `
@@ -3493,6 +3753,7 @@
     function selectOleh(val) {
       document.getElementById('txOleh').value = val;
       localStorage.setItem(STORAGE_KEYS.LAST_OLEH, val);
+      if (typeof updateJatahHint === 'function') updateJatahHint();
       document.querySelectorAll('.seg-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.oleh === val);
       });
@@ -3545,6 +3806,7 @@
 
       syncTxTypeVisibility();
       document.getElementById('txModal').classList.add('open');
+      if (typeof updateJatahHint === 'function') updateJatahHint();
     }
 
     function onPosChange() {
@@ -3761,6 +4023,9 @@
         document.getElementById('txNominal').focus();
         return;
       }
+
+      const overWarn = overspendWarning(payload, rowNum ? parseInt(rowNum, 10) : null);
+      if (overWarn && !confirm(overWarn)) return;
 
       if (document.getElementById('txFav').checked) {
         addFav(payload);

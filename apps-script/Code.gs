@@ -18,7 +18,8 @@ const CONFIG = {
     CATATAN: 'CATATAN_HARIAN',
     // Sheet tambahan, dibuat otomatis saat pertama kali dipakai:
     TARGET: 'TARGET_TABUNGAN',
-    TAGIHAN: 'PENGINGAT_TAGIHAN'
+    TAGIHAN: 'PENGINGAT_TAGIHAN',
+    JATAH: 'JATAH_POS'
   },
   CATATAN_START_ROW: 6,
   CATATAN_MAX_ROW: 3000,
@@ -37,7 +38,7 @@ const CONFIG = {
   MONTH_NAMES_ID: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
-    'saveTarget', 'deleteTarget', 'saveReminder'],
+    'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -199,6 +200,9 @@ function runWriteAction_(action, req) {
         break;
       case 'saveReminder':
         result = saveReminder(req.payload);
+        break;
+      case 'saveJatah':
+        result = saveJatah(req.payload);
         break;
     }
 
@@ -612,7 +616,8 @@ function getAppData(selectedPeriodeParam) {
       transactions: transactions,
       dashboard: dashboard,
       targets: readTargets_(ss),
-      reminders: readReminders_(ss)
+      reminders: readReminders_(ss),
+      jatah: readJatah_(ss)
     };
   } catch (err) {
     return {
@@ -1219,6 +1224,52 @@ function saveReminder(p) {
     sh.getRange(row, 2).setValue(day);
   } else {
     sh.getRange(last + 1, 1, 1, 2).setValues([[pos, day]]);
+  }
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+// =====================================================================
+// JATAH SUAMI / ISTRI PER POS (sheet JATAH_POS, dibuat otomatis)
+// Kolom: A Pos Anggaran | B Jatah Suami (Rp) | C Jatah Istri (Rp)
+// Berlaku untuk setiap periode buku, seperti anggaran.
+// =====================================================================
+function readJatah_(ss) {
+  const sh = ss.getSheetByName(CONFIG.SHEETS.JATAH);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    const pos = String(r[0] || '').trim();
+    const suami = toNumber_(r[1]);
+    const istri = toNumber_(r[2]);
+    if (pos && (suami > 0 || istri > 0)) out[pos] = { suami: suami, istri: istri };
+  });
+  return out;
+}
+
+function saveJatah(p) {
+  const pos = String((p && p.pos) || '').trim();
+  const suami = toNumber_(p && p.suami);
+  const istri = toNumber_(p && p.istri);
+  if (!pos) throw new Error('Pos anggaran wajib diisi.');
+  if (suami < 0 || istri < 0) throw new Error('Jatah tidak boleh negatif.');
+
+  const ss = getSpreadsheet_();
+  const sh = ensureSheet_(ss, CONFIG.SHEETS.JATAH, ['Pos Anggaran', 'Jatah Suami (Rp)', 'Jatah Istri (Rp)']);
+  const last = sh.getLastRow();
+  let row = -1;
+  if (last >= 2) {
+    const names = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = 0; i < names.length; i++) {
+      if (String(names[i][0]).trim() === pos) { row = i + 2; break; }
+    }
+  }
+  if (suami === 0 && istri === 0) {
+    if (row !== -1) sh.deleteRow(row);               // keduanya 0 = hapus pembagian
+  } else {
+    if (row === -1) row = last + 1;
+    sh.getRange(row, 1, 1, 3).setValues([[pos, suami, istri]]);
+    sh.getRange(row, 2, 1, 2).setNumberFormat('"Rp"#,##0');
   }
   SpreadsheetApp.flush();
   return getAppData(p.selectedPeriode);
