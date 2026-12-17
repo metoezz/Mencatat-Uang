@@ -2,13 +2,16 @@
 
 Aplikasi pencatatan keuangan rumah tangga untuk Suami & Istri, dengan siklus buku **tanggal 26 s/d 25**.
 
-- **Tampilan**: halaman statis (`index.html`, `css/`, `js/`) di GitHub Pages dan/atau Cloudflare Pages. Bisa dipasang di layar utama HP (PWA).
+- **Tampilan**: halaman statis (`index.html`, `css/`, `js/`). Bisa dipasang di layar utama HP (PWA).
+  - **Alamat utama (Cloudflare Workers):** https://mencatat-uang.rahmatisnaini55.workers.dev
+  - **Cadangan (GitHub Pages):** https://metoezz.github.io/Mencatat-Uang/
+  - **Pratinjau cabang:** `https://<versi>-mencatat-uang.rahmatisnaini55.workers.dev`, dibuat otomatis untuk setiap cabang selain `main` (lihat Cloudflare → Workers & Pages → mencatat-uang → Deployments).
 - **Backend**: Google Apps Script (`apps-script/Code.gs`) sebagai Web App (`/exec`).
 - **Data**: Google Sheets "KITA KAYA RAYA MASUK SURGA AAMIIN" (bisa dibuka & diedit langsung).
 - **Cadangan**: ZIP mingguan ke Cloudflare R2.
 
 ```
-HP / browser ──► GitHub Pages / Cloudflare Pages (index.html, css, js)
+HP / browser ──► Cloudflare Workers (utama) / GitHub Pages (cadangan): index.html, css, js
       │
       └─ fetch ──► Apps Script Web App (/exec) ──► Google Sheets
                           │
@@ -25,7 +28,8 @@ HP / browser ──► GitHub Pages / Cloudflare Pages (index.html, css, js)
 | `js/app.js` | Semua logika tampilan |
 | `apps-script/Code.gs` | Backend Apps Script |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Agar bisa dipasang di layar utama & tetap terbuka saat offline |
-| `_headers` | Header keamanan & cache untuk Cloudflare Pages |
+| `_headers` | Header keamanan & cache untuk Cloudflare |
+| `wrangler.jsonc`, `scripts/build-site.js` | Pengaturan Cloudflare Workers: hanya file tampilan yang disajikan (uji & kode backend tidak) |
 | `tests/` | Uji otomatis (lihat bagian **Uji**) |
 | `.github/workflows/` | `test.yml` (uji) dan `deploy-apps-script.yml` (deploy backend) |
 
@@ -33,7 +37,7 @@ HP / browser ──► GitHub Pages / Cloudflare Pages (index.html, css, js)
 
 1. Perubahan dibuat di **cabang** (bukan langsung di `main`). GitHub menjalankan **semua uji** otomatis.
 2. Setelah digabung ke `main`:
-   - **GitHub Pages** dan **Cloudflare Pages** memperbarui tampilan dalam 1–2 menit.
+   - **Cloudflare** (`wrangler.jsonc` → `scripts/build-site.js` menyalin hanya file tampilan ke `dist/`) dan **GitHub Pages** memperbarui tampilan dalam 1–2 menit.
    - Bila `apps-script/**` berubah, workflow **Deploy Apps Script** menjalankan uji dulu; **hanya jika lolos**, `Code.gs` dikirim ke Apps Script dan deployment Web App diperbarui ke versi baru (**URL `/exec` tetap sama**).
 3. Setelah mengubah `css/app.css` atau `js/app.js`, **naikkan `?v=`** di `index.html` (mis. `20261217a` → `20261217b`) supaya HP tidak memakai file lama.
 
@@ -54,7 +58,7 @@ HP / browser ──► GitHub Pages / Cloudflare Pages (index.html, css, js)
 | Property | Wajib? | Fungsi |
 |---|---|---|
 | `APP_PIN` | ya (selama memakai PIN) | PIN keluarga |
-| `GOOGLE_CLIENT_ID` | opsional | OAuth Client ID (Web application, origin `https://metoezz.github.io` dan/atau alamat `*.pages.dev`) |
+| `GOOGLE_CLIENT_ID` | opsional | OAuth Client ID (Web application). Authorized JavaScript origins: `https://mencatat-uang.rahmatisnaini55.workers.dev` dan `https://metoezz.github.io` |
 | `AKUN` | opsional | `email1@gmail.com:Suami, email2@gmail.com:Istri`. Bila `GOOGLE_CLIENT_ID` & `AKUN` terisi, login Google aktif dan PIN dimatikan |
 | `PIN_CADANGAN` | opsional | `1` = PIN tetap boleh dipakai walau login Google aktif |
 | `EMAIL_RINGKASAN` | opsional | Penerima email bulanan (pisahkan koma). Default: email pemilik |
@@ -92,7 +96,7 @@ Dibuat otomatis oleh aplikasi saat pertama dipakai:
 | Data yang dikirim ke aplikasi | 13 periode terakhir (`LOAD_PERIODS`) | Periode lama tetap bisa dipilih |
 | Rekening / pos anggaran | 12 rekening (baris 6–17), ±21 pos (baris 7–27) | Mengikuti baris tetap di sheet |
 | Cloudflare R2 (gratis) | **10 GB penyimpanan/bulan**, 1 juta operasi tulis/bulan | Cadangan ±50 KB/minggu → ±2,6 MB/tahun |
-| Cloudflare Pages (gratis) | 500 build/bulan, lalu lintas statis tanpa batas | Satu build per penggabungan |
+| Cloudflare Workers Builds (gratis) | Kuota menit build per bulan; permintaan file statis gratis | Satu build per perubahan di GitHub |
 | Apps Script (akun gratis) | ±30 proses bersamaan, email 100 penerima/hari, Script Properties 50.000 baca/hari | Jauh di bawah batas untuk 2 pengguna |
 
 ## Uji

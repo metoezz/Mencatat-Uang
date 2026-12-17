@@ -48,7 +48,8 @@ const CONFIG = {
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
-  APP_URL: 'https://metoezz.github.io/Mencatat-Uang/',
+  // Alamat utama aplikasi (Cloudflare). Cadangan: https://metoezz.github.io/Mencatat-Uang/
+  APP_URL: 'https://mencatat-uang.rahmatisnaini55.workers.dev/',
   SESSION_DAYS: 180,
   // Berapa lama (detik) requestId diingat untuk mencegah transaksi tercatat ganda.
   REQUEST_ID_TTL: 6 * 60 * 60
