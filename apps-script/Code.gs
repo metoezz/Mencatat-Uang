@@ -19,7 +19,8 @@ const CONFIG = {
     // Sheet tambahan, dibuat otomatis saat pertama kali dipakai:
     TARGET: 'TARGET_TABUNGAN',
     TAGIHAN: 'PENGINGAT_TAGIHAN',
-    JATAH: 'JATAH_POS'
+    JATAH: 'JATAH_POS',
+    TALANGAN: 'TALANGAN'
   },
   CATATAN_START_ROW: 6,
   CATATAN_MAX_ROW: 3000,
@@ -38,7 +39,8 @@ const CONFIG = {
   MONTH_NAMES_ID: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
-    'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah'],
+    'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
+    'saveTalangan', 'settleTalangan', 'deleteTalangan'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -203,6 +205,15 @@ function runWriteAction_(action, req) {
         break;
       case 'saveJatah':
         result = saveJatah(req.payload);
+        break;
+      case 'saveTalangan':
+        result = saveTalangan(req.payload);
+        break;
+      case 'settleTalangan':
+        result = settleTalangan(req.payload);
+        break;
+      case 'deleteTalangan':
+        result = deleteTalangan(req.payload);
         break;
     }
 
@@ -617,7 +628,8 @@ function getAppData(selectedPeriodeParam) {
       dashboard: dashboard,
       targets: readTargets_(ss),
       reminders: readReminders_(ss),
-      jatah: readJatah_(ss)
+      jatah: readJatah_(ss),
+      talangan: readTalangan_(ss)
     };
   } catch (err) {
     return {
@@ -1271,6 +1283,89 @@ function saveJatah(p) {
     sh.getRange(row, 1, 1, 3).setValues([[pos, suami, istri]]);
     sh.getRange(row, 2, 1, 2).setNumberFormat('"Rp"#,##0');
   }
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+// =====================================================================
+// TALANGAN & GANTI UANG (sheet TALANGAN, dibuat otomatis)
+// Kolom: A ID | B Tanggal | C Untuk | D Keterangan | E Nominal | F Status | G Tanggal Diganti | H Dicatat Oleh
+// ID dibuat aplikasi (tetap), jadi aman walau baris bergeser atau permintaan dikirim ulang.
+// =====================================================================
+const TALANGAN_HEADERS = ['ID', 'Tanggal', 'Untuk', 'Keterangan', 'Nominal (Rp)', 'Status', 'Tanggal Diganti', 'Dicatat Oleh'];
+
+function isoText_(v) {
+  const d = parseDateValue_(v);
+  return d ? formatIsoDate_(d) : String(v || '').trim();
+}
+
+function readTalangan_(ss) {
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TALANGAN);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues()
+    .map(function (r) {
+      return {
+        id: String(r[0] || '').trim(),
+        tanggal: isoText_(r[1]),
+        untuk: String(r[2] || '').trim(),
+        keterangan: String(r[3] || '').trim(),
+        nominal: toNumber_(r[4]),
+        status: String(r[5] || '').trim() === 'Lunas' ? 'Lunas' : 'Belum',
+        tanggalLunas: isoText_(r[6]),
+        dicatatOleh: String(r[7] || '').trim()
+      };
+    })
+    .filter(function (t) { return t.id && t.untuk; });
+}
+
+function findTalanganRow_(sh, id) {
+  if (!sh || sh.getLastRow() < 2) return -1;
+  const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === id) return i + 2;
+  }
+  return -1;
+}
+
+function saveTalangan(p) {
+  const id = String((p && p.id) || '').trim();
+  const untuk = String(p.untuk || '').trim();
+  const nominal = toNumber_(p.nominal);
+  const tanggal = parseDateValue_(p.tanggal);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID talangan tidak valid.');
+  if (!untuk) throw new Error('Isi nama orang yang ditalangi.');
+  if (nominal <= 0) throw new Error('Nominal talangan harus lebih dari 0.');
+  if (!tanggal) throw new Error('Tanggal talangan tidak valid.');
+
+  const ss = getSpreadsheet_();
+  const sh = ensureSheet_(ss, CONFIG.SHEETS.TALANGAN, TALANGAN_HEADERS);
+  let row = findTalanganRow_(sh, id);
+  const status = row === -1 ? 'Belum' : String(sh.getRange(row, 6).getValue() || 'Belum');
+  const lunas = row === -1 ? '' : sh.getRange(row, 7).getValue();
+  if (row === -1) row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 8).setNumberFormat('@');
+  sh.getRange(row, 5).setNumberFormat('"Rp"#,##0');
+  sh.getRange(row, 1, 1, 8).setValues([[id, formatIsoDate_(tanggal), untuk, String(p.keterangan || '').trim(), nominal, status, lunas, String(p.dicatatOleh || '').trim()]]);
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+function settleTalangan(p) {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TALANGAN);
+  const row = findTalanganRow_(sh, String((p && p.id) || '').trim());
+  if (row === -1) throw staleError_('Talangan ini sudah dihapus dari perangkat lain. Data terbaru sudah dimuat ulang.');
+  const tgl = parseDateValue_(p.tanggal) || new Date();
+  sh.getRange(row, 6, 1, 2).setNumberFormat('@').setValues([['Lunas', formatIsoDate_(tgl)]]);
+  SpreadsheetApp.flush();
+  return getAppData(p.selectedPeriode);
+}
+
+function deleteTalangan(p) {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(CONFIG.SHEETS.TALANGAN);
+  const row = findTalanganRow_(sh, String((p && p.id) || '').trim());
+  if (row !== -1) sh.deleteRow(row);   // sudah tidak ada = dianggap berhasil
   SpreadsheetApp.flush();
   return getAppData(p.selectedPeriode);
 }

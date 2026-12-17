@@ -970,6 +970,29 @@
     .jt-item .k-top { font-size: 13px; }
     .jt-sum { font-size: 12px; margin-top: 2px; }
     .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    /* ===================== KETIK CEPAT, PERIKSA DATA, TALANGAN ===================== */
+    .smart-box { margin-bottom: 14px; padding: 10px; border-radius: 16px; background: color-mix(in srgb, var(--primary) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border)); }
+    .smart-row { display: flex; gap: 8px; align-items: center; }
+    .smart-row .input { flex: 1; font-size: 14px; }
+    .mic-btn { width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; border: none; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .mic-btn.on { background: var(--rose); animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 50% { transform: scale(0.92); } }
+    .smart-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 11.5px; }
+    .smart-preview span { padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-weight: 700; }
+    .smart-preview span.miss { color: var(--text-muted); font-weight: 600; border-style: dashed; }
+    .smart-help { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+    .tal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .menu-badge { margin-left: auto; background: var(--rose); color: #fff; border-radius: 999px; font-size: 10.5px; font-weight: 800; padding: 1px 7px; }
+    .issue-tag { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, #f59e0b 22%, transparent); color: #b45309; margin-bottom: 2px; }
+    .issue-tag.bad { background: color-mix(in srgb, #e11d48 18%, transparent); color: var(--rose); }
+    .tal-person { margin-bottom: 14px; }
+    .tal-person-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 6px; font-size: 14px; font-weight: 800; }
+    .tal-row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
+    .tal-row + .tal-row { border-top: 1px solid var(--border); }
+    .tal-row .btn { padding: 7px 11px; font-size: 12px; }
+    .tal-sum { font-size: 13px; color: var(--text-muted); margin: -6px 0 14px; }
+    details.tal-history summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-muted); padding: 6px 4px; }
+    @media (prefers-color-scheme: dark) { .issue-tag { color: #fbbf24; } }
   </style>
 </head>
 <body>
@@ -1042,6 +1065,8 @@
             <div id="menuPanel" class="menu-panel hidden">
               <button id="btnSyncPeriode" class="menu-item" type="button"><i data-icon="pin"></i><span>Jadikan periode aktif di Sheet<small id="lblSheetActive"></small></span></button>
               <button id="btnPayday" class="menu-item" type="button"><i data-icon="hand-coins"></i> Catat gajian</button>
+              <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
+              <button id="btnCek" class="menu-item" type="button"><i data-icon="shield-check"></i> Periksa data <span class="menu-badge hidden" id="cekBadge"></span></button>
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
@@ -1060,6 +1085,8 @@
         <div id="paydayBox"></div>
         <div id="billBox"></div>
         <div id="jatahBox"></div>
+        <div id="talBox"></div>
+        <div id="cekBox"></div>
         <div id="recapBanner"></div>
         <div id="insightBox"></div>
         <div class="quick-wrap" id="quickBox"></div>
@@ -1191,6 +1218,15 @@
       <form id="txForm">
         <input type="hidden" id="txRowNum" />
           <input type="hidden" id="txFp" />
+        <div class="smart-box" id="smartBox">
+          <div class="smart-row">
+            <input type="text" id="txSmart" class="input" autocomplete="off" enterkeyhint="done"
+              placeholder='Ketik cepat: "cilok es teh 8rb cash istri"' />
+            <button type="button" class="mic-btn hidden" id="btnMic" aria-label="Catat dengan suara"><i data-icon="mic"></i></button>
+          </div>
+          <div class="smart-preview" id="smartPreview"></div>
+          <div class="smart-help" id="smartHelp">Isian di bawah terisi otomatis. Periksa sebentar, lalu Simpan.</div>
+        </div>
         <div class="form-grid">
           <div class="form-group full">
             <label>Dicatat Oleh</label>
@@ -1259,6 +1295,15 @@
 
           <div class="form-group full">
             <label class="fav-toggle"><input type="checkbox" id="txFav" /> Jadikan tombol <strong>Catat cepat</strong> di Beranda</label>
+          </div>
+
+          <div class="form-group full" id="talGroup">
+            <label class="fav-toggle"><input type="checkbox" id="txTal" /> Ditalangi untuk orang lain (nanti diganti)</label>
+            <div class="tal-fields hidden" id="talFields">
+              <input type="text" id="txTalUntuk" class="input" list="talNames" placeholder="Untuk siapa? (mis. Fano)" autocomplete="off" />
+              <input type="text" id="txTalNominal" class="input num money-input" inputmode="numeric" placeholder="Jumlah ditalangi" autocomplete="off" />
+            </div>
+            <datalist id="talNames"></datalist>
           </div>
         </div>
 
@@ -1385,6 +1430,76 @@
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('jatahModal')">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PERIKSA DATA -->
+  <div id="cekModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Periksa data</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('cekModal')">✕</button>
+      </div>
+      <div class="tal-sum" id="cekSum"></div>
+      <div class="list-card" id="cekList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: TALANGAN -->
+  <div id="talModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Talangan &amp; ganti uang</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('talModal')">✕</button>
+      </div>
+      <div class="tal-sum" id="talSum"></div>
+      <div id="talList"></div>
+      <form id="talNewForm" class="insight" style="margin-top:12px;">
+        <div class="quick-head" style="padding:0 0 8px;"><h3>Catat talangan lama / tanpa transaksi</h3></div>
+        <div class="form-grid">
+          <div class="form-group"><input type="text" id="tnUntuk" class="input" list="talNames" placeholder="Untuk siapa" autocomplete="off" required /></div>
+          <div class="form-group"><input type="text" id="tnNominal" class="input num money-input" inputmode="numeric" placeholder="Jumlah" autocomplete="off" required /></div>
+          <div class="form-group"><input type="date" id="tnTanggal" class="input" required /></div>
+          <div class="form-group"><input type="text" id="tnKet" class="input" placeholder="Keterangan" autocomplete="off" /></div>
+        </div>
+        <div class="modal-actions" style="margin-top:10px;"><span class="spacer"></span><button type="submit" class="btn btn-primary">+ Simpan talangan</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TALANGAN DIGANTI -->
+  <div id="talSettleModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="tsTitle">Uang sudah diganti</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('talSettleModal')">✕</button>
+      </div>
+      <form id="talSettleForm">
+        <div class="form-grid">
+          <div class="form-group full"><p class="pay-note" id="tsInfo"></p></div>
+          <div class="form-group">
+            <label for="tsNominal">Uang yang diterima</label>
+            <input type="text" id="tsNominal" class="input num money-input" inputmode="numeric" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="tsTanggal">Tanggal</label>
+            <input type="date" id="tsTanggal" class="input" required />
+          </div>
+          <div class="form-group full">
+            <label for="tsAkun">Masuk ke rekening</label>
+            <select id="tsAkun" class="select"></select>
+          </div>
+          <div class="form-group full">
+            <label class="fav-toggle"><input type="checkbox" id="tsCatat" checked /> Catat juga sebagai pemasukan</label>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnTalDelete" class="btn btn-danger">Hapus</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('talSettleModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Tandai lunas</button>
         </div>
       </form>
     </div>
@@ -1607,6 +1722,9 @@
       'hand-coins': "<path d='M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17'/><path d='m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9'/><path d='m2 16 6 6'/><circle cx='16' cy='9' r='2.9'/><circle cx='6' cy='5' r='3'/>",
       'share-2': "<circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><line x1='8.59' x2='15.42' y1='13.51' y2='17.49'/><line x1='15.41' x2='8.59' y1='6.51' y2='10.49'/>",
       'users': "<path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><path d='M16 3.128a4 4 0 0 1 0 7.744'/><path d='M22 21v-2a4 4 0 0 0-3-3.87'/><circle cx='9' cy='7' r='4'/>",
+      'mic': "<path d='M12 19v3'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><rect x='9' y='2' width='6' height='13' rx='3'/>",
+      'shield-check': "<path d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'/><path d='m9 12 2 2 4-4'/>",
+      'handshake': "<path d='m11 17 2 2a1 1 0 1 0 3-3'/><path d='m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4'/><path d='m21 3 1 11h-2'/><path d='M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3'/><path d='M3 4h8'/>",
       'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
     };
 
@@ -2088,8 +2206,7 @@
         return;
       }
       const payload = quickPayload(f);
-      const overWarn = overspendWarning(payload, null);
-      if (overWarn && !confirm(overWarn)) return;
+      if (!confirmWarnings(payload, null)) return;
       queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
       showToast(`Dicatat: ${f.deskripsi || f.pos} · ${formatRp(f.nominal)}`);
     }
@@ -3120,6 +3237,510 @@
       simpleWrite('saveJatah', { pos: jatahPos, suami: 0, istri: 0 }, 'Menghapus pembagian...', 'Pembagian dihapus', 'jatahModal');
     });
 
+    // =====================================================================
+    // 1. KETIK CEPAT / SUARA
+    //    "cilok es teh 8rb cash istri" -> nominal, pos, rekening, deskripsi
+    // =====================================================================
+    const POS_HINTS = [
+      [/\b(bensin|pertalite|pertamax|parkir|ojek|ojol|grab|gojek|tol|bus|kereta|krl|angkot)\b/, 'transport'],
+      [/\b(sarapan|makan|maksi|lauk|sayur|beras|galon|telur|minyak|bumbu|nasi|mie|ayam|ikan|dapur|belanja)\b/, 'dapur'],
+      [/\b(jajan|es|kopi|teh|cilok|cimol|syilok|seblak|boba|snack|camilan|gorengan|martabak|yogurt)\b/, 'jajan'],
+      [/\b(skincare|sabun|sampo|shampo|pembalut|odol|deterjen|tisu|sabun|pel|sapu)\b/, 'bulanan'],
+      [/\b(listrik|token|kuota|internet|pulsa|wifi|pdam|air)\b/, 'listrik'],
+      [/\b(infaq|infak|sedekah|zakat)\b/, 'infaq'],
+      [/\b(ortu|ibu|ibuk|bapak|mamah|papah)\b/, 'ortu'],
+      [/\b(servis|service|oli|ban|bengkel)\b/, 'servis'],
+      [/\b(jagong|kondangan|nikahan|takziah|kado|amplop)\b/, 'sosial'],
+      [/\b(kos|kost|sewa|kontrakan)\b/, 'sewa']
+    ];
+    const GENERIC_ACC_WORDS = ['rekening', 'utama', 'gaji', 'cash', 'tunai', 'tabungan', 'dompet', 'suami', 'istri', 'bersama', 'darurat', 'sinking', 'fund', 'dan'];
+
+    function wordsOf(str) {
+      return String(str || '').toLowerCase().replace(/[^a-z0-9à-ÿ\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
+    }
+
+    let posIndexFor = null, posIndex = {};
+    function buildPosIndex() {
+      if (posIndexFor === serverState) return posIndex;
+      posIndex = {};
+      ((serverState && serverState.transactions) || []).forEach(t => {
+        if (!t.pos || t.tipe === 'Pemasukan') return;
+        new Set(wordsOf(t.deskripsi)).forEach(w => {
+          posIndex[w] = posIndex[w] || {};
+          posIndex[w][t.pos] = (posIndex[w][t.pos] || 0) + 1;
+        });
+      });
+      posIndexFor = serverState;
+      return posIndex;
+    }
+
+    function guessPos(words) {
+      const options = (appState.posOptions || []).filter(o => o.tipe !== 'Pemasukan');
+      const names = options.map(o => o.pos);
+      const score = {};
+      const idx = buildPosIndex();
+      words.forEach(w => {
+        const hits = idx[w];
+        if (!hits) return;
+        const total = Object.values(hits).reduce((a, b) => a + b, 0);
+        Object.entries(hits).forEach(([pos, n]) => {
+          if (names.indexOf(pos) !== -1) score[pos] = (score[pos] || 0) + n / total;
+        });
+      });
+      const text = ' ' + words.join(' ') + ' ';
+      POS_HINTS.forEach(([re, key]) => {
+        if (!re.test(text)) return;
+        const pos = names.find(n => n.toLowerCase().indexOf(key) !== -1);
+        if (pos) score[pos] = (score[pos] || 0) + 0.8;
+      });
+      const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+      return best ? best[0] : null;
+    }
+
+    function parseAmount(text) {
+      const re = /(\d+(?:[.,]\d+)*)\s*(rb|ribu|k|jt|juta)?(?![a-z])/gi;
+      let m, best = null;
+      while ((m = re.exec(text))) {
+        let numStr = m[1], suffix = (m[2] || '').toLowerCase(), value;
+        if (suffix) {
+          const lastSep = Math.max(numStr.lastIndexOf('.'), numStr.lastIndexOf(','));
+          const frac = lastSep !== -1 && numStr.length - lastSep - 1 !== 3;
+          value = frac ? parseFloat(numStr.replace(/[.,](?=.*[.,])/g, '').replace(',', '.'))
+                       : parseFloat(numStr.replace(/[.,]/g, ''));
+          value *= (suffix === 'jt' || suffix === 'juta') ? 1e6 : 1e3;
+        } else {
+          value = parseInt(numStr.replace(/[.,]/g, ''), 10);
+          if (value < 1000) value *= 1000;   // "bensin 20" = 20rb
+        }
+        const cand = { value: Math.round(value), span: m[0], hasSuffix: Boolean(suffix) };
+        if (!best || (cand.hasSuffix && !best.hasSuffix) || (cand.hasSuffix === best.hasSuffix && cand.value > best.value)) best = cand;
+      }
+      return best;
+    }
+
+    function guessAccount(text, oleh) {
+      const accs = appState.accounts || [];
+      const wantCash = /\b(cash|tunai|kas)\b/.test(text);
+      const wantBank = /\b(rek|rekening|bank|tf|transfer|qris|mbanking|m-banking|debit)\b/.test(text);
+      const ownerWord = (text.match(/\b(cash|tunai|rek|rekening|bank)\s+(suami|istri)\b/) || [])[2];
+      const owner = ownerWord ? ownerWord[0].toUpperCase() + ownerWord.slice(1) : oleh;
+      let best = null, bestScore = 0;
+      accs.forEach(a => {
+        let sc = 0;
+        wordsOf(a.nama).filter(w => GENERIC_ACC_WORDS.indexOf(w) === -1).forEach(w => { if (text.indexOf(w) !== -1) sc += 3; });
+        if (wantCash && /tunai/i.test(a.kategori)) sc += 2;
+        if (wantBank && /bank|operasional/i.test(a.kategori)) sc += 2;
+        if ((wantCash || wantBank) && a.pemilik === owner) sc += 1;
+        if (sc > bestScore) { bestScore = sc; best = a; }
+      });
+      return bestScore >= 2 ? best : null;
+    }
+
+    // "dua puluh lima ribu" -> "25000" (hasil suara kadang berupa kata)
+    function numWordsToDigits(str) {
+      const U = { nol: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9,
+        sepuluh: 10, sebelas: 11, seratus: 100, seribu: 1000, setengah: 0.5 };
+      const M = { belas: 'belas', puluh: 10, ratus: 100, ribu: 1000, juta: 1e6 };
+      const toks = str.split(/(\s+)/);
+      const out = [];
+      let total = 0, cur = 0, active = false;
+      const flush = () => { if (active) { out.push(String(Math.round(total + cur))); } total = 0; cur = 0; active = false; };
+      toks.forEach(tok => {
+        const w = tok.trim();
+        if (!w) { if (!active) out.push(tok); return; }
+        if (w in U) {
+          const v = U[w];
+          if (v >= 1000) { total += (cur || 1) * v; cur = 0; } else if (v === 100) { cur = (cur || 1) * 100; } else { cur += v; }
+          active = true; return;
+        }
+        if (active && w in M) {
+          if (w === 'belas') cur += 10;
+          else if (M[w] >= 1000) { total += (cur || 1) * M[w]; cur = 0; }
+          else cur = (cur || 1) * M[w];
+          return;
+        }
+        flush(); out.push(' ' + tok + ' ');
+      });
+      flush();
+      return out.join(' ').replace(/\s+/g, ' ');
+    }
+
+    function parseSmart(raw) {
+      const text = ' ' + numWordsToDigits(String(raw || '').toLowerCase()) + ' ';
+      if (!text.trim()) return null;
+      const out = {};
+      let rest = text;
+      const amt = parseAmount(text);
+      if (amt) { out.nominal = amt.value; rest = rest.replace(amt.span.toLowerCase(), ' '); }
+
+      const olehM = text.match(/\boleh\s+(suami|istri)\b/);
+      out.oleh = olehM ? (olehM[1] === 'suami' ? 'Suami' : 'Istri') : document.getElementById('txOleh').value;
+      rest = rest.replace(/\boleh\s+(suami|istri)\b/, ' ');
+
+      const acc = guessAccount(text, out.oleh);
+      if (acc) {
+        out.akun = acc.nama;
+        rest = rest.replace(/\b(pakai|pake|dari|via|lewat)?\s*(cash|tunai|kas|rek|rekening|bank|tf|transfer|qris|mbanking|m-banking|debit)(\s+(suami|istri))?\b/g, ' ');
+        wordsOf(acc.nama).filter(w => GENERIC_ACC_WORDS.indexOf(w) === -1).forEach(w => { rest = rest.replace(new RegExp('\\b' + w + '\\b', 'g'), ' '); });
+      }
+
+      const now = new Date();
+      if (/\bkemarin\b/.test(text)) out.tanggal = isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      else out.tanggal = isoLocal(now);
+      rest = rest.replace(/\b(kemarin|tadi|hari ini|barusan|rp\.?)\b/g, ' ');
+
+      out.deskripsi = rest.replace(/\s+/g, ' ').trim();
+      out.pos = guessPos(wordsOf(out.deskripsi));
+      return out;
+    }
+
+    function applySmart() {
+      const r = parseSmart(document.getElementById('txSmart').value);
+      const prev = document.getElementById('smartPreview');
+      if (!r) { prev.innerHTML = ''; return; }
+      // Rekening tidak disebut: pakai yang biasa dipakai orang ini (untuk pos ini, kalau ada).
+      if (!r.akun) {
+        const hist = ((serverState && serverState.transactions) || [])
+          .filter(t => t.akunSumber && t.dicatatOleh === r.oleh && t.tipe !== 'Pemasukan')
+          .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
+        const usual = (r.pos && hist.find(t => t.pos === r.pos)) || hist[0];
+        if (usual && (appState.accounts || []).some(a => a.nama === usual.akunSumber)) { r.akun = usual.akunSumber; r.akunGuess = true; }
+      }
+      if (r.pos) { document.getElementById('txPos').value = r.pos; onPosChange(); }
+      if (r.nominal) setMoney('txNominal', r.nominal);
+      if (r.oleh) selectOleh(r.oleh);
+      if (r.akun) document.getElementById('txAkunSumber').value = r.akun;
+      document.getElementById('txTanggal').value = r.tanggal;
+      if (r.deskripsi) document.getElementById('txDeskripsi').value = r.deskripsi;
+      syncTxTypeVisibility();
+      updateJatahHint();
+      const chip = (ok, label, miss) => `<span class="${ok ? '' : 'miss'}">${ok ? escapeHtml(label) : miss}</span>`;
+      prev.innerHTML =
+        chip(r.nominal, rpRaw(r.nominal), 'nominal?') +
+        chip(r.pos, r.pos, 'pos?') +
+        chip(r.akun, r.akun + (r.akunGuess ? ' (biasanya)' : ''), 'rekening?') +
+        chip(true, r.tanggal === isoLocal(new Date()) ? 'hari ini' : fmtTgl(dateFromIso(r.tanggal))) +
+        chip(true, r.oleh);
+    }
+
+    let smartTimer = null;
+    document.getElementById('txSmart').addEventListener('input', () => { clearTimeout(smartTimer); smartTimer = setTimeout(applySmart, 250); });
+    document.getElementById('txSmart').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(smartTimer); applySmart(); e.target.blur(); }
+    });
+
+    (function setupMic() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const btn = document.getElementById('btnMic');
+      if (!SR) return;
+      btn.classList.remove('hidden');
+      let rec = null;
+      btn.addEventListener('click', () => {
+        if (rec) { rec.stop(); return; }
+        rec = new SR();
+        rec.lang = 'id-ID';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        btn.classList.add('on');
+        document.getElementById('smartHelp').textContent = 'Mendengarkan… ucapkan misalnya "bensin dua puluh ribu cash".';
+        rec.onresult = (ev) => {
+          document.getElementById('txSmart').value = ev.results[0][0].transcript;
+          applySmart();
+        };
+        rec.onerror = (ev) => { showToast(ev.error === 'not-allowed' ? 'Izin mikrofon ditolak.' : 'Suara tidak tertangkap. Coba lagi atau ketik saja.', true); };
+        rec.onend = () => {
+          btn.classList.remove('on'); rec = null;
+          document.getElementById('smartHelp').textContent = 'Isian di bawah terisi otomatis. Periksa sebentar, lalu Simpan.';
+        };
+        try { rec.start(); } catch (e) { btn.classList.remove('on'); rec = null; }
+      });
+    })();
+
+    function prepareTxExtras(isEdit) {
+      document.getElementById('smartBox').classList.toggle('hidden', isEdit);
+      document.getElementById('talGroup').classList.toggle('hidden', isEdit);
+      document.getElementById('txSmart').value = '';
+      document.getElementById('smartPreview').innerHTML = '';
+      document.getElementById('txTal').checked = false;
+      document.getElementById('talFields').classList.add('hidden');
+      document.getElementById('txTalUntuk').value = '';
+      setMoney('txTalNominal', 0);
+      const names = Array.from(new Set(((appState && appState.talangan) || []).map(t => t.untuk))).sort();
+      document.getElementById('talNames').innerHTML = names.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+    }
+    document.getElementById('txTal').addEventListener('change', (e) => {
+      document.getElementById('talFields').classList.toggle('hidden', !e.target.checked);
+      if (e.target.checked) {
+        if (!getMoney('txTalNominal')) setMoney('txTalNominal', getMoney('txNominal'));
+        document.getElementById('txTalUntuk').focus();
+      }
+    });
+
+    // =====================================================================
+    // 2. PEMERIKSA DATA
+    // =====================================================================
+    const normText = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    function posMedian(pos, excludeRow) {
+      const vals = ((serverState && serverState.transactions) || [])
+        .filter(t => t.pos === pos && t.tipe === 'Pengeluaran' && t.rowNum !== excludeRow && t.nominal > 0)
+        .map(t => Number(t.nominal)).sort((a, b) => a - b);
+      if (vals.length < 5) return 0;
+      return vals[Math.floor(vals.length / 2)];
+    }
+
+    function sanityWarnings(p, excludeRow) {
+      const w = [];
+      if (!p || !p.tanggal) return w;
+      const d = dateFromIso(p.tanggal), today = startOfToday();
+      const y = d.getFullYear();
+      const tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      if (y < today.getFullYear() - 1 || y > today.getFullYear() + 1) w.push(`Tanggal ${tgl} terlihat salah ketik (tahun ${y}).`);
+      else if (d - today > DAY_MS) w.push(`Tanggal ${tgl} ada di masa depan.`);
+      const dup = ((appState && appState.transactions) || []).find(t =>
+        t.rowNum !== excludeRow && t.tanggal === p.tanggal && Number(t.nominal) === Number(p.nominal) &&
+        t.pos === p.pos && normText(t.deskripsi) === normText(p.deskripsi));
+      if (dup) w.push(`Sudah ada transaksi yang sama persis hari itu ("${dup.deskripsi || dup.pos}" ${rpRaw(dup.nominal)}). Mungkin tercatat dua kali.`);
+      const med = p.tipe === 'Pengeluaran' ? posMedian(p.pos, excludeRow) : 0;
+      if (med && p.nominal >= 100000 && p.nominal > med * 5) {
+        w.push(`Nominal ${rpRaw(p.nominal)} jauh di atas kebiasaan pos "${p.pos}" (biasanya sekitar ${rpRaw(med)}). Cek jumlah nol-nya.`);
+      }
+      return w;
+    }
+
+    // Satu konfirmasi berisi semua peringatan (data + jatah/anggaran).
+    function confirmWarnings(p, excludeRow) {
+      const warns = sanityWarnings(p, excludeRow);
+      const ow = overspendWarning(p, excludeRow);
+      if (ow) warns.push(ow.replace(/\s*Tetap simpan\?\s*$/, ''));
+      if (!warns.length) return true;
+      return confirm('Periksa dulu:\n\n• ' + warns.join('\n\n• ') + '\n\nTetap simpan?');
+    }
+
+    function dataIssues() {
+      const txs = ((serverState && serverState.transactions) || []).filter(t => !t.pending);
+      const today = startOfToday();
+      const thisYear = today.getFullYear();
+      const issues = [];
+      const add = (t, tag, detail, bad) => issues.push({ t, tag, detail, bad });
+      const seen = {};
+      txs.forEach(t => {
+        if (!t.tanggal) { add(t, 'Tanggal tidak terbaca', 'Tanggal kosong atau formatnya tidak dikenali.', true); return; }
+        const d = dateFromIso(t.tanggal), y = d.getFullYear();
+        if (y < 2000 || y > thisYear + 1) add(t, 'Tahun salah', `Tercatat tahun ${y} (periode ${t.periode || '-'}).`, true);
+        else if (d - today > DAY_MS) add(t, 'Tanggal di masa depan', `Tanggal ${fmtTgl(d)} ${y} belum terjadi.`, false);
+        if (t.tipe === 'Pengeluaran' && !t.pos) add(t, 'Tanpa pos', 'Pengeluaran ini belum punya pos anggaran.', false);
+        if (t.tipe === 'Transfer' && (!t.akunTujuan || t.akunTujuan === t.akunSumber)) add(t, 'Transfer tidak lengkap', 'Rekening tujuan kosong atau sama dengan sumber.', false);
+        const key = [t.tanggal, Number(t.nominal), t.pos, normText(t.deskripsi), t.dicatatOleh].join('|');
+        if (seen[key]) add(t, 'Kemungkinan dobel', `Sama persis dengan transaksi lain di tanggal yang sama.`, false);
+        seen[key] = true;
+        if (t.tipe === 'Pengeluaran' && t.nominal >= 100000) {
+          const med = posMedian(t.pos, t.rowNum);
+          if (med && t.nominal > med * 5) add(t, 'Nominal tidak biasa', `Biasanya sekitar ${formatRp(med)} di pos ini.`, false);
+        }
+      });
+      return issues;
+    }
+
+    function renderCek() {
+      const issues = dataIssues();
+      const badge = document.getElementById('cekBadge');
+      badge.textContent = issues.length;
+      badge.classList.toggle('hidden', !issues.length);
+      const box = document.getElementById('cekBox');
+      const bad = issues.filter(i => i.bad).length;
+      if (!issues.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <button type="button" class="promo" style="background:${bad ? 'linear-gradient(120deg,#be123c,#e11d48)' : 'linear-gradient(120deg,#b45309,#f59e0b)'};" onclick="openCek()">
+          ${icon('shield-check')}
+          <div><div class="promo-title">${issues.length} data perlu dicek</div>
+          <div class="promo-sub">${bad ? bad + ' tanggal salah ketik · ' : ''}ketuk untuk melihat dan memperbaiki</div></div>
+          <span class="go">Cek</span>
+        </button>`;
+    }
+
+    function openCek() {
+      const issues = dataIssues();
+      document.getElementById('cekSum').textContent = issues.length
+        ? `${issues.length} hal perlu dicek. Ketuk untuk membuka dan memperbaikinya.`
+        : 'Semua data terlihat rapi.';
+      document.getElementById('cekList').innerHTML = issues.length ? issues.map(i => `
+        <div class="tx-row" data-row="${i.t.rowNum}" role="button" tabindex="0">
+          ${catIcon(txStyle(i.t))}
+          <div class="tx-main">
+            <span class="issue-tag${i.bad ? ' bad' : ''}">${escapeHtml(i.tag)}</span>
+            <div class="tx-name">${escapeHtml(i.t.deskripsi || i.t.pos || 'Transaksi')}</div>
+            <div class="tx-meta">${escapeHtml(i.detail)}</div>
+          </div>
+          <div><div class="tx-amt num">${formatRp(i.t.nominal)}</div><div class="tx-who">${escapeHtml(i.t.tanggalDisplay || i.t.tanggal || '-')}</div></div>
+        </div>`).join('') : '<div class="empty-state">Tidak ada yang perlu diperbaiki.</div>';
+      document.getElementById('cekModal').classList.add('open');
+    }
+    document.getElementById('btnCek').addEventListener('click', openCek);
+    document.getElementById('cekList').addEventListener('click', (e) => {
+      const row = e.target.closest('.tx-row[data-row]');
+      if (!row) return;
+      closeModal('cekModal');
+      openTxModal(parseInt(row.dataset.row, 10));
+    });
+
+    // =====================================================================
+    // 3. TALANGAN & GANTI UANG
+    // =====================================================================
+    function buildTalOp(d, meta) {
+      const p = d.body.payload;
+      let apply;
+      if (d.kind === 'tal') {
+        apply = st => {
+          const list = st.talangan = st.talangan || [];
+          const i = list.findIndex(x => x.id === p.id);
+          const item = { id: p.id, tanggal: p.tanggal, untuk: p.untuk, keterangan: p.keterangan, nominal: Number(p.nominal),
+            status: i !== -1 ? list[i].status : 'Belum', tanggalLunas: i !== -1 ? list[i].tanggalLunas : '', dicatatOleh: p.dicatatOleh, pending: true };
+          if (i !== -1) list[i] = item; else list.push(item);
+          return st;
+        };
+      } else if (d.kind === 'talset') {
+        apply = st => {
+          const x = (st.talangan || []).find(y => y.id === p.id);
+          if (x) { x.status = 'Lunas'; x.tanggalLunas = p.tanggal; x.pending = true; }
+          return st;
+        };
+      } else {
+        apply = st => { st.talangan = (st.talangan || []).filter(y => y.id !== p.id); return st; };
+      }
+      return { data: d, action: meta.action, body: Object.assign({}, d.body, { requestId: d.requestId }), apply, okMsg: meta.ok, failMsg: meta.fail, onFail: null };
+    }
+
+    function talGroups() {
+      const open = ((appState && appState.talangan) || []).filter(t => t.status !== 'Lunas');
+      const groups = {};
+      open.forEach(t => { (groups[t.untuk] = groups[t.untuk] || []).push(t); });
+      return Object.entries(groups)
+        .map(([untuk, items]) => ({ untuk, items: items.sort((a, b) => (a.tanggal || '').localeCompare(b.tanggal || '')), total: items.reduce((a, t) => a + t.nominal, 0) }))
+        .sort((a, b) => b.total - a.total);
+    }
+
+    function renderTalCard() {
+      const groups = talGroups();
+      const total = groups.reduce((a, g) => a + g.total, 0);
+      const badge = document.getElementById('talBadge');
+      badge.textContent = groups.length;
+      badge.classList.toggle('hidden', !groups.length);
+      const box = document.getElementById('talBox');
+      if (document.getElementById('talModal').classList.contains('open')) renderTalList();
+      if (!groups.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="insight" style="cursor:pointer;" onclick="openTalangan()">
+          <div class="insight-top">
+            ${catIcon({ icon: 'handshake', fg: '#7c3aed' })}
+            <div>
+              <div class="insight-label">Uang yang belum diganti</div>
+              <div class="insight-value num">${formatRp(total)}</div>
+              <div class="insight-sub">${groups.slice(0, 3).map(g => `${escapeHtml(g.untuk)} <span class="num">${formatRpShort(g.total)}</span>`).join(' · ')}${groups.length > 3 ? ` · +${groups.length - 3} lainnya` : ''}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function openTalangan() {
+      renderTalList();
+      document.getElementById('talNewForm').reset();
+      document.getElementById('tnTanggal').value = isoLocal(new Date());
+      document.getElementById('talModal').classList.add('open');
+    }
+
+    // Isi daftar saja (tidak menyentuh form), supaya bisa disegarkan saat sinkronisasi selesai.
+    function renderTalList() {
+      const groups = talGroups();
+      const total = groups.reduce((a, g) => a + g.total, 0);
+      const done = ((appState && appState.talangan) || []).filter(t => t.status === 'Lunas')
+        .sort((a, b) => (b.tanggalLunas || '').localeCompare(a.tanggalLunas || '')).slice(0, 15);
+      document.getElementById('talSum').innerHTML = groups.length
+        ? `Belum diganti <strong class="num">${formatRp(total)}</strong> dari ${groups.length} orang. Ketuk <strong>Diganti</strong> saat uangnya sudah kembali.`
+        : 'Tidak ada talangan yang belum diganti.';
+      const row = t => `
+        <div class="tal-row">
+          <div class="tx-main">
+            <div class="tx-name">${escapeHtml(t.keterangan || 'Talangan')}</div>
+            <div class="tx-meta">${t.tanggal ? fmtTgl(dateFromIso(t.tanggal)) : '-'}${t.status === 'Lunas' && t.tanggalLunas ? ' · diganti ' + fmtTgl(dateFromIso(t.tanggalLunas)) : ''}${t.pending ? ' · menyimpan…' : ''}</div>
+          </div>
+          <div class="tx-amt num">${formatRp(t.nominal)}</div>
+          ${t.status !== 'Lunas' ? `<button type="button" class="btn btn-primary" onclick="openSettle('${escapeHtml(t.id)}')"${t.pending ? ' disabled' : ''}>Diganti</button>` : ''}
+        </div>`;
+      document.getElementById('talList').innerHTML =
+        groups.map(g => `
+          <div class="tal-person">
+            <div class="tal-person-head"><span>${escapeHtml(g.untuk)}</span><span class="num">${formatRp(g.total)}</span></div>
+            <div class="list-card">${g.items.map(row).join('')}</div>
+          </div>`).join('') +
+        (done.length ? `<details class="tal-history"><summary>Riwayat sudah diganti (${done.length})</summary><div class="list-card">${done.map(t => row(Object.assign({}, t, { keterangan: t.untuk + ' · ' + (t.keterangan || '') }))).join('')}</div></details>` : '');
+      const names = Array.from(new Set(((appState && appState.talangan) || []).map(t => t.untuk))).sort();
+      document.getElementById('talNames').innerHTML = names.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+    }
+    document.getElementById('btnTalangan').addEventListener('click', openTalangan);
+
+    document.getElementById('talNewForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nominal = getMoney('tnNominal');
+      const untuk = document.getElementById('tnUntuk').value.trim();
+      if (!untuk || !(nominal > 0)) { showToast('Isi nama dan jumlah talangan.', true); return; }
+      queueWrite({ kind: 'tal', body: { payload: {
+        id: newRequestId(), tanggal: document.getElementById('tnTanggal').value, untuk,
+        keterangan: document.getElementById('tnKet').value.trim(), nominal,
+        dicatatOleh: localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Suami', selectedPeriode
+      } } });
+      document.getElementById('talNewForm').reset();
+      document.getElementById('tnTanggal').value = isoLocal(new Date());
+      renderTalList();
+    });
+
+    let settleId = '';
+    function incomePos() {
+      const opts = appState.posOptions || [];
+      return opts.find(o => o.pos === 'Pemasukan Tambahan') || opts.find(o => o.tipe === 'Pemasukan' && !/gaji/i.test(o.pos)) || { pos: 'Pemasukan Tambahan', kantong: 'Pemasukan Tambahan' };
+    }
+    function openSettle(id) {
+      const t = ((appState && appState.talangan) || []).find(x => x.id === id);
+      if (!t) return;
+      settleId = id;
+      document.getElementById('tsTitle').textContent = `${t.untuk} sudah mengganti?`;
+      document.getElementById('tsInfo').innerHTML = `Talangan <strong>${escapeHtml(t.keterangan || '-')}</strong> sebesar <strong class="num">${formatRp(t.nominal)}</strong>.`;
+      setMoney('tsNominal', t.nominal);
+      document.getElementById('tsTanggal').value = isoLocal(new Date());
+      const me = localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || t.dicatatOleh || 'Suami';
+      const accs = appState.accounts || [];
+      const def = (accs.find(a => a.pemilik === me && /tunai/i.test(a.kategori)) || accs.find(a => a.pemilik === me) || accs[0] || {}).nama;
+      document.getElementById('tsAkun').innerHTML = accountOptions(def);
+      document.getElementById('tsCatat').checked = true;
+      document.getElementById('talSettleModal').classList.add('open');
+    }
+    document.getElementById('talSettleForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = ((appState && appState.talangan) || []).find(x => x.id === settleId);
+      if (!t) return;
+      const tanggal = document.getElementById('tsTanggal').value;
+      const nominal = getMoney('tsNominal');
+      closeModal('talSettleModal');
+      queueWrite({ kind: 'talset', body: { payload: { id: t.id, tanggal, selectedPeriode } } });
+      if (document.getElementById('tsCatat').checked && nominal > 0) {
+        const ip = incomePos();
+        queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload: {
+          tanggal, tipe: 'Pemasukan', kantong: ip.kantong || 'Pemasukan Tambahan', pos: ip.pos,
+          deskripsi: `Ganti uang ${t.untuk}: ${t.keterangan || 'talangan'}`,
+          akunSumber: document.getElementById('tsAkun').value, akunTujuan: '', nominal,
+          dicatatOleh: localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Suami', selectedPeriode
+        } } });
+      }
+      renderTalList();
+    });
+    document.getElementById('btnTalDelete').addEventListener('click', () => {
+      const t = ((appState && appState.talangan) || []).find(x => x.id === settleId);
+      if (!t || !confirm(`Hapus catatan talangan "${t.keterangan || t.untuk}"? Transaksinya tidak ikut terhapus.`)) return;
+      closeModal('talSettleModal');
+      queueWrite({ kind: 'taldel', body: { payload: { id: t.id, selectedPeriode } } });
+      renderTalList();
+    });
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
@@ -3131,6 +3752,8 @@
       renderPayday();
       renderBills();
       renderJatahCard();
+      renderTalCard();
+      renderCek();
       renderRecapBanner();
       renderInsights();
       renderQuickAdd();
@@ -3185,7 +3808,10 @@
     const OP_META = {
       add: { action: 'addTransaction', ok: 'Transaksi tercatat', fail: 'Gagal mencatat' },
       update: { action: 'updateTransaction', ok: 'Transaksi diperbarui', fail: 'Gagal memperbarui' },
-      del: { action: 'deleteTransaction', ok: 'Transaksi dihapus', fail: 'Gagal menghapus' }
+      del: { action: 'deleteTransaction', ok: 'Transaksi dihapus', fail: 'Gagal menghapus' },
+      tal: { action: 'saveTalangan', ok: 'Talangan dicatat', fail: 'Gagal mencatat talangan' },
+      talset: { action: 'settleTalangan', ok: 'Talangan ditandai lunas', fail: 'Gagal menandai lunas' },
+      taldel: { action: 'deleteTalangan', ok: 'Talangan dihapus', fail: 'Gagal menghapus talangan' }
     };
     let syncOffline = false;
     let retryTimer = null;
@@ -3193,6 +3819,7 @@
 
     function buildOp(d) {
       const meta = OP_META[d.kind];
+      if (d.kind === 'tal' || d.kind === 'talset' || d.kind === 'taldel') return buildTalOp(d, meta);
       const p = d.body.payload;
       let apply;
       if (d.kind === 'add') {
@@ -3807,6 +4434,7 @@
       syncTxTypeVisibility();
       document.getElementById('txModal').classList.add('open');
       if (typeof updateJatahHint === 'function') updateJatahHint();
+      if (typeof prepareTxExtras === 'function') prepareTxExtras(Boolean(rowNum));
     }
 
     function onPosChange() {
@@ -4024,8 +4652,13 @@
         return;
       }
 
-      const overWarn = overspendWarning(payload, rowNum ? parseInt(rowNum, 10) : null);
-      if (overWarn && !confirm(overWarn)) return;
+      const exRow = rowNum ? parseInt(rowNum, 10) : null;
+      if (!confirmWarnings(payload, exRow)) return;
+
+      const talOn = !rowNum && document.getElementById('txTal').checked;
+      const talUntuk = document.getElementById('txTalUntuk').value.trim();
+      const talNominal = getMoney('txTalNominal') || payload.nominal;
+      if (talOn && !talUntuk) { showToast('Isi nama orang yang ditalangi.', true); document.getElementById('txTalUntuk').focus(); return; }
 
       if (document.getElementById('txFav').checked) {
         addFav(payload);
@@ -4037,6 +4670,13 @@
         queueWrite({ kind: 'update', ref: { fp: payload.fp, rowNum: payload.rowNum }, body: { payload } });
       } else {
         queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
+        if (talOn) {
+          queueWrite({ kind: 'tal', body: { payload: {
+            id: newRequestId(), tanggal: payload.tanggal, untuk: talUntuk,
+            keterangan: payload.deskripsi || payload.pos, nominal: Math.min(talNominal, payload.nominal) || talNominal,
+            dicatatOleh: payload.dicatatOleh, selectedPeriode
+          } } });
+        }
       }
     });
 
