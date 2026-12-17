@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261217b" />
+  <link rel="stylesheet" href="css/app.css?v=20261217c" />
 </head>
 <body>
 
@@ -98,6 +98,7 @@
               <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
               <button id="btnCek" class="menu-item" type="button"><i data-icon="shield-check"></i> Periksa data <span class="menu-badge hidden" id="cekBadge"></span></button>
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
+              <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
               <div class="menu-me" id="backupNote" style="border:none;border-top:1px solid var(--border);margin:4px 0 0;padding-top:8px;"></div>
@@ -113,6 +114,7 @@
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard">
         <div id="heroBox"></div>
+        <div id="statusBox"></div>
         <div id="paydayBox"></div>
         <div id="billBox"></div>
         <div id="jatahBox"></div>
@@ -341,6 +343,7 @@
 
         <div class="modal-actions">
           <button type="button" id="btnDeleteTx" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <button type="button" id="btnShareTx" class="btn btn-wa hidden" title="Kirim ke WhatsApp pasangan"><i data-icon="message-circle"></i> WA</button>
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('txModal')">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
@@ -394,12 +397,61 @@
             <label for="tgTenggat">Tenggat (opsional)</label>
             <input type="month" id="tgTenggat" class="input" />
           </div>
+          <div class="form-group full"><button type="button" class="btn btn-secondary btn-sm calc-open" onclick="openCalc()"><i data-icon="calculator"></i> Hitung dengan kalkulator</button></div>
           <div class="form-group full"><p class="pay-note">Progres memakai saldo akhir rekening tersebut. Pilih rekening yang khusus untuk target ini agar hasilnya akurat.</p></div>
         </div>
         <div class="modal-actions">
           <button type="button" id="btnTargetDelete" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('targetModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: KALKULATOR TARGET -->
+  <div id="calcModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Kalkulator Target</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('calcModal')">✕</button>
+      </div>
+      <div class="segmented calc-seg">
+        <button type="button" class="seg-btn active" data-calc="darurat">Darurat</button>
+        <button type="button" class="seg-btn" data-calc="sekolah">Sekolah</button>
+        <button type="button" class="seg-btn" data-calc="haji">Haji/Umroh</button>
+        <button type="button" class="seg-btn" data-calc="bebas">Lainnya</button>
+      </div>
+      <div class="form-grid" id="calcFields"></div>
+      <p class="pay-note" id="calcNote"></p>
+      <div class="calc-result" id="calcResult"></div>
+      <p class="pay-note">Perkiraan sederhana: tanpa bunga atau hasil investasi. Kenaikan biaya adalah asumsi Anda.</p>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('calcModal')">Batal</button>
+        <button type="button" id="btnCalcUse" class="btn btn-primary">Jadikan target</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: KIRIM KE WA PASANGAN -->
+  <div id="waModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Kirim ke WA pasangan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('waModal')">✕</button>
+      </div>
+      <form id="waForm">
+        <div class="form-group">
+          <label for="waNomor">Nomor WhatsApp pasangan (opsional)</label>
+          <input type="tel" id="waNomor" class="input num" inputmode="tel" placeholder="0812xxxxxxx" autocomplete="off" />
+        </div>
+        <label class="check-row"><input type="checkbox" id="waTawarkan" /> Tawarkan kirim setiap selesai mencatat</label>
+        <p class="pay-note">Tanpa nomor, WhatsApp akan meminta Anda memilih kontak. Nomor hanya disimpan di HP ini.</p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('waModal')">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
         </div>
       </form>
@@ -717,6 +769,13 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=20261217b"></script>
+  <div id="shareBar" class="share-bar" role="status">
+    <span class="share-ico"><i data-icon="message-circle"></i></span>
+    <span class="share-text">Kabari pasangan lewat WA?</span>
+    <button type="button" class="btn btn-primary btn-sm share-go">Kirim</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
+  </div>
+
+  <script src="js/app.js?v=20261217c"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@ const SUITES = [
   { file: 'e2e-catat-cepat-bandingkan.js', expect: [/terkirim: \[ 'addTransaction Kopi 45000' \]/, /▼ 18%/] },
   { file: 'e2e-kalender.js', expect: [/tanggal form: 2026-12-10/, /lebar halaman = 390/] },
   { file: 'e2e-kilas-balik.js', expect: [/jumlah slide: 7/, /kilas-balik-2026\.png/] },
+  { file: 'e2e-status-wa-kalkulator.js', expect: [/\[status 1\] Lagi aman .*Terpakai 50% · hari ke-22 dari 30/, /\[status 2\] Mulai mepet .*1 pos lewat: Jajan/, /\[status 3\] Harus ngerem .*Terpakai 97%/, /\[wa\] url: https:\/\/wa\.me\/ \| teks: "Aku baru catat pengeluaran \*Rp350\.000\* untuk bakso & es \(Jajan\), dari BCA\.\\nPos ini sudah lebih Rp50\.000 dari anggaran\./, /url dengan nomor: https:\/\/wa\.me\/6281234567890/, /setelah dimatikan, tawaran tampil: false/, /nama = Dana SD Aisyah \| target = 24\.200\.000 \| tenggat = 2031-11/, /Perlu Rp403rb\/bln sampai Nov 2031/, /\[darurat\] .*Rp24\.000\.000 .*Sisihkan per bulan Rp917\.000/] },
   { file: 'e2e-nominal-mode-gelap.js', expect: [/sent nominal = 200000 number/, /sent alokasi26 = 1000000/] }
 ];
 

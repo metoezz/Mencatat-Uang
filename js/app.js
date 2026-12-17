@@ -38,6 +38,11 @@ const ICONS = {
   'mic': "<path d='M12 19v3'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><rect x='9' y='2' width='6' height='13' rx='3'/>",
   'shield-check': "<path d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'/><path d='m9 12 2 2 4-4'/>",
   'handshake': "<path d='m11 17 2 2a1 1 0 1 0 3-3'/><path d='m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4'/><path d='m21 3 1 11h-2'/><path d='M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3'/><path d='M3 4h8'/>",
+  'smile': "<circle cx='12' cy='12' r='10'/><path d='M8 14s1.5 2 4 2 4-2 4-2'/><line x1='9' x2='9.01' y1='9' y2='9'/><line x1='15' x2='15.01' y1='9' y2='9'/>",
+  'meh': "<circle cx='12' cy='12' r='10'/><line x1='8' x2='16' y1='15' y2='15'/><line x1='9' x2='9.01' y1='9' y2='9'/><line x1='15' x2='15.01' y1='9' y2='9'/>",
+  'frown': "<circle cx='12' cy='12' r='10'/><path d='M16 16s-1.5-2-4-2-4 2-4 2'/><line x1='9' x2='9.01' y1='9' y2='9'/><line x1='15' x2='15.01' y1='9' y2='9'/>",
+  'calculator': "<rect width='16' height='20' x='4' y='2' rx='2'/><line x1='8' x2='16' y1='6' y2='6'/><line x1='16' x2='16' y1='14' y2='18'/><path d='M16 10h.01'/><path d='M12 10h.01'/><path d='M8 10h.01'/><path d='M12 14h.01'/><path d='M8 14h.01'/><path d='M12 18h.01'/><path d='M8 18h.01'/>",
+  'message-circle': "<path d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/>",
   'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
 };
 
@@ -2207,6 +2212,7 @@ function renderData() {
   renderCek();
   renderBackupNote();
   renderRecapBanner();
+  renderStatus();
   renderInsights();
   renderQuickAdd();
   renderCompare();
@@ -2486,6 +2492,7 @@ function fillTxForm(p) {
   document.getElementById('txRowNum').value = isEdit ? p.rowNum : '';
   document.getElementById('txFp').value = isEdit ? (p.fp || '') : '';
   document.getElementById('btnDeleteTx').classList.toggle('hidden', !isEdit);
+  document.getElementById('btnShareTx').classList.add('hidden');
   document.getElementById('txTanggal').value = p.tanggal;
   setMoney('txNominal', p.nominal);
   document.getElementById('txPos').value = p.pos;
@@ -2898,6 +2905,8 @@ function openTxModal(rowNum) {
     document.getElementById('txRowNum').value = tx.rowNum;
     document.getElementById('txFp').value = tx.fp || '';
     document.getElementById('btnDeleteTx').classList.remove('hidden');
+    document.getElementById('btnShareTx').classList.remove('hidden');
+    document.getElementById('btnShareTx').onclick = () => openWa(waText(tx, false));
     document.getElementById('txTanggal').value = tx.tanggal;
     setMoney('txNominal', tx.nominal);
     document.getElementById('txPos').value = tx.pos;
@@ -2912,6 +2921,7 @@ function openTxModal(rowNum) {
     document.getElementById('txRowNum').value = '';
     document.getElementById('txFp').value = '';
     document.getElementById('btnDeleteTx').classList.add('hidden');
+    document.getElementById('btnShareTx').classList.add('hidden');
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -3165,6 +3175,7 @@ document.getElementById('txForm').addEventListener('submit', async (e) => {
     queueWrite({ kind: 'update', ref: { fp: payload.fp, rowNum: payload.rowNum }, body: { payload } });
   } else {
     queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
+    offerShare(payload);
     if (talOn) {
       queueWrite({ kind: 'tal', body: { payload: {
         id: newRequestId(), tanggal: payload.tanggal, untuk: talUntuk,
@@ -3237,4 +3248,261 @@ window.addEventListener('DOMContentLoaded', () => {
   } else {
     showAuthScreen();
   }
+});
+
+
+// =====================================================================
+// INOVASI: Status bulan ini · Kabari pasangan lewat WA · Kalkulator target
+// =====================================================================
+
+// ---------- Status bulan ini (Aman / Mulai mepet / Harus ngerem) ----------
+// Membandingkan laju belanja harian (Dapur + Jajan) dengan laju waktu periode,
+// ditambah pos yang sudah lewat anggaran. Tabungan & tagihan tetap tidak dihitung
+// karena memang dibayar di awal periode.
+function monthStatus() {
+  const d = appState && appState.dashboard;
+  const range = periodeRange(selectedPeriode);
+  const today = startOfToday();
+  if (!d || !range || today < range.start || today > range.end) return null;
+  const totalDays = Math.round((range.end - range.start) / DAY_MS) + 1;
+  const day = Math.round((today - range.start) / DAY_MS) + 1;
+  const daily = (d.kantongSummary || []).filter(k => DAILY_KANTONG.indexOf(k.kantong) !== -1 && k.anggaran > 0);
+  const budget = daily.reduce((a, k) => a + k.anggaran, 0);
+  const spent = daily.reduce((a, k) => a + k.realisasi, 0);
+  if (!(budget > 0)) return null;
+  const usedPct = spent / budget * 100;
+  const timePct = day / totalDays * 100;
+  const overPos = (d.posSummary || []).filter(b => b.anggaran > 0 && b.realisasi > b.anggaran && b.kantong !== 'Tabungan Awal');
+  let level = 'aman';
+  if (usedPct >= 100 || usedPct > timePct + 20) level = 'rem';
+  else if (usedPct > timePct + 5 || overPos.length) level = 'mepet';
+  return { level, usedPct, timePct, day, totalDays, overPos };
+}
+
+const STATUS_LOOK = {
+  aman: { icon: 'smile', label: 'Lagi aman', sub: 'Belanja harian masih sejalan dengan waktu.' },
+  mepet: { icon: 'meh', label: 'Mulai mepet', sub: 'Saatnya pelan-pelan dulu.' },
+  rem: { icon: 'frown', label: 'Harus ngerem', sub: 'Belanja harian sudah melewati jatahnya.' }
+};
+
+function renderStatus() {
+  const box = document.getElementById('statusBox');
+  if (!box) return;
+  const st = monthStatus();
+  if (!st) { box.innerHTML = ''; return; }
+  const look = STATUS_LOOK[st.level];
+  const over = st.overPos.length
+    ? ` · ${st.overPos.length} pos lewat: ${st.overPos.slice(0, 2).map(b => escapeHtml(b.pos)).join(', ')}${st.overPos.length > 2 ? '…' : ''}`
+    : '';
+  box.innerHTML = `
+    <button type="button" class="status-card ${st.level}" onclick="goTab('anggaran')">
+      <span class="status-face">${icon(look.icon)}</span>
+      <span class="status-text">
+        <span class="status-label">${look.label}</span>
+        <span class="status-sub">${look.sub} Terpakai <strong class="num">${Math.round(st.usedPct)}%</strong> · hari ke-${st.day} dari ${st.totalDays} (<span class="num">${Math.round(st.timePct)}%</span>)${over}</span>
+      </span>
+    </button>`;
+}
+
+function goTab(name) {
+  const el = [...document.querySelectorAll('[data-tab]')].find(e => e.dataset.tab === name);
+  if (el) el.click();
+}
+
+// ---------- Kabari pasangan lewat WhatsApp ----------
+const WA_KEY = 'mencatat_uang_wa_v1';
+function waSettings() {
+  try { return Object.assign({ nomor: '', tawarkan: true }, JSON.parse(localStorage.getItem(WA_KEY) || '{}')); }
+  catch (e) { return { nomor: '', tawarkan: true }; }
+}
+function waNumber(raw) {
+  let n = String(raw || '').replace(/[^0-9]/g, '');
+  if (n.startsWith('0')) n = '62' + n.slice(1);
+  return n.length >= 9 ? n : '';
+}
+function waUrl(text) {
+  const n = waNumber(waSettings().nomor);
+  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+}
+function openWa(text) {
+  window.open(waUrl(text), '_blank', 'noopener');
+}
+
+// isNew: transaksi baru yang belum masuk hitungan server, jadi sisa pos dikurangi dulu.
+function waText(p, isNew) {
+  const nom = formatRp(p.nominal);
+  const tgl = p.tanggal ? (() => { const d = dateFromIso(p.tanggal); return ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][d.getDay()] + ', ' + fmtTgl(d); })() : '';
+  const desc = String(p.deskripsi || '').trim();
+  let line;
+  if (p.tipe === 'Pemasukan') line = `Alhamdulillah, ada pemasukan *${nom}* (${p.pos}) masuk ke ${p.akunSumber}.`;
+  else if (p.tipe === 'Transfer') line = `Aku pindahkan *${nom}* dari ${p.akunSumber} ke ${p.akunTujuan || '-'}${desc ? ` (${desc})` : ''}.`;
+  else line = `Aku baru catat pengeluaran *${nom}* untuk ${desc || p.pos} (${p.pos}), dari ${p.akunSumber}.`;
+  const lines = [line];
+  if (p.tipe === 'Pengeluaran') {
+    const b = ((appState && appState.dashboard && appState.dashboard.posSummary) || []).find(x => x.pos === p.pos);
+    if (b && b.anggaran > 0) {
+      const sisa = b.sisa - (isNew ? Number(p.nominal) || 0 : 0);
+      lines.push(sisa >= 0 ? `Sisa anggaran pos ini: ${formatRp(sisa)}.` : `Pos ini sudah lebih ${formatRp(-sisa)} dari anggaran.`);
+    }
+  }
+  lines.push(`📅 ${tgl}${p.dicatatOleh ? ' · dicatat ' + p.dicatatOleh : ''}`);
+  lines.push('_— Mencatat Uang_');
+  return lines.join('\n');
+}
+
+let shareTimer = null;
+function offerShare(payload) {
+  if (!waSettings().tawarkan) return;
+  const bar = document.getElementById('shareBar');
+  if (!bar) return;
+  const text = waText(payload, true);
+  bar.querySelector('.share-go').onclick = () => { hideShare(); openWa(text); };
+  bar.classList.add('show');
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(hideShare, 7000);
+}
+function hideShare() {
+  clearTimeout(shareTimer);
+  const bar = document.getElementById('shareBar');
+  if (bar) bar.classList.remove('show');
+}
+
+function openWaSettings() {
+  const s = waSettings();
+  document.getElementById('waNomor').value = s.nomor;
+  document.getElementById('waTawarkan').checked = s.tawarkan;
+  document.getElementById('menuPanel').classList.add('hidden');
+  document.getElementById('waModal').classList.add('open');
+}
+document.getElementById('btnWa').addEventListener('click', openWaSettings);
+document.getElementById('waForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = document.getElementById('waNomor').value.trim();
+  if (raw && !waNumber(raw)) { showToast('Nomor WA belum benar. Contoh: 0812xxxxxxx', true); return; }
+  localStorage.setItem(WA_KEY, JSON.stringify({ nomor: raw, tawarkan: document.getElementById('waTawarkan').checked }));
+  closeModal('waModal');
+  showToast('Pengaturan WA tersimpan');
+});
+
+// ---------- Kalkulator target ----------
+const CALC_TYPES = {
+  darurat: { nama: 'Dana Darurat', note: 'Keluarga dengan satu penghasilan atau punya anak umumnya disarankan 6–12 bulan pengeluaran.' },
+  sekolah: { nama: 'Dana Pendidikan Anak', note: 'Biaya pendidikan biasanya naik lebih cepat dari harga lain. Isi kenaikan sesuai perkiraan Anda.' },
+  haji: { nama: 'Haji / Umroh', note: 'Isi biaya per orang saat ini dari travel atau info resmi yang Anda pakai.' },
+  bebas: { nama: '', note: 'Untuk tujuan lain: rumah, kendaraan, mudik, gadget, dan sebagainya.' }
+};
+let calcType = 'darurat';
+
+// Rata-rata pengeluaran per periode dari 3 periode terakhir yang sudah selesai.
+function avgMonthlySpend() {
+  const txs = (serverState && serverState.transactions) || [];
+  const cur = periodeBuku(new Date().toISOString().slice(0, 10));
+  let total = 0, n = 0;
+  for (let i = 1; i <= 3; i++) {
+    const per = shiftPeriode(cur, -i);
+    const sum = txs.filter(t => t.periode === per && t.tipe === 'Pengeluaran').reduce((a, t) => a + Number(t.nominal || 0), 0);
+    if (sum > 0) { total += sum; n++; }
+  }
+  return n ? Math.round(total / n / 1000) * 1000 : 0;
+}
+
+function calcField(id, label, value, opts) {
+  opts = opts || {};
+  if (opts.money) {
+    return `<div class="form-group${opts.full ? ' full' : ''}"><label for="${id}">${label}</label>
+      <div class="amount-wrap"><span>Rp</span><input type="text" id="${id}" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="${opts.placeholder || '0'}" value="${value ? formatMoneyInput(value) : ''}" /></div></div>`;
+  }
+  return `<div class="form-group${opts.full ? ' full' : ''}"><label for="${id}">${label}</label>
+    <input type="${opts.type || 'number'}" id="${id}" class="input num" inputmode="${opts.type === 'text' ? 'text' : 'decimal'}" value="${value === undefined ? '' : value}" ${opts.min !== undefined ? `min="${opts.min}"` : ''} ${opts.step ? `step="${opts.step}"` : ''} placeholder="${opts.placeholder || ''}" /></div>`;
+}
+
+function renderCalcFields() {
+  document.querySelectorAll('[data-calc]').forEach(b => b.classList.toggle('active', b.dataset.calc === calcType));
+  let html = calcField('clNama', 'Nama target', CALC_TYPES[calcType].nama, { type: 'text', full: true, placeholder: 'Contoh: Dana Mudik 2027' });
+  if (calcType === 'darurat') {
+    html += calcField('clBiaya', 'Pengeluaran per bulan', avgMonthlySpend(), { money: true, full: true }) +
+      calcField('clKali', 'Cukup untuk berapa bulan', 6, { min: 1 }) +
+      calcField('clBulan', 'Ingin terkumpul dalam (bulan)', 24, { min: 1 });
+  } else if (calcType === 'sekolah') {
+    html += calcField('clBiaya', 'Biaya saat ini (uang pangkal + biaya tahun pertama)', 0, { money: true, full: true, placeholder: 'contoh 15.000.000' }) +
+      calcField('clTahun', 'Dibutuhkan berapa tahun lagi', 5, { min: 0, step: '0.5' }) +
+      calcField('clNaik', 'Kenaikan biaya per tahun (%)', 10, { min: 0, step: '0.5' });
+  } else if (calcType === 'haji') {
+    html += calcField('clBiaya', 'Biaya per orang saat ini', 0, { money: true, full: true, placeholder: 'contoh 35.000.000' }) +
+      calcField('clOrang', 'Jumlah orang', 2, { min: 1 }) +
+      calcField('clTahun', 'Berangkat berapa tahun lagi', 3, { min: 0, step: '0.5' }) +
+      calcField('clNaik', 'Kenaikan biaya per tahun (%)', 5, { min: 0, step: '0.5' });
+  } else {
+    html += calcField('clBiaya', 'Jumlah yang dibutuhkan (harga sekarang)', 0, { money: true, full: true }) +
+      calcField('clBulan', 'Dibutuhkan berapa bulan lagi', 12, { min: 1 }) +
+      calcField('clNaik', 'Kenaikan harga per tahun (%)', 0, { min: 0, step: '0.5' });
+  }
+  html += calcField('clPunya', 'Sudah terkumpul', 0, { money: true, full: true });
+  document.getElementById('calcFields').innerHTML = html;
+  document.getElementById('calcNote').textContent = CALC_TYPES[calcType].note;
+  document.querySelectorAll('#calcFields .money-input').forEach(el => {
+    el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); });
+  });
+  document.querySelectorAll('#calcFields input').forEach(el => el.addEventListener('input', updateCalc));
+  updateCalc();
+}
+
+function calcNum(id) {
+  const el = document.getElementById(id);
+  if (!el) return 0;
+  return el.classList.contains('money-input') ? parseMoney(el.value) : (parseFloat(String(el.value).replace(',', '.')) || 0);
+}
+
+// Hasil: dana yang dibutuhkan nanti (dengan kenaikan harga), kekurangan, dan setoran per bulan.
+function calcResult() {
+  const biaya = calcNum('clBiaya');
+  const punya = calcNum('clPunya');
+  const naik = calcNum('clNaik') / 100;
+  let months, sekarang;
+  if (calcType === 'darurat') { sekarang = biaya * Math.max(1, calcNum('clKali')); months = Math.max(1, Math.round(calcNum('clBulan'))); }
+  else if (calcType === 'sekolah') { sekarang = biaya; months = Math.max(1, Math.round(calcNum('clTahun') * 12)); }
+  else if (calcType === 'haji') { sekarang = biaya * Math.max(1, Math.round(calcNum('clOrang'))); months = Math.max(1, Math.round(calcNum('clTahun') * 12)); }
+  else { sekarang = biaya; months = Math.max(1, Math.round(calcNum('clBulan'))); }
+  if (!(sekarang > 0)) return null;
+  const nanti = calcType === 'darurat' ? sekarang : sekarang * Math.pow(1 + naik, months / 12);
+  const target = Math.ceil(nanti / 50000) * 50000;
+  const kurang = Math.max(0, target - punya);
+  const perBulan = Math.ceil(kurang / months / 1000) * 1000;
+  const now = new Date();
+  const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const butuh = ym(new Date(now.getFullYear(), now.getMonth() + months, 1));
+  // Tenggat target = bulan setoran terakhir, supaya hitungan "perlu per bulan" di kartu target sama.
+  const tenggat = ym(new Date(now.getFullYear(), now.getMonth() + months - 1, 1));
+  return { sekarang, target, kurang, perBulan, months, tenggat, butuh };
+}
+
+function updateCalc() {
+  const r = calcResult();
+  const box = document.getElementById('calcResult');
+  document.getElementById('btnCalcUse').disabled = !r;
+  if (!r) { box.innerHTML = '<div class="calc-empty">Isi biaya untuk melihat hasil.</div>'; return; }
+  const naikNote = r.target > r.sekarang + 50000 ? `<div class="calc-row"><span>Harga sekarang</span><strong class="num">${formatRp(r.sekarang)}</strong></div>` : '';
+  box.innerHTML = `
+    ${naikNote}
+    <div class="calc-row"><span>Dana yang dibutuhkan ${ymLabel(r.butuh)}</span><strong class="num">${formatRp(r.target)}</strong></div>
+    <div class="calc-row"><span>Masih kurang</span><strong class="num">${formatRp(r.kurang)}</strong></div>
+    <div class="calc-big"><span>Sisihkan per bulan</span><strong class="num">${formatRp(r.perBulan)}</strong><small>selama ${r.months} bulan</small></div>`;
+}
+
+function openCalc() {
+  calcType = 'darurat';
+  renderCalcFields();
+  document.getElementById('calcModal').classList.add('open');
+}
+document.querySelectorAll('[data-calc]').forEach(b => b.addEventListener('click', () => { calcType = b.dataset.calc; renderCalcFields(); }));
+document.getElementById('btnCalcUse').addEventListener('click', () => {
+  const r = calcResult();
+  if (!r) return;
+  const nama = document.getElementById('clNama').value.trim() || CALC_TYPES[calcType].nama || 'Target Baru';
+  closeModal('calcModal');
+  if (!document.getElementById('targetModal').classList.contains('open')) openTargetModal();
+  document.getElementById('tgNama').value = nama;
+  setMoney('tgNominal', r.target);
+  document.getElementById('tgTenggat').value = r.tenggat;
+  showToast(`Sisihkan ${formatRp(r.perBulan)}/bulan. Pilih rekeningnya, lalu Simpan.`);
 });

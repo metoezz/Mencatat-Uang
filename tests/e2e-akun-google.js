@@ -24,7 +24,7 @@ await p.screenshot({path:S+'/t-login.png'});
 await p.evaluate(()=>window.__tok='tokAsing');await p.click('#fakeG');await p.waitForTimeout(600);console.log('  email asing:',await p.textContent('#toast'));
 await p.evaluate(()=>window.__tok='tokIstri');await p.click('#fakeG');await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(300);
 await p.click('#btnMenu');await p.waitForTimeout(150);console.log('  menu:',(await p.textContent('#menuMe')).trim(),'|',await p.textContent('#lblLogout'));
-await p.screenshot({path:S+'/t-menu.png'});await p.mouse.click(30,400);
+await p.screenshot({path:S+'/t-menu.png'});await p.evaluate(()=>document.getElementById('menuPanel').classList.add('hidden'));
 await p.click('.nav-fab');await p.waitForTimeout(200);console.log('  form: segmen Suami/Istri tampil:',await vis(p,'#olehSeg'),'| label:',(await p.textContent('#olehLabel')).trim());
 await p.fill('#txSmart','sarapan 15rb cash oleh suami');await p.press('#txSmart','Enter');console.log('  ketik "oleh suami" -> pencatat:',await p.inputValue('#txOleh'),'| rekening:',await p.inputValue('#txAkunSumber'));
 await p.screenshot({path:S+'/t-form.png'});
