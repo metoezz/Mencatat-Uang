@@ -661,7 +661,8 @@ function getAppData(selectedPeriodeParam) {
       targets: readTargets_(ss),
       reminders: readReminders_(ss),
       jatah: readJatah_(ss),
-      talangan: readTalangan_(ss)
+      talangan: readTalangan_(ss),
+      cadangan: backupInfo_()
     };
   } catch (err) {
     return {
@@ -1481,6 +1482,138 @@ function izinkanLoginGoogle() {
   Logger.log(cfg.google
     ? 'Login Google aktif untuk: ' + JSON.stringify(accountMap_())
     : 'Izin sudah diberikan. Isi Script Property GOOGLE_CLIENT_ID dan AKUN untuk mengaktifkan login Google.');
+}
+
+// =====================================================================
+// CADANGAN OTOMATIS KE CLOUDFLARE R2
+// Script Properties:
+//   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+// Pasang sekali: jalankan pasangCadanganMingguan dari editor (langsung
+// membuat cadangan pertama, lalu tiap Minggu pukul 02.00 WIB).
+// Isi file ZIP: satu CSV per sheet (nilai yang tampil) + rumus.json (semua
+// rumus beserta posisinya) supaya spreadsheet bisa dibangun ulang.
+// =====================================================================
+function r2Config_() {
+  const p = props_();
+  const cfg = {
+    account: String(p.getProperty('R2_ACCOUNT_ID') || '').trim(),
+    accessKey: String(p.getProperty('R2_ACCESS_KEY_ID') || '').trim(),
+    secret: String(p.getProperty('R2_SECRET_ACCESS_KEY') || '').trim(),
+    bucket: String(p.getProperty('R2_BUCKET') || '').trim()
+  };
+  const names = { account: 'R2_ACCOUNT_ID', accessKey: 'R2_ACCESS_KEY_ID', secret: 'R2_SECRET_ACCESS_KEY', bucket: 'R2_BUCKET' };
+  const missing = Object.keys(cfg).filter(function (k) { return !cfg[k]; }).map(function (k) { return names[k]; });
+  if (missing.length) throw new Error('Script Property belum diisi: ' + missing.join(', '));
+  return cfg;
+}
+
+function hex_(bytes) {
+  return bytes.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+
+function strBytes_(str) { return Utilities.newBlob(String(str)).getBytes(); }
+
+function hmacBytes_(keyBytes, msg) { return Utilities.computeHmacSha256Signature(strBytes_(msg), keyBytes); }
+
+// Tanda tangan AWS Signature V4 (dipakai R2 karena kompatibel S3).
+function r2SignedRequest_(cfg, method, key, bytes, contentType, now) {
+  const host = cfg.account + '.r2.cloudflarestorage.com';
+  const path = '/' + cfg.bucket + '/' + key.split('/').map(encodeURIComponent).join('/');
+  const amzDate = Utilities.formatDate(now || new Date(), 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes));
+  const canonicalHeaders = 'content-type:' + contentType + '\n' + 'host:' + host + '\n' +
+    'x-amz-content-sha256:' + payloadHash + '\n' + 'x-amz-date:' + amzDate + '\n';
+  const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
+  const canonicalRequest = [method, path, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = dateStamp + '/auto/s3/aws4_request';
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
+    hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, canonicalRequest, Utilities.Charset.UTF_8))].join('\n');
+  let k = hmacBytes_(strBytes_('AWS4' + cfg.secret), dateStamp);
+  k = hmacBytes_(k, 'auto');
+  k = hmacBytes_(k, 's3');
+  k = hmacBytes_(k, 'aws4_request');
+  const signature = hex_(hmacBytes_(k, stringToSign));
+  return {
+    url: 'https://' + host + path,
+    headers: {
+      'Authorization': 'AWS4-HMAC-SHA256 Credential=' + cfg.accessKey + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature,
+      'x-amz-date': amzDate,
+      'x-amz-content-sha256': payloadHash
+    }
+  };
+}
+
+function r2Put_(cfg, key, bytes, contentType) {
+  const req = r2SignedRequest_(cfg, 'PUT', key, bytes, contentType);
+  const res = UrlFetchApp.fetch(req.url, { method: 'put', contentType: contentType, payload: bytes, headers: req.headers, muteHttpExceptions: true });
+  const code = res.getResponseCode();
+  if (code < 200 || code >= 300) throw new Error('Upload ke R2 gagal (' + code + '): ' + res.getContentText().slice(0, 300));
+}
+
+function csvCell_(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function cadangkanKeR2() {
+  const cfg = r2Config_();
+  const ss = getSpreadsheet_();
+  const now = new Date();
+  const stamp = Utilities.formatDate(now, CONFIG.TIMEZONE, 'yyyy-MM-dd_HHmm');
+  const blobs = [];
+  const rumus = {};
+  ss.getSheets().forEach(function (sh) {
+    const rng = sh.getDataRange();
+    const vals = rng.getDisplayValues();
+    const csv = vals.map(function (r) { return r.map(csvCell_).join(','); }).join('\r\n');
+    const name = sh.getName().replace(/[^A-Za-z0-9_-]+/g, '_');
+    blobs.push(Utilities.newBlob('\uFEFF' + csv, 'text/csv', name + '.csv'));
+    const f = rng.getFormulas();
+    const list = [];
+    f.forEach(function (row, i) { row.forEach(function (x, j) { if (x) list.push([i + 1, j + 1, x]); }); });
+    if (list.length) rumus[sh.getName()] = list;
+  });
+  blobs.push(Utilities.newBlob(JSON.stringify({
+    dibuat: now.toISOString(), spreadsheet: ss.getName(), id: ss.getId(),
+    catatan: 'Format rumus: [baris, kolom, rumus]. CSV berisi nilai yang tampil di sheet.', rumus: rumus
+  }), 'application/json', 'rumus.json'));
+  const zip = Utilities.zip(blobs, 'cadangan-' + stamp + '.zip');
+  const key = 'cadangan/' + stamp.slice(0, 4) + '/cadangan-' + stamp + '.zip';
+  const bytes = zip.getBytes();
+  r2Put_(cfg, key, bytes, 'application/zip');
+  props_().setProperty('CADANGAN_TERAKHIR', JSON.stringify({ waktu: now.toISOString(), key: key, ukuran: bytes.length }));
+  try { logActivity_(null, 'cadanganR2', { periode: key + ' (' + Math.round(bytes.length / 1024) + ' KB)' }); } catch (e) {}
+  return key;
+}
+
+// Dijalankan pemicu mingguan: kalau gagal, kirim email ke pemilik.
+function cadanganTerjadwal() {
+  try {
+    cadangkanKeR2();
+  } catch (err) {
+    const to = Session.getEffectiveUser().getEmail();
+    if (to) MailApp.sendEmail(to, 'Cadangan Mencatat Uang ke R2 gagal', 'Cadangan mingguan gagal: ' + (err && err.message ? err.message : err) +
+      '\n\nPeriksa Script Property R2_* di Apps Script, lalu jalankan cadangkanKeR2 untuk mencoba lagi.');
+    throw err;
+  }
+}
+
+function pasangCadanganMingguan() {
+  hentikanCadanganMingguan();
+  ScriptApp.newTrigger('cadanganTerjadwal').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).inTimezone(CONFIG.TIMEZONE).create();
+  const key = cadangkanKeR2();
+  Logger.log('Cadangan pertama tersimpan: ' + key + '. Berikutnya tiap Minggu pukul 02.00.');
+}
+
+function hentikanCadanganMingguan() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return t.getHandlerFunction() === 'cadanganTerjadwal'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
+
+function backupInfo_() {
+  try { return JSON.parse(props_().getProperty('CADANGAN_TERAKHIR') || 'null'); } catch (e) { return null; }
 }
 
 // Keluarkan semua perangkat (mis. HP hilang). Setelah ini semua harus masuk lagi.

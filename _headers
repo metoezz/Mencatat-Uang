@@ -1,0 +1,17 @@
+# Pengaturan header untuk Cloudflare Pages (diabaikan oleh GitHub Pages).
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
+
+# Halaman, service worker, dan manifest selalu dicek ulang supaya versi baru langsung terpakai.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Content-Type: application/manifest+json

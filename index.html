@@ -1085,6 +1085,7 @@
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
+              <div class="menu-me" id="backupNote" style="border:none;border-top:1px solid var(--border);margin:4px 0 0;padding-top:8px;"></div>
               <button id="btnLogout" class="menu-item danger" type="button"><i data-icon="lock"></i> <span id="lblLogout">Kunci aplikasi</span></button>
             </div>
           </div>
@@ -3860,6 +3861,18 @@
       }
     }
 
+    // Info cadangan R2 terakhir (dari Apps Script) di menu.
+    function renderBackupNote() {
+      const el = document.getElementById('backupNote');
+      const c = appState && appState.cadangan;
+      if (!c || !c.waktu) { el.innerHTML = 'Cadangan R2: <strong style="display:inline">belum aktif</strong>'; return; }
+      const d = new Date(c.waktu);
+      const hari = Math.floor((Date.now() - d.getTime()) / DAY_MS);
+      const label = d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' +
+        d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      el.innerHTML = `Cadangan R2 terakhir<strong style="color:${hari > 8 ? 'var(--rose)' : 'inherit'}">${label} · ${Math.max(1, Math.round((c.ukuran || 0) / 1024))} KB${hari > 8 ? ' (sudah lama)' : ''}</strong>`;
+    }
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
@@ -3873,6 +3886,7 @@
       renderJatahCard();
       renderTalCard();
       renderCek();
+      renderBackupNote();
       renderRecapBanner();
       renderInsights();
       renderQuickAdd();
