@@ -3,7 +3,7 @@
 // Strategi "jaringan dulu": selalu ambil versi terbaru dari GitHub Pages,
 // cadangan dari cache hanya dipakai saat offline. Data keuangan (Apps Script)
 // TIDAK pernah disimpan di cache.
-const CACHE = 'mencatat-uang-v14';
+const CACHE = 'mencatat-uang-v15';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -23,8 +23,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
+  // cache: 'no-cache' = selalu tanya server apakah ada versi baru (tidak memakai salinan lama
+  // dari cache browser/GitHub Pages yang bisa bertahan sampai 10 menit).
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
