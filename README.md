@@ -102,6 +102,11 @@ dan tombol catat melayang. Beranda: kartu sapaan (sisa anggaran, hari beruntun m
 kartu anggaran/gajian/tagihan, penghasilan per sumber, uang siap pakai, pola pengeluaran, masuk vs keluar 3 periode,
 transaksi terakhir, dan pengeluaran terbesar. Menu ⋮ tetap ada; isinya juga ada di tab Atur.
 
+### Tab Laporan
+Status periode (surplus/defisit vs bulan lalu), saving rate (patokan 20%), pemasukan per sumber, pengeluaran per
+kelompok, target vs realisasi, anggaran vs realisasi per kantong, rekap otomatis (pola, kebiasaan, tips), dan gambar
+laporan bulanan untuk dibagikan (nominal bisa disembunyikan). Semua dihitung di aplikasi dari data yang sudah dimuat.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

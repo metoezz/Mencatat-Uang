@@ -2221,6 +2221,7 @@ function renderData() {
   renderZakatBox();
   renderRapatBanner();
   renderUtangPage();
+  renderLaporanPage();
   renderZakatPage();
   renderAturPage();
   renderInsights();
@@ -4518,3 +4519,293 @@ function renderAturPage() {
       <span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevron-right')}
     </button>`).join('') + `<div class="set-note">${document.getElementById('backupNote').innerHTML}</div>`;
 }
+
+
+// =====================================================================
+// TAHAP 2: TAB LAPORAN
+// Status surplus/defisit, saving rate, pemasukan per sumber, pengeluaran per
+// kelompok, target vs realisasi, anggaran per kantong, rekap & tips otomatis,
+// dan gambar laporan bulanan untuk dibagikan.
+// =====================================================================
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const INCOME_COLORS = ['#2f6b4a', '#e0a12b', '#c2410c', '#7c3aed', '#0e7490', '#be123c'];
+
+function periodFlows(per) {
+  const list = ((serverState && serverState.transactions) || []).filter(t => t.periode === per);
+  const sum = a => a.reduce((x, t) => x + (Number(t.nominal) || 0), 0);
+  const isTab = t => t.kantong === 'Tabungan Awal';
+  const masuk = sum(list.filter(t => t.tipe === 'Pemasukan'));
+  const konsumsi = sum(list.filter(t => t.tipe === 'Pengeluaran' && !isTab(t)));
+  const tabung = sum(list.filter(isTab));
+  const byPos = {};
+  list.filter(t => t.tipe === 'Pengeluaran' && !isTab(t)).forEach(t => { byPos[t.pos] = (byPos[t.pos] || 0) + (Number(t.nominal) || 0); });
+  const inc = {};
+  list.filter(t => t.tipe === 'Pemasukan').forEach(t => { inc[t.pos] = (inc[t.pos] || 0) + (Number(t.nominal) || 0); });
+  return { per, list, masuk, konsumsi, tabung, keluar: konsumsi + tabung, sisa: masuk - konsumsi - tabung, byPos, inc, has: list.length > 0 };
+}
+
+function savingLabel(r) {
+  if (r >= 30) return { t: 'Sangat baik', c: '#2f6b4a' };
+  if (r >= 20) return { t: 'Baik', c: '#4d8a5f' };
+  if (r >= 10) return { t: 'Lumayan', c: '#e0a12b' };
+  return { t: 'Perlu ditingkatkan', c: '#c2410c' };
+}
+
+function vsTxt(now, prev, goodUp) {
+  if (!prev) return '<small class="vs">bulan lalu belum ada</small>';
+  const pct = Math.round((now - prev) / Math.abs(prev) * 100);
+  if (!pct) return '<small class="vs">sama dgn bulan lalu</small>';
+  const good = goodUp ? pct > 0 : pct < 0;
+  return `<small class="vs ${good ? 'good' : 'bad'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs bulan lalu</small>`;
+}
+
+function laporanData() {
+  const d = (appState && appState.dashboard) || {};
+  const now = periodFlows(selectedPeriode);
+  const prev = periodFlows(shiftPeriode(selectedPeriode, -1));
+  const save = now.masuk > 0 ? now.tabung / now.masuk * 100 : 0;
+  const savePrev = prev.masuk > 0 ? prev.tabung / prev.masuk * 100 : null;
+  const ks = (d.kantongSummary || []).filter(k => k.realisasi > 0).sort((a, b) => b.realisasi - a.realisasi);
+  const incomeTarget = (appState.budgetItems || []).filter(b => /pemasukan/i.test(b.kantong) || /^gaji/i.test(b.pos)).reduce((a, b) => a + (b.anggaran || 0), 0);
+  return { d, now, prev, save, savePrev, ks, incomeTarget };
+}
+
+function laporanRekap(L) {
+  const { now, prev, ks, save } = L;
+  const out = { pola: [], kebiasaan: [], tips: [] };
+  if (now.masuk > 0 && ks.length) {
+    const parts = ks.map(k => `<strong>${formatRp(Math.round(k.realisasi / now.masuk * 100000 / 1000) * 1000)}</strong> untuk ${escapeHtml(k.kantong)}`);
+    const sisa100 = Math.max(0, Math.round(now.sisa / now.masuk * 100000 / 1000) * 1000);
+    out.pola.push(`Dari setiap <strong>Rp100.000</strong> yang masuk, ${parts.join(', ')}, dan <strong>${formatRp(sisa100)}</strong> masih tersisa.`);
+  }
+  const pos = Object.entries(now.byPos).sort((a, b) => b[1] - a[1]);
+  if (pos.length) {
+    out.pola.push(`Pos paling besar: <strong>${escapeHtml(pos[0][0])}</strong> ${formatRp(pos[0][1])} (${Math.round(pos[0][1] / (now.konsumsi || 1) * 100)}% dari belanja)` +
+      (pos[1] ? `, disusul <strong>${escapeHtml(pos[1][0])}</strong> ${formatRp(pos[1][1])}.` : '.'));
+  }
+  let up = null, down = null;
+  if (prev.has) {
+    const names = new Set([...Object.keys(now.byPos), ...Object.keys(prev.byPos)]);
+    names.forEach(n => {
+      const diff = (now.byPos[n] || 0) - (prev.byPos[n] || 0);
+      if (diff > 0 && (!up || diff > up.diff)) up = { n, diff, pct: prev.byPos[n] ? Math.round(diff / prev.byPos[n] * 100) : null };
+      if (diff < 0 && (!down || diff < down.diff)) down = { n, diff };
+    });
+    if (up) out.pola.push(`Dibanding bulan lalu, yang naik paling tajam <strong>${escapeHtml(up.n)}</strong> (+${formatRp(up.diff)}${up.pct !== null ? `, naik ${up.pct}%` : ''}).`);
+    if (down) out.pola.push(`Yang berhasil direm: <strong>${escapeHtml(down.n)}</strong>, turun ${formatRp(-down.diff)} 👏`);
+  }
+  // Hari paling ramai belanja harian
+  const daily = now.list.filter(t => t.tipe === 'Pengeluaran' && DAILY_KANTONG.indexOf(t.kantong) !== -1 && t.tanggal);
+  const byDay = [0, 0, 0, 0, 0, 0, 0];
+  daily.forEach(t => { byDay[dateFromIso(t.tanggal).getDay()] += Number(t.nominal) || 0; });
+  const dTot = byDay.reduce((a, b) => a + b, 0);
+  let topDay = -1;
+  if (dTot > 0) {
+    topDay = byDay.indexOf(Math.max(...byDay));
+    out.kebiasaan.push(`Hari belanja paling ramai: <strong>${DAY_NAMES[topDay]}</strong>. ${Math.round(byDay[topDay] / dTot * 100)}% uang belanja & jajan keluar di hari itu.`);
+  }
+  // Setoran tabungan dekat gajian
+  const gaji = now.list.filter(t => t.tipe === 'Pemasukan' && /gaji/i.test(t.pos) && t.tanggal).map(t => dateFromIso(t.tanggal));
+  const setor = now.list.filter(t => t.kantong === 'Tabungan Awal' && t.tanggal);
+  if (setor.length && gaji.length) {
+    const near = setor.filter(t => { const d = dateFromIso(t.tanggal); return gaji.some(g => d >= g && (d - g) / DAY_MS <= 5); }).length;
+    const pct = Math.round(near / setor.length * 100);
+    out.kebiasaan.push(pct >= 80 ? `Kebiasaan bagus: <strong>${pct}%</strong> setoran tabungan dilakukan dalam 5 hari setelah gajian. Bayar diri sendiri dulu ✅`
+      : `Baru <strong>${pct}%</strong> setoran tabungan dilakukan dalam 5 hari setelah gajian.`);
+  }
+  // Tips
+  if (topDay !== -1 && byDay[topDay] / dTot >= 0.3) out.tips.push(`Sebelum belanja di hari ${DAY_NAMES[topDay]}, tulis daftar dulu dan bawa uang secukupnya.`);
+  if (up && up.diff >= 100000) out.tips.push(`Cek lagi pos ${escapeHtml(up.n)}: naiknya karena kebutuhan atau keinginan? Kalau memang kebutuhan, naikkan anggarannya supaya realistis.`);
+  const over = ((L.d.posSummary) || []).filter(b => b.kantong !== 'Tabungan Awal' && b.anggaran > 0 && b.realisasi > b.anggaran);
+  if (over.length) out.tips.push(`${over.length} pos lewat anggaran (${over.slice(0, 2).map(b => escapeHtml(b.pos)).join(', ')}${over.length > 2 ? ', …' : ''}). Bahas di rapat bulanan berdua.`);
+  if (now.masuk > 0 && save < 20) out.tips.push('Saving rate masih di bawah 20%. Coba setor tabungan begitu gajian masuk, sebelum uangnya terpakai belanja.');
+  if (now.sisa > 0) out.tips.push(`Ada sisa ${formatRp(now.sisa)}. Pindahkan ke dana darurat atau target tabungan supaya tidak ikut terpakai.`);
+  out.tips = out.tips.slice(0, 3);
+  return out;
+}
+
+function renderLaporanPage() {
+  const box = document.getElementById('lapStatus');
+  if (!box || !appState) return;
+  const L = laporanData();
+  const { now, prev, save, savePrev, ks, incomeTarget, d } = L;
+  document.getElementById('lapSub').textContent = `Periode ${selectedPeriode} · ${now.list.length} transaksi`;
+  const surplus = now.sisa >= 0;
+  box.innerHTML = `
+    <div class="panel wide lap-status ${surplus ? 'plus' : 'minus'}">
+      <div class="panel-title center">Status periode ini</div>
+      <span class="badge-st">${surplus ? 'Surplus' : 'Defisit'}</span>
+      <div class="st-big num">${surplus ? '+' : '-'}${formatRp(Math.abs(now.sisa))}</div>
+      <div class="st-sub">${prev.has ? `Bulan lalu ${prev.sisa >= 0 ? 'surplus' : 'defisit'} ${formatRp(Math.abs(prev.sisa))}` : 'Belum ada data bulan lalu'}</div>
+      <div class="st-minis">
+        <div><span>Pemasukan</span><strong class="num text-emerald">${formatRpShort(now.masuk)}</strong>${vsTxt(now.masuk, prev.masuk, true)}</div>
+        <div><span>Pengeluaran</span><strong class="num text-rose">${formatRpShort(now.keluar)}</strong>${vsTxt(now.keluar, prev.keluar, false)}</div>
+        <div><span>Sisa uang</span><strong class="num">${formatRpShort(now.sisa)}</strong>${vsTxt(now.sisa, prev.sisa, true)}</div>
+      </div>
+    </div>`;
+
+  const lab = savingLabel(save);
+  const withSisa = now.masuk > 0 && now.sisa > 0 ? (now.tabung + now.sisa) / now.masuk * 100 : null;
+  document.getElementById('lapSaving').innerHTML = `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">Saving rate</div><span class="sr-tag" style="background:${lab.c}">${lab.t}</span></div>
+      <div class="sr-big num">${(Math.round(save * 10) / 10).toLocaleString('id-ID')}%</div>
+      <div class="sr-scale"><i></i><i></i><i></i><i></i><i></i><b style="left:${Math.min(100, save / 50 * 100)}%"></b></div>
+      <div class="sr-ticks"><span>0%</span><span>10%</span><span>20%</span><span>30%</span><span>40%</span><span>50%+</span></div>
+      <p class="sr-txt">${now.masuk > 0 ? `${formatRp(now.tabung)} ditabung dari ${formatRp(now.masuk)} pemasukan. Patokan sehat minimal 20%.` : 'Belum ada pemasukan di periode ini.'}
+        ${withSisa !== null ? ` Kalau sisa ${formatRp(now.sisa)} ikut ditabung, saving rate jadi ${(Math.round(withSisa * 10) / 10).toLocaleString('id-ID')}%.` : ''}
+        ${savePrev !== null ? ` Bulan lalu ${(Math.round(savePrev * 10) / 10).toLocaleString('id-ID')}%.` : ''}</p>
+    </div>`;
+
+  const inc = Object.entries(now.inc).sort((a, b) => b[1] - a[1]);
+  const incTot = inc.reduce((a, x) => a + x[1], 0);
+  const ksTot = ks.reduce((a, k) => a + k.realisasi, 0);
+  document.getElementById('lapDonuts').innerHTML = `
+    <div class="panel">
+      <div class="panel-title center">Pemasukan per sumber</div>
+      <div class="donut-wrap">${donutSvg(inc.map(([, v], i) => ({ v, c: INCOME_COLORS[i % INCOME_COLORS.length] })), 118)}
+        <div class="donut-mid"><strong class="num">${formatRpShort(incTot)}</strong><span>pemasukan</span></div></div>
+      ${inc.slice(0, 4).map(([n, v], i) => `<div class="inc-row"><span class="dot" style="background:${INCOME_COLORS[i % INCOME_COLORS.length]}"></span><span class="nm">${escapeHtml(n)}</span><em>${Math.round(v / (incTot || 1) * 100)}%</em></div>`).join('') || '<div class="panel-empty">Belum ada pemasukan.</div>'}
+    </div>
+    <div class="panel">
+      <div class="panel-title center">Pengeluaran per kelompok</div>
+      <div class="donut-wrap">${donutSvg(ks.map(k => ({ v: k.realisasi, c: kantongStyle(k.kantong).fg })), 118)}
+        <div class="donut-mid"><strong class="num">${formatRpShort(ksTot)}</strong><span>pengeluaran</span></div></div>
+      ${ks.slice(0, 4).map(k => `<div class="inc-row"><span class="dot" style="background:${kantongStyle(k.kantong).fg}"></span><span class="nm">${escapeHtml(k.kantong)}</span><em>${Math.round(k.realisasi / (ksTot || 1) * 100)}%</em></div>`).join('') || '<div class="panel-empty">Belum ada pengeluaran.</div>'}
+    </div>`;
+
+  const kpi = d.kpi || {};
+  const ring = (pct, color) => `<div class="ring" style="--p:${Math.max(0, Math.min(100, pct))};--c:${color}"><span class="num">${pct > 100 ? '100%+' : Math.round(pct) + '%'}</span></div>`;
+  const tSisa = incomeTarget - (kpi.totalAlokasiGaji || 0);
+  const pIn = incomeTarget > 0 ? now.masuk / incomeTarget * 100 : 0;
+  const pOut = kpi.totalAlokasiGaji > 0 ? (kpi.totalRealisasiGaji || 0) / kpi.totalAlokasiGaji * 100 : 0;
+  document.getElementById('lapTarget').innerHTML = `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">Target vs realisasi</div><button type="button" class="pill-link" onclick="goTab('anggaran')">Ubah anggaran →</button></div>
+      <div class="tv-grid">
+        <div class="tv">${ring(pIn, '#2f6b4a')}<b>Pemasukan</b><span class="tag ${pIn >= 100 ? 'ok' : ''}">${incomeTarget ? (pIn >= 100 ? 'tercapai 🎉' : 'belum tercapai') : 'target belum ada'}</span>
+          <strong class="num">${fmtMini(now.masuk)}</strong><small>target ${incomeTarget ? fmtMini(incomeTarget) : '-'}</small></div>
+        <div class="tv">${ring(pOut, pOut > 100 ? '#be123c' : '#e0a12b')}<b>Anggaran</b><span class="tag ${pOut <= 100 ? 'ok' : 'bad'}">${pOut <= 100 ? 'terjaga' : 'lewat'}</span>
+          <strong class="num">${fmtMini(kpi.totalRealisasiGaji || 0)}</strong><small>dari ${fmtMini(kpi.totalAlokasiGaji || 0)}</small></div>
+        <div class="tv">${ring(tSisa > 0 ? Math.max(0, now.sisa) / tSisa * 100 : (now.sisa >= 0 ? 100 : 0), '#0e7490')}<b>Sisa uang</b><span class="tag ${now.sisa >= tSisa ? 'ok' : ''}">${now.sisa >= tSisa ? 'di atas target' : 'di bawah target'}</span>
+          <strong class="num">${fmtMini(now.sisa)}</strong><small>target ${incomeTarget ? fmtMini(tSisa) : '-'}</small></div>
+      </div>
+    </div>`;
+
+  const kGroups = (d.kantongSummary || []).filter(k => k.anggaran > 0 || k.realisasi > 0);
+  const posS = d.posSummary || [];
+  document.getElementById('lapBudget').innerHTML = !kGroups.length ? '' : `
+    <div class="panel wide">
+      <div class="panel-title">Anggaran vs realisasi</div>
+      <div class="bv-total"><div><span>Total terpakai</span><strong class="num">${formatRp(kpi.totalRealisasiGaji || 0)}</strong><small>anggaran ${formatRp(kpi.totalAlokasiGaji || 0)}</small></div>
+        <em class="num" style="color:${pOut > 100 ? 'var(--rose)' : 'var(--mustard)'}">${Math.round(pOut)}%</em></div>
+      <div class="k-track big"><div style="width:${Math.min(100, pOut)}%;background:${pOut > 100 ? 'var(--rose)' : 'var(--mustard)'}"></div></div>
+      <div class="bv-grid">${kGroups.map(k => {
+        const p = k.anggaran > 0 ? k.realisasi / k.anggaran * 100 : 100;
+        const col = p > 100 ? 'var(--rose)' : p >= 90 ? 'var(--mustard)' : 'var(--primary)';
+        const nOver = posS.filter(b => b.kantong === k.kantong && b.anggaran > 0 && b.realisasi > b.anggaran).length;
+        return `<div class="bv" onclick="goTab('anggaran')" role="button" tabindex="0">
+          <div class="bv-top"><span class="dot" style="background:${kantongStyle(k.kantong).fg}"></span><b>${escapeHtml(k.kantong)}</b><em style="color:${col}">${Math.round(p)}%</em></div>
+          <strong class="num" style="color:${col}">${formatRpShort(k.realisasi)}</strong><small>dari ${formatRpShort(k.anggaran)}${nOver ? ` · ${nOver} pos lewat` : ''}</small>
+          <div class="k-track"><div style="width:${Math.min(100, p)}%;background:${col}"></div></div></div>`;
+      }).join('')}</div>
+    </div>`;
+
+  const R = laporanRekap(L);
+  const sec = (title, items) => items.length ? `<div class="rk-sec"><b>${title}</b>${items.map(t => `<p>${t}</p>`).join('')}</div>` : '';
+  document.getElementById('lapRekap').innerHTML = (!R.pola.length && !R.kebiasaan.length) ? '' : `
+    <div class="panel wide rekap">
+      <div class="panel-title">📝 Rekap ${escapeHtml(selectedPeriode)}</div>
+      ${sec('🔍 Pola pengeluaran', R.pola)}${sec('🛒 Kebiasaan belanja', R.kebiasaan)}
+      ${R.tips.length ? `<div class="rk-sec tips"><b>💡 Tips</b>${R.tips.map(t => `<p>✅ ${t}</p>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+// ---------- Gambar laporan bulanan (bisa sembunyikan nominal) ----------
+async function monthlyReportImage(hide) {
+  const L = laporanData();
+  const { now, save, ks } = L;
+  const W = 1080, H = 1500;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  try { await document.fonts.ready; } catch (e) {}
+  const F = "'Plus Jakarta Sans', -apple-system, sans-serif";
+  const T = (t, x, y, size, weight, color, align) => { g.font = `${weight} ${size}px ${F}`; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
+  const rr = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+  const money = v => hide ? '' : rpFull(v);
+  g.fillStyle = '#24543a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(224,161,43,0.18)'; g.beginPath(); g.arc(W - 60, 80, 220, 0, Math.PI * 2); g.fill();
+  T('MENCATAT UANG', 80, 110, 30, 800, '#f6c75a');
+  rr(60, 150, W - 120, H - 260, 48, '#fffdf7');
+  T('LAPORAN BULANAN', 120, 240, 28, 800, '#e0a12b');
+  T(selectedPeriode, 120, 320, 72, 800, '#24543a');
+  const plus = now.sisa >= 0;
+  rr(120, 350, plus ? 210 : 200, 56, 28, plus ? '#e1eee3' : '#fde4e4');
+  T(plus ? 'Surplus 🎉' : 'Defisit', 150, 389, 28, 800, plus ? '#2f6b4a' : '#be123c');
+  // cincin saving rate
+  const cx = 250, cy = 560, r = 110;
+  g.lineWidth = 34; g.strokeStyle = '#efe6d0'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = '#e0a12b'; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, save / 100)); g.stroke();
+  T(Math.round(save) + '%', cx, cy + 14, 52, 800, '#2a2a22', 'center');
+  T('ditabung', cx, cy + 56, 24, 600, '#7a725f', 'center');
+  const sisaPct = now.masuk > 0 ? Math.round(now.sisa / now.masuk * 100) : 0;
+  T('SISA UANG', 440, 480, 26, 800, '#7a725f');
+  T(hide ? `${sisaPct}% dari masuk` : rpFull(now.sisa), 440, 540, 50, 800, '#24543a');
+  const bar = (y, label, val, max, color) => {
+    T(label, 440, y, 26, 700, '#2a2a22');
+    T(hide ? Math.round(val / (max || 1) * 100) + '%' : rpFull(val), W - 120, y, 26, 800, '#2a2a22', 'right');
+    rr(440, y + 14, W - 560, 18, 9, '#efe6d0');
+    rr(440, y + 14, Math.max(10, (W - 560) * Math.min(1, val / (max || 1))), 18, 9, color);
+  };
+  const mx = Math.max(now.masuk, now.keluar, 1);
+  bar(610, 'Masuk', now.masuk, hide ? now.masuk || 1 : mx, '#2f6b4a');
+  bar(680, 'Keluar', now.keluar, hide ? now.masuk || 1 : mx, '#e0a12b');
+  // ke mana uangnya
+  T('Ke mana uangnya?', 120, 820, 34, 800, '#2a2a22');
+  const ksTot = ks.reduce((a, k) => a + k.realisasi, 0) || 1;
+  let y = 880;
+  ks.slice(0, 5).forEach(k => {
+    g.fillStyle = kantongStyle(k.kantong).fg; g.beginPath(); g.arc(132, y - 9, 11, 0, Math.PI * 2); g.fill();
+    T(k.kantong, 160, y, 28, 600, '#2a2a22');
+    T(`${Math.round(k.realisasi / ksTot * 100)}%${hide ? '' : '  ·  ' + rpFull(k.realisasi)}`, W - 120, y, 28, 800, '#2a2a22', 'right');
+    y += 54;
+  });
+  // kompak berdua
+  const people = ['Istri', 'Suami'].map(o => now.list.filter(t => t.dicatatOleh === o).length);
+  const tot = people[0] + people[1] || 1;
+  y = Math.max(y + 30, 1180);
+  T('👫 Kompak berdua', 120, y, 30, 800, '#2a2a22');
+  T(`${now.list.length} catatan`, W - 120, y, 26, 700, '#7a725f', 'right');
+  rr(120, y + 24, W - 240, 30, 15, '#2f6b4a');
+  rr(120, y + 24, Math.max(30, (W - 240) * people[0] / tot), 30, 15, '#e0a12b');
+  T(`Istri ${Math.round(people[0] / tot * 100)}%`, 140, y + 47, 22, 800, '#2a2a22');
+  T(`Suami ${Math.round(people[1] / tot * 100)}%`, W - 140, y + 47, 22, 800, '#ffffff', 'right');
+  T('Dicatat pakai Mencatat Uang 🌻', W / 2, H - 50, 28, 700, '#f6c75a', 'center');
+  return await new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+let repBlob = null;
+async function refreshRepPreview() {
+  repBlob = await monthlyReportImage(document.getElementById('repHide').checked);
+  const img = document.getElementById('repImg');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = repBlob ? URL.createObjectURL(repBlob) : '';
+}
+async function openShareReport() {
+  document.getElementById('shareRepModal').classList.add('open');
+  await refreshRepPreview();
+}
+document.getElementById('repHide').addEventListener('change', refreshRepPreview);
+document.getElementById('btnRepSave').addEventListener('click', () => {
+  if (!repBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(repBlob); a.download = `laporan-${selectedPeriode.toLowerCase().replace(' ', '-')}.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  showToast('Gambar disimpan');
+});
+document.getElementById('btnRepWa').addEventListener('click', async () => {
+  if (!repBlob) return;
+  const how = await shareOrDownload(repBlob, `laporan-${selectedPeriode.toLowerCase().replace(' ', '-')}.png`, 'Laporan ' + selectedPeriode);
+  if (how === 'downloaded') showToast('Gambar diunduh. Kirim lewat WhatsApp dari galeri.');
+});

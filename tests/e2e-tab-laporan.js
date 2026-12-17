@@ -1,0 +1,26 @@
+// Tab Laporan: status surplus/defisit, saving rate, target vs realisasi, rekap & tips, gambar laporan bulanan.
+const {chromium}=require('playwright');const path=require('path');const fs=require('fs');
+(async()=>{const OUT=process.argv[2]||'/tmp';const gas=require('./realmock.js')();
+const add=(id,tgl,tipe,pos,kantong,desk,nom,akun,oleh,tujuan)=>gas.call({action:'addTransaction',requestId:id,payload:{tanggal:tgl,tipe,kantong,pos,deskripsi:desk,akunSumber:akun,akunTujuan:tujuan,nominal:nom,dicatatOleh:oleh}});
+add('g-0001','2026-12-01','Pemasukan','Gaji Tgl 1','Pemasukan Rutin','Gaji',5000000,'Rekening Utama Suami (Gaji)','Suami');
+add('g-0002','2026-11-01','Pemasukan','Gaji Tgl 1','Pemasukan Rutin','Gaji',5000000,'Rekening Utama Suami (Gaji)','Suami');
+add('t-0001','2026-12-02','Transfer','Tabungan Dana Darurat','Tabungan Awal','Setor darurat',500000,'Rekening Utama Suami (Gaji)','Suami','Rekening Tabungan Utama / Darurat');
+add('n-0001','2026-11-05','Pengeluaran','Belanja dapur & makan harian','Dapur & Rumah','pasar',300000,'Cash Istri','Istri');
+add('n-0002','2026-11-09','Pengeluaran','Jajan dan refreshing','Operasional & Jajan','jajan',60000,'Cash Istri','Istri');
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844}});
+await p.clock.setFixedTime(new Date('2026-12-17T08:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));
+await p.route('https://script.google.com/**',async r=>{const res=gas.call(JSON.parse(r.request().postData()));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});});
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
+await p.evaluate(()=>goTab('laporan'));await p.waitForTimeout(300);
+const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
+console.log('[status]',await txt('#lapStatus'));
+console.log('[saving]',await txt('#lapSaving'));
+console.log('[donat]',await txt('#lapDonuts'));
+console.log('[target]',await txt('#lapTarget'));
+console.log('[rekap]',await txt('#lapRekap'));
+await p.click('.lap-share');await p.waitForFunction(()=>document.getElementById('repImg').naturalWidth>0);
+const size=await p.$eval('#repImg',i=>i.naturalWidth+'x'+i.naturalHeight);
+const hidden=await p.evaluate(()=>repBlob.size);await p.uncheck('#repHide');await p.waitForTimeout(800);const shown=await p.evaluate(()=>repBlob.size);
+console.log('[gambar]',size,'| sembunyikan nominal default:',hidden>0,'| beda saat nominal tampil:',hidden!==shown);
+await b.close();})();

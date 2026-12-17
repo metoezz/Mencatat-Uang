@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218a" />
+  <link rel="stylesheet" href="css/app.css?v=20261218b" />
 </head>
 <body>
 
@@ -230,7 +230,14 @@
 
       <!-- TAB: LAPORAN -->
       <section id="tab-laporan" class="hidden">
-        <div class="page-head"><h1>Laporan</h1><p>Ringkasan, perbandingan, dan berkas laporan</p></div>
+        <div class="page-head"><h1>Laporan</h1><p id="lapSub">Ringkasan periode</p></div>
+        <div id="lapStatus"></div>
+        <div id="lapSaving"></div>
+        <div class="duo" id="lapDonuts"></div>
+        <div id="lapTarget"></div>
+        <div id="lapBudget"></div>
+        <div id="lapRekap"></div>
+        <button type="button" class="btn btn-primary w-full lap-share" onclick="openShareReport()"><i data-icon="share-2"></i> Bagikan laporan bulanan (gambar)</button>
         <div class="hub-grid">
           <button type="button" class="hub" onclick="openLaporan()"><span class="hub-ico" style="--c:#2f6b4a"><i data-icon="download"></i></span><b>Unduh laporan</b><small>CSV &amp; PDF</small></button>
           <button type="button" class="hub" onclick="openRapat()"><span class="hub-ico" style="--c:#0e7490"><i data-icon="users"></i></span><b>Rapat bulanan</b><small>berdua, 5 menit</small></button>
@@ -494,6 +501,23 @@
         <button type="button" class="btn btn-primary" id="btnLapPdf"><i data-icon="receipt"></i> PDF<small>Ringkasan + daftar transaksi</small></button>
       </div>
       <p class="pay-note">Di HP, file langsung bisa dibagikan ke WhatsApp. Laporan memakai data yang dimuat aplikasi (13 periode terakhir); untuk data lebih lama buka sheet CATATAN_HARIAN.</p>
+    </div>
+  </div>
+
+  <!-- MODAL: BAGIKAN LAPORAN BULANAN -->
+  <div id="shareRepModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Bagikan laporan bulanan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('shareRepModal')">✕</button>
+      </div>
+      <div class="rep-preview"><img id="repImg" alt="Pratinjau laporan bulanan" /></div>
+      <label class="check-row"><input type="checkbox" id="repHide" checked /> Sembunyikan nominal Rupiah (tampilkan persen saja)</label>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" id="btnRepSave"><i data-icon="download"></i> Simpan gambar</button>
+        <button type="button" class="btn btn-wa" id="btnRepWa"><i data-icon="message-circle"></i> Bagikan</button>
+      </div>
     </div>
   </div>
 
@@ -886,6 +910,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218a"></script>
+  <script src="js/app.js?v=20261218b"></script>
 </body>
 </html>
