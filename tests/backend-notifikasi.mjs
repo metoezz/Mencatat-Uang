@@ -72,4 +72,9 @@ const asset = await W.default.fetch(new Request('https://x.dev/index.html'), { .
 check('file tampilan tetap dari ASSETS', (await asset.text()) === 'halaman');
 const noTok = await W.default.fetch(new Request('https://x.dev/api/push/key'), { GAS_URL: env.GAS_URL });
 check('tanpa PUSH_TOKEN: pesan jelas', noTok.status === 503);
+const fromGh = await W.default.fetch(new Request('https://x.dev/api/push/key', { headers: { Origin: 'https://metoezz.github.io' } }), env);
+const fromEvil = await W.default.fetch(new Request('https://x.dev/api/push/key', { headers: { Origin: 'https://evil.example' } }), env);
+const pre = await W.default.fetch(new Request('https://x.dev/api/push/test', { method: 'OPTIONS', headers: { Origin: 'https://metoezz.github.io' } }), env);
+check('GitHub Pages boleh memanggil (CORS), alamat lain tidak', fromGh.headers.get('Access-Control-Allow-Origin') === 'https://metoezz.github.io' && !fromEvil.headers.get('Access-Control-Allow-Origin') && pre.status === 204 && pre.headers.get('Access-Control-Allow-Origin') === 'https://metoezz.github.io');
+check('pratinjau cabang Cloudflare juga diizinkan', W.allowedOrigin('https://abc123-mencatat-uang.rahmatisnaini55.workers.dev') !== '' && W.allowedOrigin('https://mencatat-uang.rahmatisnaini55.workers.dev.evil.com') === '');
 process.exit(ok ? 0 : 1);

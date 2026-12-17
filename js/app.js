@@ -5557,7 +5557,18 @@ async function rutinDelete(id) {
 // =====================================================================
 // NOTIFIKASI PENGINGAT (Web Push lewat Cloudflare Worker di alamat utama)
 // =====================================================================
-function pushBase() { return window.__pushBase || ''; }
+// Server notifikasi ada di Cloudflare. Dari alamat lain (mis. GitHub Pages) dihubungi langsung.
+const PUSH_API = 'https://mencatat-uang.rahmatisnaini55.workers.dev';
+function pushBase() {
+  if (window.__pushBase) return window.__pushBase;
+  return location.hostname === new URL(PUSH_API).hostname ? '' : PUSH_API;
+}
+async function pushFetch(path, opts) {
+  let r;
+  try { r = await fetch(pushBase() + path, opts); } catch (e) { throw new Error('Server notifikasi tidak bisa dihubungi. Periksa sinyal, lalu coba lagi.'); }
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { throw new Error('Server notifikasi belum siap (' + r.status + '). Coba lagi sebentar.'); }
+}
 function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
@@ -5579,9 +5590,7 @@ async function renderNotifStatus(msg) {
   const box = document.getElementById('notifStatus');
   const on = document.getElementById('btnNotifOn'), off = document.getElementById('btnNotifOff'), test = document.getElementById('btnNotifTest');
   let text, active = false;
-  if (!/workers\.dev$|^localhost$/.test(location.hostname) && !window.__pushBase) {
-    text = 'Notifikasi hanya bisa dari alamat utama: <b>mencatat-uang.rahmatisnaini55.workers.dev</b>. Buka aplikasi dari alamat itu.';
-  } else if (!pushSupported()) {
+  if (!pushSupported()) {
     text = isIos() && !isStandalone()
       ? 'Di iPhone: ketuk <b>Bagikan → Tambahkan ke Layar Utama</b>, buka aplikasi dari ikon itu, lalu aktifkan di sini (iOS 16.4 ke atas).'
       : 'Browser ini belum mendukung notifikasi. Coba Chrome di Android.';
@@ -5604,7 +5613,7 @@ async function enablePush() {
     if (!pushSupported()) { await renderNotifStatus(); return; }
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { await renderNotifStatus('Izin notifikasi belum diberikan.'); return; }
-    const key = await fetch(pushBase() + '/api/push/key').then(r => r.json());
+    const key = await pushFetch('/api/push/key');
     if (!key || !key.ok) throw new Error((key && key.message) || 'Server notifikasi belum siap.');
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.publicKey) });
@@ -5620,7 +5629,7 @@ async function testPush() {
   try {
     const sub = await currentPushSub();
     if (!sub) return renderNotifStatus();
-    const r = await fetch(pushBase() + '/api/push/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).then(x => x.json());
+    const r = await pushFetch('/api/push/test', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
     await renderNotifStatus(r && r.ok ? 'Notifikasi tes terkirim. Cek bilah notifikasi HP.' : 'Tes gagal: ' + escapeHtml((r && r.message) || 'tidak diketahui'));
   } catch (e) { await renderNotifStatus('Tes gagal: ' + escapeHtml(e.message || String(e))); }
 }

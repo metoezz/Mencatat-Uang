@@ -26,4 +26,7 @@ const subs=JSON.parse(gas.ctx.props.PUSH_SUBS||'[]');console.log('terdaftar di s
 await p.click('#btnNotifTest');await p.waitForTimeout(500);console.log('[tes]',await st(),'| panggilan:',cf.join(', '));
 await p.click('#btnNotifOff');await p.waitForTimeout(600);
 console.log('[mati]',await st(),'| sisa di server:',JSON.parse(gas.ctx.props.PUSH_SUBS).length);
+// server notifikasi menjawab halaman bukan JSON (seperti 404 GitHub Pages): pesan jelas, bukan galat Safari
+await p.unroute('https://cf.test/**');await p.route('https://cf.test/**',r=>r.fulfill({status:404,contentType:'text/html',body:'<html>404</html>'}));
+await p.click('#btnNotifOn');await p.waitForTimeout(600);console.log('[server bukan JSON]',await st());
 await b.close();})();

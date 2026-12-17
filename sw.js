@@ -3,7 +3,7 @@
 // Strategi "jaringan dulu": selalu ambil versi terbaru dari GitHub Pages,
 // cadangan dari cache hanya dipakai saat offline. Data keuangan (Apps Script)
 // TIDAK pernah disimpan di cache.
-const CACHE = 'mencatat-uang-v13';
+const CACHE = 'mencatat-uang-v14';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -48,9 +48,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || './';
+  // Buka aplikasi dari alamat tempat ia dipasang (Cloudflare atau GitHub Pages).
+  const url = self.registration.scope;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const open = list.find((c) => c.url.startsWith(self.location.origin));
+    const open = list.find((c) => c.url.startsWith(self.registration.scope));
     if (open) return open.focus();
     return self.clients.openWindow(url);
   }));

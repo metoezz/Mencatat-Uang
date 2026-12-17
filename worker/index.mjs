@@ -117,11 +117,24 @@ export async function runReminders(env, slot) {
   return { sent, messages: job.messages.length, subs: job.subs.length, removed: gone.size };
 }
 
-const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+// Aplikasi juga dibuka dari GitHub Pages & pratinjau cabang: izinkan alamat itu memanggil /api/push/*.
+export function allowedOrigin(origin) {
+  return /^https:\/\/metoezz\.github\.io$/.test(origin) || /^https:\/\/([a-z0-9-]+-)?mencatat-uang\.rahmatisnaini55\.workers\.dev$/.test(origin) ? origin : '';
+}
+let CORS_ORIGIN = '';
+const json = (obj, status) => new Response(JSON.stringify(obj), {
+  status: status || 200,
+  headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    CORS_ORIGIN ? { 'Access-Control-Allow-Origin': CORS_ORIGIN, Vary: 'Origin' } : {})
+});
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    CORS_ORIGIN = url.pathname.startsWith('/api/push/') ? allowedOrigin(request.headers.get('Origin') || '') : '';
+    if (url.pathname.startsWith('/api/push/') && request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_ORIGIN ? { 'Access-Control-Allow-Origin': CORS_ORIGIN, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {} });
+    }
     if (url.pathname === '/api/push/key') {
       if (!env.PUSH_TOKEN) return json({ ok: false, message: 'Notifikasi belum dipasang (PUSH_TOKEN belum diisi di Cloudflare).' }, 503);
       try { const v = await getVapid(env); return json({ ok: true, publicKey: v.publicKey }); }
