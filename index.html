@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261217d" />
+  <link rel="stylesheet" href="css/app.css?v=20261217e" />
 </head>
 <body>
 
@@ -98,6 +98,7 @@
               <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
               <button id="btnCek" class="menu-item" type="button"><i data-icon="shield-check"></i> Periksa data <span class="menu-badge hidden" id="cekBadge"></span></button>
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
+              <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
@@ -117,6 +118,7 @@
         <div id="heroBox"></div>
         <div id="statusBox"></div>
         <div id="zakatBox"></div>
+        <div id="rapatBanner"></div>
         <div id="paydayBox"></div>
         <div id="billBox"></div>
         <div id="jatahBox"></div>
@@ -679,6 +681,18 @@
   </div>
 
   <!-- KILAS BALIK -->
+  <div id="rapatOverlay" class="recap rapat hidden" role="dialog" aria-label="Rapat bulanan berdua">
+    <div class="recap-top">
+      <div class="recap-dots" id="rapatDots"></div>
+      <button class="recap-btn" type="button" id="btnRapatClose" aria-label="Tutup"><i data-icon="x"></i></button>
+    </div>
+    <div class="recap-slides" id="rapatSlides"></div>
+    <div class="recap-actions">
+      <button class="btn" type="button" id="btnRpPrev">Kembali</button>
+      <button class="btn" type="button" id="btnRpNext">Lanjut</button>
+    </div>
+  </div>
+
   <div id="recapOverlay" class="recap hidden" role="dialog" aria-label="Kilas Balik">
     <div class="recap-top">
       <div class="recap-dots" id="recapDots"></div>
@@ -814,6 +828,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261217d"></script>
+  <script src="js/app.js?v=20261217e"></script>
 </body>
 </html>

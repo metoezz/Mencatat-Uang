@@ -85,6 +85,11 @@ Bersama (default 50%) + talangan belum diganti + emas + harta lain − utang jat
 (harga per gram diisi sendiri), kadar 2,5%, haul 354 hari. Pengaturannya disimpan di Script Property `ZAKAT_JSON`
 (bukan sheet), jadi tidak menambah waktu muat.
 
+### Rapat bulanan berdua
+Menu ⋮ → **Rapat bulanan berdua** (banner muncul di 10 hari pertama periode baru dan 3 hari terakhir periode).
+Layar geser: janji bulan lalu, perasaan, tebak sisa anggaran, angka bulan ini, anggaran, kompak berdua & apresiasi,
+tiga janji bulan depan. Hasilnya disimpan di Script Property `RAPAT_JSON` (12 periode terakhir) dan bisa dikirim ke WA.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

@@ -44,7 +44,7 @@ const CONFIG = {
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
-    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat'],
+    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -294,6 +294,9 @@ function runWriteAction_(action, req) {
         break;
       case 'saveZakat':
         result = saveZakat(req.payload);
+        break;
+      case 'saveRapat':
+        result = saveRapat(req.payload);
         break;
     }
 
@@ -766,7 +769,8 @@ function getAppData(selectedPeriodeParam) {
       jatah: (function () { const v = readJatah_(ss); perf_('baca_jatah'); return v; })(),
       talangan: (function () { const v = readTalangan_(ss); perf_('baca_talangan'); return v; })(),
       cadangan: backupInfo_(),
-      zakat: readZakat_()
+      zakat: readZakat_(),
+      rapat: readRapat_()
     };
   } catch (err) {
     return {
@@ -1931,4 +1935,48 @@ function saveZakat(p) {
   });
   props_().setProperty(ZAKAT_KEY_, JSON.stringify(out));
   return getAppData(p.selectedPeriode);
+}
+
+
+// =====================================================================
+// RAPAT BULANAN BERDUA: hasil rapat per periode (mood, tebakan, apresiasi,
+// rencana bulan depan, evaluasi rencana bulan lalu). Disimpan di Script
+// Properties (12 periode terakhir), jadi tidak menambah waktu muat.
+// =====================================================================
+const RAPAT_KEY_ = 'RAPAT_JSON';
+const RAPAT_MAX_ = 12;
+const RAPAT_MOODS_ = ['lega', 'cukup', 'biasa', 'cemas'];
+
+function readRapat_() {
+  try { return JSON.parse(props_().getProperty(RAPAT_KEY_) || '{}'); } catch (e) { return {}; }
+}
+
+function periodeKey_(label) {
+  const parts = String(label || '').trim().split(/\s+/);
+  const idx = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'].indexOf(parts[0]);
+  const yr = parseInt(parts[1], 10);
+  return idx === -1 || isNaN(yr) ? -1 : yr * 12 + idx;
+}
+
+function saveRapat(p) {
+  const periode = String((p && p.periode) || '').trim();
+  if (periodeKey_(periode) === -1) throw new Error('Periode rapat tidak valid.');
+  const d = (p && p.data) || {};
+  const text = function (v) { return String(v || '').trim().slice(0, 300); };
+  const pair = function (o, fn) { o = o || {}; return { Suami: fn(o.Suami), Istri: fn(o.Istri) }; };
+  const rec = {
+    tanggal: formatIsoDate_(new Date()),
+    mood: pair(d.mood, function (v) { return RAPAT_MOODS_.indexOf(v) === -1 ? '' : v; }),
+    tebak: pair(d.tebak, function (v) { const n = toNumber_(v); return isFinite(n) ? n : 0; }),
+    apresiasi: pair(d.apresiasi, text),
+    rencana: (Array.isArray(d.rencana) ? d.rencana : []).map(text).filter(String).slice(0, 5),
+    evaluasi: (Array.isArray(d.evaluasi) ? d.evaluasi : []).slice(0, 5).map(function (v) { return v === true; })
+  };
+  const all = readRapat_();
+  all[periode] = rec;
+  const keys = Object.keys(all).sort(function (a, b) { return periodeKey_(b) - periodeKey_(a); });
+  const kept = {};
+  keys.slice(0, RAPAT_MAX_).forEach(function (k) { kept[k] = all[k]; });
+  props_().setProperty(RAPAT_KEY_, JSON.stringify(kept));
+  return getAppData(p.selectedPeriode || periode);
 }

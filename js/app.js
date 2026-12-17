@@ -2215,6 +2215,7 @@ function renderData() {
   renderRecapBanner();
   renderStatus();
   renderZakatBox();
+  renderRapatBanner();
   renderInsights();
   renderQuickAdd();
   renderCompare();
@@ -3707,3 +3708,259 @@ document.getElementById('zakatForm').addEventListener('submit', (e) => {
   zkReadCommon(); zkReadPerson();
   simpleWrite('saveZakat', zakatDraft, 'Menyimpan zakat...', 'Pengaturan zakat tersimpan', 'zakatModal');
 });
+
+
+// =====================================================================
+// RAPAT BULANAN BERDUA
+// Layar geser: pembuka (+ janji bulan lalu), mood, tebak sisa, angka bulan ini,
+// anggaran, kompak berdua (+ apresiasi), rencana bulan depan, selesai.
+// =====================================================================
+const RAPAT_MOODS = [
+  { k: 'lega', e: '😄', t: 'Lega' }, { k: 'cukup', e: '🙂', t: 'Cukup' },
+  { k: 'biasa', e: '😐', t: 'Biasa' }, { k: 'cemas', e: '😟', t: 'Cemas' }
+];
+let rapatPer = '';
+let rapatDraft = null;
+let rapatInfo = null;
+
+function rapatRecords() { return (appState && appState.rapat) || {}; }
+
+// Periode yang pantas dirapatkan hari ini: 10 hari pertama periode → periode lalu;
+// 3 hari terakhir periode → periode ini.
+function rapatDuePeriode() {
+  const today = startOfToday();
+  const cur = periodeBuku(isoOf(today));
+  const range = periodeRange(cur);
+  if (!range) return null;
+  const day = Math.round((today - range.start) / DAY_MS) + 1;
+  const left = Math.round((range.end - today) / DAY_MS);
+  if (day <= 10) return shiftPeriode(cur, -1);
+  if (left <= 2) return cur;
+  return null;
+}
+
+function renderRapatBanner() {
+  const box = document.getElementById('rapatBanner');
+  if (!box) return;
+  const per = rapatDuePeriode();
+  const txs = (serverState && serverState.transactions) || [];
+  if (!per || rapatRecords()[per] || !txs.some(t => t.periode === per)) { box.innerHTML = ''; return; }
+  box.innerHTML = `
+    <button type="button" class="promo rapat-promo" onclick="openRapat('${per}')">
+      ${icon('users')}
+      <div>
+        <div class="promo-title">Waktunya rapat bulanan berdua</div>
+        <div class="promo-sub">Keuangan ${escapeHtml(per)} · 5 menit, sambil ngeteh</div>
+      </div>
+      <span class="go">Mulai</span>
+    </button>`;
+}
+
+function rapatCompute(per) {
+  const txs = (serverState && serverState.transactions) || [];
+  const isSpend = t => t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal';
+  const sum = a => a.reduce((x, t) => x + (Number(t.nominal) || 0), 0);
+  const prevPer = shiftPeriode(per, -1);
+  const f = list => ({
+    masuk: sum(list.filter(t => t.tipe === 'Pemasukan')),
+    keluar: sum(list.filter(isSpend)),
+    tabung: sum(list.filter(t => t.kantong === 'Tabungan Awal')),
+    n: list.length
+  });
+  const cur = txs.filter(t => t.periode === per);
+  const d = (appState && appState.dashboard) || {};
+  const pos = (d.posSummary || []).filter(b => b.kantong !== 'Tabungan Awal' && b.anggaran > 0);
+  const over = pos.filter(b => b.realisasi > b.anggaran).sort((a, b) => (b.realisasi - b.anggaran) - (a.realisasi - a.anggaran));
+  const hemat = pos.filter(b => b.realisasi <= b.anggaran && DAILY_KANTONG.indexOf(b.kantong) !== -1)
+    .sort((a, b) => (a.realisasi / a.anggaran) - (b.realisasi / b.anggaran)).slice(0, 2);
+  const people = ['Suami', 'Istri'].map(o => ({ o, n: cur.filter(t => t.dicatatOleh === o).length, keluar: sum(cur.filter(t => isSpend(t) && t.dicatatOleh === o)) }));
+  return {
+    per, prevPer, range: periodeRange(per), now: f(cur), lalu: f(txs.filter(t => t.periode === prevPer)),
+    sisa: d.kpi ? d.kpi.sisaAlokasiGaji : null, over, hemat, people,
+    prevRec: rapatRecords()[prevPer] || null
+  };
+}
+
+function rapatSuggestions(r) {
+  const out = r.over.slice(0, 2).map(b => `Jaga ${b.pos} maksimal ${formatRpShort(b.anggaran)}`);
+  if (r.now.tabung === 0) out.push('Setor tabungan begitu gajian masuk');
+  out.push('Catat belanja di hari yang sama');
+  return out.slice(0, 3);
+}
+
+function trendTxt(now, lalu, goodIfDown) {
+  if (!lalu) return now ? '<span class="tr">bulan lalu Rp0</span>' : '';
+  const pct = Math.round((now - lalu) / lalu * 100);
+  if (pct === 0) return '<span class="tr">sama dengan bulan lalu</span>';
+  const up = pct > 0;
+  const good = goodIfDown ? !up : up;
+  return `<span class="tr ${good ? 'good' : 'bad'}">${up ? '▲' : '▼'} ${Math.abs(pct)}% dari bulan lalu</span>`;
+}
+
+async function openRapat(per) {
+  per = per || selectedPeriode;
+  document.getElementById('menuPanel').classList.add('hidden');
+  if (per !== selectedPeriode) await loadAppData(per, 'Menyiapkan rapat ' + per + '...');
+  rapatPer = per;
+  const r = rapatInfo = rapatCompute(per);
+  const old = rapatRecords()[per];
+  rapatDraft = old ? JSON.parse(JSON.stringify(old)) : {
+    mood: { Suami: '', Istri: '' }, tebak: { Suami: 0, Istri: 0 }, apresiasi: { Suami: '', Istri: '' },
+    rencana: rapatSuggestions(r), evaluasi: []
+  };
+  const rangeTxt = r.range ? `${fmtTgl(r.range.start)} – ${fmtTgl(r.range.end)} ${r.range.end.getFullYear()}` : '';
+  const janji = r.prevRec && r.prevRec.rencana && r.prevRec.rencana.length
+    ? `<div class="rp-box"><div class="rp-lbl">Janji bulan lalu (${escapeHtml(r.prevPer)}) — tercapai?</div>
+        ${r.prevRec.rencana.map((t, i) => `<label class="rp-check"><input type="checkbox" data-eval="${i}" ${rapatDraft.evaluasi[i] ? 'checked' : ''}/> <span>${escapeHtml(t)}</span></label>`).join('')}</div>`
+    : '';
+  const moodRow = who => `<div class="rp-mood"><div class="rp-who">${who}</div><div class="rp-faces">${RAPAT_MOODS.map(m =>
+    `<button type="button" class="rp-face${rapatDraft.mood[who] === m.k ? ' on' : ''}" data-mood="${who}" data-k="${m.k}"><span>${m.e}</span>${m.t}</button>`).join('')}</div></div>`;
+  const money = (id, v) => `<div class="rp-money"><span>Rp</span><input type="text" id="${id}" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" value="${v ? formatMoneyInput(v) : ''}"/></div>`;
+  const lead = r.people.slice().sort((a, b) => b.n - a.n)[0];
+  const totalN = r.people[0].n + r.people[1].n || 1;
+  const slides = [
+    `<div class="slide s1">
+       <div class="kicker">Rapat bulanan berdua</div>
+       <h2>Keuangan ${escapeHtml(per)}</h2>
+       <p>${rangeTxt} · ${r.now.n} transaksi dicatat.</p>
+       <p>Duduk berdua sebentar, 5 menit saja. Ini rapat keluarga, bukan sidang. Geser untuk mulai.</p>
+       ${janji}
+     </div>`,
+    `<div class="slide s6">
+       <div class="kicker">Satu · Perasaan</div>
+       <h2>Bagaimana perasaan kalian soal uang bulan ini?</h2>
+       ${moodRow('Suami')}${moodRow('Istri')}
+     </div>`,
+    `<div class="slide s4">
+       <div class="kicker">Dua · Tebak-tebakan</div>
+       <h2>Menurut kalian, sisa anggaran ${escapeHtml(per)} berapa?</h2>
+       <div class="rp-lbl">Tebakan Suami</div>${money('rpTebakSuami', rapatDraft.tebak.Suami)}
+       <div class="rp-lbl">Tebakan Istri</div>${money('rpTebakIstri', rapatDraft.tebak.Istri)}
+       <button type="button" class="btn rp-btn" id="btnRpReveal">Buka jawaban</button>
+       <div id="rpReveal" class="rp-reveal"></div>
+     </div>`,
+    `<div class="slide s2">
+       <div class="kicker">Tiga · Angka bulan ini</div>
+       <p>Pemasukan</p><div class="big num">${formatRp(r.now.masuk)}</div>${trendTxt(r.now.masuk, r.lalu.masuk, false)}
+       <p>Pengeluaran</p><div class="big num">${formatRp(r.now.keluar)}</div>${trendTxt(r.now.keluar, r.lalu.keluar, true)}
+       <p>Ditabung</p><div class="big num">${formatRp(r.now.tabung)}</div>${trendTxt(r.now.tabung, r.lalu.tabung, false)}
+     </div>`,
+    `<div class="slide s3">
+       <div class="kicker">Empat · Anggaran</div>
+       <h2>${r.over.length ? `${r.over.length} pos lewat anggaran` : 'Tidak ada pos yang lewat anggaran 🎉'}</h2>
+       ${r.over.slice(0, 4).map(b => `<div class="rk"><span class="lbl">${escapeHtml(b.pos)}</span><span class="val num">+${formatRpShort(b.realisasi - b.anggaran)}</span></div>`).join('')}
+       ${r.hemat.length ? `<p>Paling terjaga: ${r.hemat.map(b => `<strong>${escapeHtml(b.pos)}</strong> (${Math.round(b.realisasi / b.anggaran * 100)}%)`).join(', ')}.</p>` : ''}
+     </div>`,
+    `<div class="slide s5">
+       <div class="kicker">Lima · Kompak berdua</div>
+       <h2>${lead && lead.n ? `${lead.o} paling rajin mencatat` : 'Tim yang kompak'}</h2>
+       <div class="rp-share"><i style="width:${Math.round(r.people[0].n / totalN * 100)}%"></i></div>
+       ${r.people.map(x => `<div class="rk"><span class="lbl">${x.o}</span><span class="val">${x.n} catatan · <span class="num">${formatRpShort(x.keluar)}</span></span></div>`).join('')}
+       <div class="rp-lbl">Pesan apresiasi dari Suami untuk Istri</div>
+       <textarea id="rpApSuami" class="rp-text" rows="2" maxlength="300" placeholder="Makasih sudah…">${escapeHtml(rapatDraft.apresiasi.Suami)}</textarea>
+       <div class="rp-lbl">Pesan apresiasi dari Istri untuk Suami</div>
+       <textarea id="rpApIstri" class="rp-text" rows="2" maxlength="300" placeholder="Makasih sudah…">${escapeHtml(rapatDraft.apresiasi.Istri)}</textarea>
+     </div>`,
+    `<div class="slide s1">
+       <div class="kicker">Enam · Bulan depan</div>
+       <h2>Tiga janji untuk ${escapeHtml(shiftPeriode(per, 1))}</h2>
+       ${[0, 1, 2].map(i => `<input type="text" class="rp-plan" data-plan="${i}" maxlength="300" placeholder="Janji ${i + 1}" value="${escapeHtml(rapatDraft.rencana[i] || '')}"/>`).join('')}
+       <p>Bulan depan janji ini muncul lagi untuk dicentang bersama.</p>
+     </div>`,
+    `<div class="slide s7">
+       <div class="kicker">Selesai</div>
+       <h2>Alhamdulillah, rapat selesai. Semoga makin berkah.</h2>
+       <p>Simpan hasilnya supaya bisa dilihat dari HP pasangan, lalu kirim ringkasannya lewat WA.</p>
+       <button type="button" class="btn rp-btn" id="btnRpSave">Simpan hasil rapat</button>
+       <button type="button" class="btn rp-btn ghost" id="btnRpWa">Kirim ringkasan ke WA</button>
+     </div>`
+  ];
+  document.getElementById('rapatSlides').innerHTML = slides.join('');
+  document.getElementById('rapatDots').innerHTML = slides.map((_, i) => `<span class="${i === 0 ? 'on' : ''}"></span>`).join('');
+  document.getElementById('rapatSlides').scrollLeft = 0;
+  document.querySelectorAll('#rapatSlides .money-input').forEach(el => {
+    el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); });
+  });
+  document.querySelectorAll('#rapatSlides [data-mood]').forEach(b => b.addEventListener('click', () => {
+    rapatDraft.mood[b.dataset.mood] = b.dataset.k;
+    document.querySelectorAll(`#rapatSlides [data-mood="${b.dataset.mood}"]`).forEach(x => x.classList.toggle('on', x === b));
+  }));
+  document.getElementById('btnRpReveal').addEventListener('click', rapatReveal);
+  document.getElementById('btnRpSave').addEventListener('click', rapatSave);
+  document.getElementById('btnRpWa').addEventListener('click', () => { rapatRead(); openWa(rapatWaText()); });
+  rapatNav(0);
+  document.getElementById('rapatOverlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function rapatRead() {
+  rapatDraft.tebak = { Suami: getMoney('rpTebakSuami'), Istri: getMoney('rpTebakIstri') };
+  rapatDraft.apresiasi = { Suami: document.getElementById('rpApSuami').value.trim(), Istri: document.getElementById('rpApIstri').value.trim() };
+  rapatDraft.rencana = [...document.querySelectorAll('#rapatSlides [data-plan]')].map(el => el.value.trim()).filter(Boolean);
+  rapatDraft.evaluasi = [...document.querySelectorAll('#rapatSlides [data-eval]')].map(el => el.checked);
+}
+
+function rapatReveal() {
+  rapatRead();
+  const box = document.getElementById('rpReveal');
+  const sisa = rapatInfo.sisa;
+  if (sisa === null) { box.innerHTML = 'Data anggaran periode ini belum ada.'; return; }
+  const g = rapatDraft.tebak;
+  const diff = who => Math.abs((g[who] || 0) - sisa);
+  let who = '';
+  if (g.Suami || g.Istri) {
+    if (!g.Istri || (g.Suami && diff('Suami') < diff('Istri'))) who = 'Suami';
+    else if (!g.Suami || diff('Istri') < diff('Suami')) who = 'Istri';
+    else who = 'seri';
+  }
+  box.innerHTML = `<div class="rp-lbl">${sisa < 0 ? 'Ternyata lewat anggaran' : 'Sisa anggaran sebenarnya'}</div>
+    <div class="big num">${formatRp(Math.abs(sisa))}</div>
+    ${who ? `<p>${who === 'seri' ? 'Tebakan kalian sama dekatnya!' : `Tebakan <strong>${who}</strong> paling dekat 👏`}</p>` : ''}`;
+}
+
+function rapatWaText() {
+  const r = rapatInfo, d = rapatDraft;
+  const mood = who => { const m = RAPAT_MOODS.find(x => x.k === d.mood[who]); return m ? `${m.e} ${m.t}` : '-'; };
+  const lines = [`*Rapat keuangan ${r.per}* 🤝`, `Perasaan: Suami ${mood('Suami')} · Istri ${mood('Istri')}`,
+    `Pemasukan ${formatRp(r.now.masuk)} · Pengeluaran ${formatRp(r.now.keluar)} · Ditabung ${formatRp(r.now.tabung)}`];
+  if (r.over.length) lines.push('Pos lewat: ' + r.over.slice(0, 3).map(b => `${b.pos} (+${formatRpShort(b.realisasi - b.anggaran)})`).join(', '));
+  if (d.rencana.length) lines.push(`Janji untuk ${shiftPeriode(r.per, 1)}:`, ...d.rencana.map((t, i) => `${i + 1}. ${t}`));
+  if (d.apresiasi.Suami) lines.push(`💌 Suami: "${d.apresiasi.Suami}"`);
+  if (d.apresiasi.Istri) lines.push(`💌 Istri: "${d.apresiasi.Istri}"`);
+  lines.push('_— Mencatat Uang_');
+  return lines.join('\n');
+}
+
+async function rapatSave() {
+  rapatRead();
+  const ok = await simpleWrite('saveRapat', { periode: rapatPer, data: rapatDraft }, 'Menyimpan hasil rapat...', 'Hasil rapat tersimpan', null);
+  if (ok) document.getElementById('btnRpSave').textContent = 'Tersimpan ✓';
+}
+
+function rapatNav(i) {
+  const el = document.getElementById('rapatSlides');
+  const n = el.children.length;
+  i = Math.max(0, Math.min(n - 1, i));
+  if (el.clientWidth) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  document.querySelectorAll('#rapatDots span').forEach((d, j) => d.classList.toggle('on', j <= i));
+  document.getElementById('btnRpPrev').disabled = i === 0;
+  document.getElementById('btnRpNext').classList.toggle('hidden', i === n - 1);
+}
+function rapatIndex() {
+  const el = document.getElementById('rapatSlides');
+  return el.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : 0;
+}
+function closeRapat() {
+  document.getElementById('rapatOverlay').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+document.getElementById('rapatSlides').addEventListener('scroll', () => {
+  const i = rapatIndex();
+  document.querySelectorAll('#rapatDots span').forEach((d, j) => d.classList.toggle('on', j <= i));
+  document.getElementById('btnRpPrev').disabled = i === 0;
+  document.getElementById('btnRpNext').classList.toggle('hidden', i === document.getElementById('rapatSlides').children.length - 1);
+});
+document.getElementById('btnRpPrev').addEventListener('click', () => rapatNav(rapatIndex() - 1));
+document.getElementById('btnRpNext').addEventListener('click', () => rapatNav(rapatIndex() + 1));
+document.getElementById('btnRapatClose').addEventListener('click', closeRapat);
+document.getElementById('btnRapat').addEventListener('click', () => openRapat());

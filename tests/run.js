@@ -22,6 +22,7 @@ const SUITES = [
   { file: 'backend-cadangan-r2.js' },
   { file: 'backend-r2-signature.js' },
   { file: 'backend-zakat.js' },
+  { file: 'backend-rapat.js' },
   { file: 'backend-email.js', expect: [/pemicu: 1 .*"day":25,"hour":20/, /email ke: pemilik@contoh.id/, /setelah dihentikan, pemicu: 0/] },
   { file: 'e2e-simpan-instan.js', expect: [/\[1\] setelah \d+ms: modal terbuka=false, badge=true/, /sheet : Beras:20000 \| Gas LPG:35000 \| Telur:25000 \| Kopi:15000/] },
   { file: 'e2e-konfirmasi-cepat.js', expect: [/\[1\] badge hilang setelah ([0-9]|1[0-9])\d\dms/, /sebelum muat ulang: Telur\[tersimpan ✓\]/, /setelah muat ulang: Telur\[Suami\].*total 85000 \| sheet: Sayur:10000 \| Beras:20000 \| Gas:30000 \| Telur:25000/, /\[2\] permintaan: addTransaction\(lean\)->ringkas > addTransaction\(lean\)->ringkas > getAppData \| total 105000/, /setelah muat ulang: Gula\[Suami\], Kopi\[Suami\], Telur\[Suami\], Gas\[Istri\], Sayur\[Istri\] \| total 85000/] },
@@ -36,6 +37,7 @@ const SUITES = [
   { file: 'e2e-kilas-balik.js', expect: [/jumlah slide: 7/, /kilas-balik-2026\.png/] },
   { file: 'e2e-status-wa-kalkulator.js', expect: [/\[status 1\] Lagi aman .*Terpakai 50% · hari ke-22 dari 30/, /\[status 2\] Mulai mepet .*1 pos lewat: Jajan/, /\[status 3\] Harus ngerem .*Terpakai 97%/, /\[wa\] url: https:\/\/wa\.me\/ \| teks: "Aku baru catat pengeluaran \*Rp350\.000\* untuk bakso & es \(Jajan\), dari BCA\.\\nPos ini sudah lebih Rp50\.000 dari anggaran\./, /url dengan nomor: https:\/\/wa\.me\/6281234567890/, /setelah dimatikan, tawaran tampil: false/, /nama = Dana SD Aisyah \| target = 24\.200\.000 \| tenggat = 2031-11/, /Perlu Rp403rb\/bln sampai Nov 2031/, /\[darurat\] .*Rp24\.000\.000 .*Sisihkan per bulan Rp917\.000/] },
   { file: 'e2e-zakat.js', expect: [/\[nishab\] Nishab = 85 gram × Rp1\.500\.000 = Rp127\.500\.000/, /\[Istri sudah haul\] .*Bagian rekening Bersama \(50%\) Rp5\.000\.000 .*Harta bersih Istri Rp135\.385\.000 Sudah haul sejak 9 Des 2026\. Zakat maal Istri: Rp3\.384\.625/, /\[Suami\] .*Harta bersih Suami Rp22\.000\.000 Belum mencapai nishab/, /\[pengingat Beranda\] Zakat maal Istri sudah jatuh tempo Perkiraan Rp3\.384\.625/, /nominal: 3\.384\.625 \| deskripsi: Zakat maal Istri \| oleh: Istri/, /haul baru = 2026-12-09 \| dibayar = 2026-12-17/, /setelah dibayar kosong: true/, /Haul jatuh tempo 28 Nov 2027/] },
+  { file: 'e2e-rapat.js', expect: [/banner: Waktunya rapat bulanan berdua Keuangan Des 2026/, /Janji bulan lalu \(Nov 2026\) — tercapai\? Jajan maks 300rb Masak di rumah/, /mood terpilih: Suami:lega, Istri:cukup/, /Sisa anggaran sebenarnya Rp850\.000 Tebakan Istri paling dekat/, /Pengeluaran Rp950\.000 ▲ 90% dari bulan lalu/, /1 pos lewat anggaran Jajan \+Rp50rb Paling terjaga: Belanja Dapur \(40%\)/, /"rencana":\["Jaga Jajan maksimal Rp300rb","Setor tabungan begitu gajian masuk","Belanja mingguan tiap Sabtu"\],"evaluasi":\[true,false\]/, /Janji untuk Jan 2027:/, /banner setelah rapat: true/, /janji bulan lalu tercentang: true/] },
   { file: 'e2e-nominal-mode-gelap.js', expect: [/sent nominal = 200000 number/, /sent alokasi26 = 1000000/] }
 ];
 
