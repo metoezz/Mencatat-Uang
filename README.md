@@ -107,6 +107,14 @@ Status periode (surplus/defisit vs bulan lalu), saving rate (patokan 20%), pemas
 kelompok, target vs realisasi, anggaran vs realisasi per kantong, rekap otomatis (pola, kebiasaan, tips), dan gambar
 laporan bulanan untuk dibagikan (nominal bisa disembunyikan). Semua dihitung di aplikasi dari data yang sudah dimuat.
 
+### Tab Tabungan & aset
+Harta keluarga (rekening + investasi + emas + valas), di mana uang disimpan, kekayaan bersih per periode (perkiraan),
+progres impian (saldo rekening tujuan + aset yang ditandai untuk impian itu), investasi (modal vs nilai), emas
+(berat × kadar/24 × harga buyback per merek), dan valas (jumlah × kurs − selisih tukar). Aset disimpan di sheet `ASET`
+(dibaca lewat cache 10 menit; edit manual di sheet terlihat paling lambat 10 menit). Harga emas & kurs diisi manual,
+disimpan di Script Property `HARGA_JSON`. Cadangan R2 menyertakan `pengaturan-aplikasi.json` (zakat, rapat, harga;
+tanpa PIN/kunci).
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:
@@ -118,6 +126,7 @@ Dibuat otomatis oleh aplikasi saat pertama dipakai:
 | `JATAH_POS` | Pos, jatah Suami, jatah Istri (berlaku tiap periode) |
 | `TALANGAN` | ID, tanggal, untuk siapa, keterangan, nominal, status, tanggal diganti |
 | `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian (setiap perubahan data) |
+| `ASET` | ID, jenis (investasi/emas/valas), nama, rincian, jumlah, kadar, modal, nilai kini, tanggal, tujuan, milik |
 | `LOG_KINERJA` | Waktu, aksi, total ms, rincian langkah (sementara, untuk mencari bagian yang lambat) |
 
 ## Batas & kuota (perlu diingat)

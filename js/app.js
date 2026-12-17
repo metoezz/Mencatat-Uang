@@ -1208,7 +1208,7 @@ function renderTargets() {
   const now = new Date();
   box.innerHTML = targets.map(t => {
     const acc = (appState.accounts || []).find(a => a.nama === t.rekening);
-    const saved = acc ? Math.max(0, acc.saldoAkhir) : 0;
+    const saved = (acc ? Math.max(0, acc.saldoAkhir) : 0) + asetForTarget(t.nama);
     const pct = t.nominal > 0 ? Math.min(100, Math.round(saved / t.nominal * 100)) : 0;
     const remaining = Math.max(0, t.nominal - saved);
     const avg = monthlyDeposit(t.rekening);
@@ -2222,6 +2222,7 @@ function renderData() {
   renderRapatBanner();
   renderUtangPage();
   renderLaporanPage();
+  renderTabunganPage();
   renderZakatPage();
   renderAturPage();
   renderInsights();
@@ -2804,7 +2805,7 @@ function renderAccounts() {
   const kpi = appState.dashboard.kpi;
   const accounts = appState.accounts || [];
   document.getElementById('accountHero').innerHTML = `
-    <div class="hero blue">
+    <div class="hero home-hero">
       <div class="hero-label">Total saldo semua rekening</div>
       <div class="hero-value num">${formatRp(kpi.totalSeluruhRekening)}</div>
       <div class="hero-row">
@@ -4808,4 +4809,291 @@ document.getElementById('btnRepWa').addEventListener('click', async () => {
   if (!repBlob) return;
   const how = await shareOrDownload(repBlob, `laporan-${selectedPeriode.toLowerCase().replace(' ', '-')}.png`, 'Laporan ' + selectedPeriode);
   if (how === 'downloaded') showToast('Gambar diunduh. Kirim lewat WhatsApp dari galeri.');
+});
+
+
+// =====================================================================
+// TAHAP 3: TABUNGAN & ASET
+// =====================================================================
+const EMAS_MEREK = ['Antam', 'Galeri 24', 'UBS', 'Perhiasan', 'Emas digital', 'Lainnya'];
+const VALAS_LIST = ['SAR', 'USD', 'SGD', 'MYR', 'EUR', 'JPY', 'AUD', 'CNY'];
+const VALAS_NAMA = { SAR: 'Riyal Saudi', USD: 'Dolar Amerika', SGD: 'Dolar Singapura', MYR: 'Ringgit Malaysia', EUR: 'Euro', JPY: 'Yen Jepang', AUD: 'Dolar Australia', CNY: 'Yuan Tiongkok' };
+const INVEST_JENIS = ['Deposito', 'Reksa Dana Pasar Uang', 'Reksa Dana lainnya', 'SBN', 'Saham', 'Lainnya'];
+const INVEST_COLORS = ['#2f6b4a', '#7a5c2e', '#c2410c', '#6aa27b', '#0e7490', '#7c3aed'];
+let asetJenis = 'emas';
+
+function hargaData() {
+  const h = (appState && appState.harga) || {};
+  return { emas: h.emas || {}, kurs: h.kurs || {}, selisihJual: h.selisihJual === undefined ? 1.5 : h.selisihJual, diubah: h.diubah || '' };
+}
+function asetList(jenis) { return ((appState && appState.aset) || []).filter(a => !jenis || a.jenis === jenis); }
+
+// Nilai satu aset hari ini; tanpa harga/kurs → pakai modal (dan ditandai).
+function asetValue(a) {
+  const h = hargaData();
+  if (a.jenis === 'investasi') return { v: a.nilai || a.modal, priced: true };
+  if (a.jenis === 'emas') {
+    const price = h.emas[a.rincian] || null;
+    const murni = a.jumlah * (a.kadar || 24) / 24;
+    return price ? { v: Math.round(murni * price), priced: true, murni } : { v: a.modal, priced: false, murni };
+  }
+  const kurs = h.kurs[a.rincian] || null;
+  return kurs ? { v: Math.round(a.jumlah * kurs * (1 - h.selisihJual / 100)), priced: true } : { v: a.modal, priced: false };
+}
+function asetTotals(jenis) {
+  const list = asetList(jenis);
+  const nilai = list.reduce((x, a) => x + asetValue(a).v, 0);
+  const modal = list.reduce((x, a) => x + (a.modal || 0), 0);
+  return { list, nilai, modal, untung: nilai - modal };
+}
+function asetForTarget(nama) {
+  const key = String(nama || '').trim().toLowerCase();
+  if (!key) return 0;
+  return asetList().filter(a => String(a.tujuan || '').trim().toLowerCase() === key).reduce((x, a) => x + asetValue(a).v, 0);
+}
+
+// Kekayaan bersih per periode (perkiraan): saldo rekening dihitung mundur dari saldo
+// sekarang dengan arus transaksi; aset lama memakai modal, periode ini memakai nilai kini.
+function netWorthHistory() {
+  const txs = (serverState && serverState.transactions) || [];
+  const accNames = new Set((appState.accounts || []).map(a => a.nama));
+  const kas = (appState.dashboard && appState.dashboard.kpi && appState.dashboard.kpi.totalSeluruhRekening) || 0;
+  const effect = t => {
+    const n = Number(t.nominal) || 0;
+    if (t.tipe === 'Pemasukan') return n;
+    if (t.tipe === 'Transfer' && accNames.has(t.akunTujuan)) return 0;
+    return -n;
+  };
+  const cur = periodeBuku(isoOf(startOfToday()));
+  const out = [];
+  for (let i = 11; i >= 0; i--) {
+    const per = shiftPeriode(cur, -i);
+    const range = periodeRange(per);
+    if (!range) continue;
+    const endIso = isoOf(range.end);
+    const later = txs.filter(t => t.tanggal && t.tanggal > endIso).reduce((x, t) => x + effect(t), 0);
+    const assets = asetList().filter(a => !a.tanggal || a.tanggal <= endIso).reduce((x, a) => x + (i === 0 ? asetValue(a).v : (a.modal || 0)), 0);
+    const hasData = i === 0 || txs.some(t => t.periode === per) || asetList().some(a => a.tanggal && a.tanggal <= endIso);
+    out.push({ per, total: kas - (i === 0 ? 0 : later) + assets, hasData });
+  }
+  return out.filter((x, i, arr) => x.hasData || arr.slice(0, i).some(y => y.hasData));
+}
+
+function targetEmoji(nama) {
+  const n = String(nama || '').toLowerCase();
+  const map = [[/darurat/, '🛟'], [/sekolah|pendidikan|kuliah|sd|smp|sma|pondok/, '🎓'], [/pensiun/, '🌅'], [/umroh|umrah|haji/, '🕋'],
+    [/qurban|kurban/, '🐑'], [/liburan|wisata/, '🏖️'], [/ramadhan|lebaran|mudik/, '🌙'], [/rumah|renovasi/, '🏠'], [/motor|mobil|kendaraan/, '🚗'], [/nikah|walimah/, '💍']];
+  const hit = map.find(([re]) => re.test(n));
+  return hit ? hit[1] : '🎯';
+}
+
+function renderTabunganPage() {
+  const hero = document.getElementById('tbHero');
+  if (!hero || !appState || !appState.dashboard) return;
+  const kpi = appState.dashboard.kpi || {};
+  const accs = appState.accounts || [];
+  const inv = asetTotals('investasi'), emas = asetTotals('emas'), valas = asetTotals('valas');
+  const accSum = re => accs.filter(a => re.test(String(a.kategori || ''))).reduce((x, a) => x + Math.max(0, a.saldoAkhir || 0), 0);
+  const tabungan = accSum(/tabungan/i), invRek = accSum(/investasi/i);
+  const siap = accs.reduce((x, a) => x + Math.max(0, a.saldoAkhir || 0), 0) - tabungan - invRek;
+  const harta = siap + tabungan + invRek + inv.nilai + emas.nilai + valas.nilai;
+  const targets = appState.targets || [];
+  const full = targets.filter(t => { const acc = accs.find(a => a.nama === t.rekening); return t.nominal > 0 && ((acc ? Math.max(0, acc.saldoAkhir) : 0) + asetForTarget(t.nama)) >= t.nominal; }).length;
+  hero.innerHTML = `
+    <div class="hero home-hero">
+      <div class="hero-greet">💛 Harta keluarga</div>
+      <div class="hero-label">PER ${escapeHtml(selectedPeriode)}</div>
+      <div class="hero-value num">${formatRp(harta)}</div>
+      <div class="hero-badges">
+        <span class="hb">${icon('target')} ${full}/${targets.length} tujuan penuh</span>
+        <span class="hb">${icon('piggy-bank')} ${formatRpShort(kpi.tabunganPeriode || 0)} ditabung</span>
+        ${inv.list.length ? `<span class="hb">${icon('trending-up')} ${inv.untung >= 0 ? '+' : ''}${formatRpShort(inv.untung)} investasi</span>` : ''}
+      </div>
+    </div>`;
+
+  const parts = [
+    { k: 'Siap pakai', v: siap, c: '#6aa27b' }, { k: 'Tabungan', v: tabungan, c: '#e0a12b' },
+    { k: 'Investasi', v: invRek + inv.nilai, c: '#2f6b4a' }, { k: 'Emas', v: emas.nilai, c: '#c9a227' }, { k: 'Valas', v: valas.nilai, c: '#0e7490' }
+  ].filter(x => x.v > 0);
+  document.getElementById('tbWhere').innerHTML = !parts.length ? '' : `
+    <div class="panel wide">
+      <div class="panel-title center">Uang keluarga disimpan di mana?</div>
+      <div class="donut-wrap">${donutSvg(parts.map(x => ({ v: x.v, c: x.c })), 150)}
+        <div class="donut-mid"><span>total</span><strong class="num">${formatRpShort(harta)}</strong></div></div>
+      <div class="where-grid">${parts.map(x => `<div class="where"><span class="dot" style="background:${x.c}"></span><b>${x.k}</b><em>${Math.round(x.v / (harta || 1) * 100)}%</em><small class="num">${formatRpShort(x.v)}</small></div>`).join('')}</div>
+    </div>`;
+
+  const hist = netWorthHistory();
+  const hmax = Math.max(1, ...hist.map(h => h.total));
+  const first = hist.find(h => h.hasData) || hist[0];
+  const delta = hist.length ? hist[hist.length - 1].total - first.total : 0;
+  document.getElementById('tbNet').innerHTML = hist.length < 2 ? '' : `
+    <div class="panel wide">
+      <div class="panel-title center">Kekayaan bersih</div>
+      <div class="nw-big num">${formatRp(hist[hist.length - 1].total)}</div>
+      <div class="nw-delta ${delta >= 0 ? 'good' : 'bad'}">${delta >= 0 ? '▲' : '▼'} ${formatRp(Math.abs(delta))} sejak ${escapeHtml(first.per)}</div>
+      <div class="nw-bars">${hist.map((h, i) => `<div class="nw-b${i === hist.length - 1 ? ' now' : ''}"><i style="height:${Math.max(3, Math.round(Math.max(0, h.total) / hmax * 100))}%"></i><span>${h.per.split(' ')[0]}</span></div>`).join('')}</div>
+      <p class="pay-note">Perkiraan: saldo rekening dihitung mundur dari transaksi; aset bulan lalu memakai harga beli. Utang dikurangkan setelah Tahap 4.</p>
+    </div>`;
+
+  // Investasi
+  const byJenis = {};
+  inv.list.forEach(a => { const k = a.rincian || 'Lainnya'; byJenis[k] = (byJenis[k] || 0) + asetValue(a).v; });
+  const jenisList = Object.entries(byJenis).sort((a, b) => b[1] - a[1]);
+  const pct = (x, y) => y ? (Math.round(x / y * 1000) / 10).toLocaleString('id-ID') : '0';
+  document.getElementById('tbInvest').innerHTML = `
+    <div class="panel wide aset-sec">
+      <div class="panel-row"><div class="panel-title">📈 Investasi</div><button type="button" class="pill-link" onclick="openAset('investasi')">+ Catat</button></div>
+      ${inv.list.length ? `
+        <div class="as-big num">${formatRp(inv.nilai)}</div>
+        <div class="as-gain ${inv.untung >= 0 ? 'good' : 'bad'}">${inv.untung >= 0 ? '▲' : '▼'} ${formatRp(Math.abs(inv.untung))} (${inv.untung >= 0 ? '+' : '-'}${pct(Math.abs(inv.untung), inv.modal)}%)</div>
+        <div class="stackbar">${jenisList.map(([, v], i) => `<i style="width:${v / inv.nilai * 100}%;background:${INVEST_COLORS[i % INVEST_COLORS.length]}"></i>`).join('')}</div>
+        <div class="where-grid">${jenisList.map(([k, v], i) => `<div class="where"><span class="dot" style="background:${INVEST_COLORS[i % INVEST_COLORS.length]}"></span><b>${escapeHtml(k)}</b><em>${Math.round(v / inv.nilai * 100)}%</em></div>`).join('')}</div>
+        <div class="mv"><span>Modal</span><div class="k-track"><div style="width:${Math.min(100, inv.modal / Math.max(inv.modal, inv.nilai) * 100)}%;background:#b9a98a"></div></div><b class="num">${formatRpShort(inv.modal)}</b></div>
+        <div class="mv"><span>Nilai</span><div class="k-track"><div style="width:${Math.min(100, inv.nilai / Math.max(inv.modal, inv.nilai) * 100)}%;background:#2f6b4a"></div></div><b class="num">${formatRpShort(inv.nilai)}</b></div>
+        ${asetRows(inv.list)}`
+      : `<div class="panel-empty">Catat deposito, reksa dana, SBN, atau saham. Perbarui nilainya sesekali supaya untung/ruginya kelihatan.</div>`}
+    </div>`;
+
+  // Emas
+  const h = hargaData();
+  const gram = emas.list.reduce((x, a) => x + asetValue(a).murni, 0);
+  document.getElementById('tbEmas').innerHTML = `
+    <div class="panel wide aset-sec">
+      <div class="panel-row"><div class="panel-title">🪙 Emas</div><button type="button" class="pill-link" onclick="openAset('emas')">+ Catat beli</button></div>
+      ${emas.list.length ? `
+        <div class="as-sub">Nilai kalau dijual hari ini</div>
+        <div class="as-big num">${formatRp(emas.nilai)}</div>
+        ${emas.list.some(a => !asetValue(a).priced) ? `<div class="as-gain">Isi harga buyback untuk melihat nilai jual</div>`
+          : `<div class="as-gain ${emas.untung >= 0 ? 'good' : 'bad'}">${emas.untung >= 0 ? '▲ Untung' : '▼ Rugi'} ${formatRp(Math.abs(emas.untung))} · ${pct(Math.abs(emas.untung), emas.modal)}%</div>`}
+        <div class="as-pair"><div><span>Total emas murni</span><b class="num">${(Math.round(gram * 100) / 100).toLocaleString('id-ID')} gr</b></div><div><span>Modal beli</span><b class="num">${formatRp(emas.modal)}</b></div></div>
+        ${asetRows(emas.list)}` : `<div class="panel-empty">Catat emas batangan, perhiasan, atau emas digital.</div>`}
+      <div class="price-row">${EMAS_MEREK.filter(m => m !== 'Lainnya').map(m => `<button type="button" class="price-chip${h.emas[m] ? '' : ' empty'}" onclick="openHarga()"><b>${m}</b><span class="num">${h.emas[m] ? formatRpShort(h.emas[m]) + '/gr' : 'belum diisi'}</span></button>`).join('')}</div>
+    </div>`;
+
+  // Valas
+  const byCur = {};
+  valas.list.forEach(a => { (byCur[a.rincian] = byCur[a.rincian] || { jumlah: 0, nilai: 0, modal: 0, n: 0 }); const b = byCur[a.rincian]; b.jumlah += a.jumlah; b.nilai += asetValue(a).v; b.modal += a.modal; b.n++; });
+  const noKurs = Object.keys(byCur).filter(k => !h.kurs[k]);
+  document.getElementById('tbValas').innerHTML = `
+    <div class="panel wide aset-sec">
+      <div class="panel-row"><div class="panel-title">💱 Valas</div><button type="button" class="pill-link" onclick="openAset('valas')">+ Catat beli</button></div>
+      ${valas.list.length ? `
+        <div class="as-sub">Nilai kalau ditukar hari ini</div>
+        <div class="as-big num">${noKurs.length ? '—' : formatRp(valas.nilai)}</div>
+        ${noKurs.length ? `<div class="as-gain">Kurs ${noKurs.join(', ')} belum diisi</div>` : `<div class="as-gain ${valas.untung >= 0 ? 'good' : 'bad'}">${valas.untung >= 0 ? '▲ Untung' : '▼ Rugi'} kurs ${formatRp(Math.abs(valas.untung))}</div>`}
+        <div class="as-pair"><div><span>Modal beli</span><b class="num">${formatRp(valas.modal)}</b></div><div><span>Selisih tukar</span><b class="num">${String(h.selisihJual).replace('.', ',')}%</b></div></div>
+        ${Object.entries(byCur).map(([k, b]) => `
+          <div class="mini-tx" onclick="openHarga()" role="button" tabindex="0">
+            <div class="cur">${k}</div>
+            <div class="mt-main"><div class="tx-name num">${k} ${b.jumlah.toLocaleString('id-ID')}</div><div class="tx-meta">${VALAS_NAMA[k] || k} · ${b.n} catatan</div></div>
+            <div class="mt-amt num">${h.kurs[k] ? formatRp(b.nilai) : '<small>kurs belum ada</small>'}</div>
+          </div>`).join('')}
+        ${asetRows(valas.list)}` : `<div class="panel-empty">Catat riyal untuk umroh, dolar untuk sekolah, dan lainnya.</div>`}
+      <button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="openHarga()">${icon('refresh-cw')} Perbarui harga emas &amp; kurs</button>
+      ${h.diubah ? `<div class="as-sub" style="margin-top:6px">Harga terakhir diperbarui ${fmtTglLong(h.diubah)}</div>` : ''}
+    </div>`;
+}
+
+function asetRows(list) {
+  return `<div class="as-list">${list.slice().sort((a, b) => asetValue(b).v - asetValue(a).v).map(a => {
+    const v = asetValue(a);
+    const g = v.v - (a.modal || 0);
+    const detail = a.jenis === 'emas' ? `${a.rincian} · ${a.jumlah.toLocaleString('id-ID')} gr${a.kadar && a.kadar < 24 ? ` ${a.kadar}K` : ''}`
+      : a.jenis === 'valas' ? `${a.rincian} ${a.jumlah.toLocaleString('id-ID')}` : a.rincian;
+    return `<div class="as-row" onclick="openAset('${a.jenis}','${escapeHtml(a.id)}')" role="button" tabindex="0">
+      <div class="mt-main"><div class="tx-name">${escapeHtml(a.nama)}</div><div class="tx-meta">${escapeHtml(detail)}${a.tujuan ? ' · 🎯 ' + escapeHtml(a.tujuan) : ''}</div></div>
+      <div class="as-val"><b class="num">${formatRp(v.v)}</b>${v.priced ? `<small class="num ${g >= 0 ? 'text-emerald' : 'text-rose'}">${g >= 0 ? '+' : '-'}${formatRpShort(Math.abs(g))}</small>` : '<small>harga belum ada</small>'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function openAset(jenis, id) {
+  const a = id ? asetList().find(x => x.id === id) : null;
+  asetJenis = a ? a.jenis : (jenis || 'emas');
+  document.getElementById('asId').value = a ? a.id : '';
+  document.getElementById('asetTitle').textContent = a ? 'Ubah aset' : 'Catat aset';
+  document.getElementById('btnAsetDelete').classList.toggle('hidden', !a);
+  document.querySelectorAll('[data-aset]').forEach(b => { b.disabled = Boolean(a); });
+  renderAsetFields(a);
+  document.getElementById('asetModal').classList.add('open');
+}
+
+function renderAsetFields(a) {
+  document.querySelectorAll('[data-aset]').forEach(b => b.classList.toggle('active', b.dataset.aset === asetJenis));
+  const opt = (list, sel, label) => list.map(x => `<option value="${x}" ${x === sel ? 'selected' : ''}>${label ? label(x) : x}</option>`).join('');
+  const money = (id, lbl, v, full) => `<div class="form-group${full ? ' full' : ''}"><label for="${id}">${lbl}</label><div class="amount-wrap"><span>Rp</span><input type="text" id="${id}" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" value="${v ? formatMoneyInput(v) : ''}"/></div></div>`;
+  const targets = (appState.targets || []).map(t => t.nama);
+  const me = getMe();
+  let html = '';
+  if (asetJenis === 'investasi') {
+    html += `<div class="form-group full"><label for="asNama">Nama</label><input type="text" id="asNama" class="input" placeholder="Contoh: Deposito BSI 12 bln" value="${a ? escapeHtml(a.nama) : ''}"/></div>
+      <div class="form-group full"><label for="asRincian">Jenis</label><select id="asRincian" class="select">${opt(INVEST_JENIS, a ? a.rincian : 'Deposito')}</select></div>
+      ${money('asModal', 'Modal (uang yang dimasukkan)', a && a.modal, true)}${money('asNilai', 'Nilai sekarang', a && a.nilai, true)}`;
+  } else if (asetJenis === 'emas') {
+    html += `<div class="form-group full"><label for="asNama">Nama</label><input type="text" id="asNama" class="input" placeholder="Contoh: Antam 10 gr" value="${a ? escapeHtml(a.nama) : ''}"/></div>
+      <div class="form-group"><label for="asRincian">Merek / jenis</label><select id="asRincian" class="select">${opt(EMAS_MEREK, a ? a.rincian : 'Antam')}</select></div>
+      <div class="form-group"><label for="asKadar">Kadar (karat)</label><input type="number" id="asKadar" class="input num" min="1" max="24" value="${a ? a.kadar : 24}"/></div>
+      <div class="form-group full"><label for="asJumlah">Berat (gram)</label><input type="number" id="asJumlah" class="input num" inputmode="decimal" min="0" step="0.01" value="${a ? a.jumlah : ''}" placeholder="0"/></div>
+      ${money('asModal', 'Harga beli (total)', a && a.modal, true)}`;
+  } else {
+    html += `<div class="form-group"><label for="asRincian">Mata uang</label><select id="asRincian" class="select">${opt(VALAS_LIST, a ? a.rincian : 'SAR', x => `${x} · ${VALAS_NAMA[x]}`)}</select></div>
+      <div class="form-group"><label for="asJumlah">Jumlah</label><input type="number" id="asJumlah" class="input num" inputmode="decimal" min="0" step="0.01" value="${a ? a.jumlah : ''}" placeholder="0"/></div>
+      <div class="form-group full"><label for="asNama">Keterangan</label><input type="text" id="asNama" class="input" placeholder="Contoh: Beli riyal untuk umroh" value="${a ? escapeHtml(a.nama) : ''}"/></div>
+      ${money('asModal', 'Rupiah yang dipakai', a && a.modal, true)}`;
+  }
+  html += `<div class="form-group"><label for="asTanggal">Tanggal</label><input type="date" id="asTanggal" class="input" value="${a ? a.tanggal : isoOf(startOfToday())}"/></div>
+    <div class="form-group"><label for="asOleh">Milik</label><select id="asOleh" class="select">${opt(['Suami', 'Istri', 'Bersama'], a ? (a.dicatatOleh || 'Bersama') : (me && me.peran) || 'Bersama')}</select></div>
+    <div class="form-group full"><label for="asTujuan">Untuk impian (opsional)</label><select id="asTujuan" class="select"><option value="">— tidak ditandai —</option>${opt(targets, a ? a.tujuan : '')}</select></div>`;
+  document.getElementById('asFields').innerHTML = html;
+  document.querySelectorAll('#asFields .money-input').forEach(el => {
+    el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); });
+  });
+}
+
+document.querySelectorAll('[data-aset]').forEach(b => b.addEventListener('click', () => { asetJenis = b.dataset.aset; renderAsetFields(null); }));
+document.getElementById('asetForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const payload = {
+    id: val('asId') || newRequestId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
+    jenis: asetJenis, nama: val('asNama').trim(), rincian: val('asRincian'),
+    jumlah: parseFloat(String(val('asJumlah')).replace(',', '.')) || 0, kadar: parseFloat(val('asKadar')) || 24,
+    modal: document.getElementById('asModal') ? getMoney('asModal') : 0,
+    nilai: document.getElementById('asNilai') ? getMoney('asNilai') : 0,
+    tanggal: val('asTanggal'), tujuan: val('asTujuan'), dicatatOleh: val('asOleh')
+  };
+  if (asetJenis === 'valas' && !payload.nama) payload.nama = `${payload.rincian} ${payload.jumlah}`;
+  if (!payload.nama) { showToast('Isi nama aset dulu.', true); return; }
+  simpleWrite('saveAset', payload, 'Menyimpan aset...', 'Aset tersimpan', 'asetModal');
+});
+document.getElementById('btnAsetDelete').addEventListener('click', () => {
+  const id = document.getElementById('asId').value;
+  const a = asetList().find(x => x.id === id);
+  if (!a || !confirm(`Hapus "${a.nama}"?`)) return;
+  simpleWrite('deleteAset', { id }, 'Menghapus aset...', 'Aset dihapus', 'asetModal');
+});
+
+function openHarga() {
+  const h = hargaData();
+  const cur = Array.from(new Set(['SAR', 'USD', ...asetList('valas').map(a => a.rincian)]));
+  const field = (key, lbl, v) => `<div class="form-group"><label>${lbl}</label><div class="amount-wrap sm"><span>Rp</span><input type="text" data-hk="${key}" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" value="${v ? formatMoneyInput(v) : ''}"/></div></div>`;
+  document.getElementById('hgEmas').innerHTML = EMAS_MEREK.filter(m => m !== 'Lainnya').map(m => field('emas:' + m, m === 'Perhiasan' ? 'Perhiasan (per gr murni)' : m, h.emas[m])).join('') + field('emas:Lainnya', 'Lainnya', h.emas.Lainnya);
+  document.getElementById('hgKurs').innerHTML = cur.map(k => field('kurs:' + k, `${k} · ${VALAS_NAMA[k] || ''}`, h.kurs[k])).join('');
+  document.getElementById('hgSelisih').value = h.selisihJual;
+  document.querySelectorAll('#hargaForm .money-input').forEach(el => {
+    el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); });
+  });
+  document.getElementById('hargaModal').classList.add('open');
+}
+document.getElementById('hargaForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const emas = {}, kurs = {};
+  document.querySelectorAll('#hargaForm [data-hk]').forEach(el => {
+    const [grp, key] = el.dataset.hk.split(':');
+    const v = parseMoney(el.value);
+    if (v > 0) (grp === 'emas' ? emas : kurs)[key] = v;
+  });
+  simpleWrite('saveHarga', { emas, kurs, selisihJual: parseFloat(String(document.getElementById('hgSelisih').value).replace(',', '.')) || 0 },
+    'Menyimpan harga...', 'Harga emas & kurs tersimpan', 'hargaModal');
 });

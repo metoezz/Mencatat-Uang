@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218b" />
+  <link rel="stylesheet" href="css/app.css?v=20261218c" />
 </head>
 <body>
 
@@ -201,6 +201,21 @@
 
       <!-- TAB 4: REKENING -->
       <section id="tab-rekening" class="hidden">
+        <div class="page-head"><h1>Tabungan &amp; Aset</h1><p>Semua harta keluarga di satu tempat</p></div>
+        <div id="tbHero"></div>
+        <div id="tbWhere"></div>
+        <div id="tbNet"></div>
+        <div class="section-head" style="margin-top: 6px;">
+          <div>
+            <h2>Progres Impian Keluarga</h2>
+            <p>Saldo rekening tujuan + aset yang ditandai untuk impian itu</p>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openTargetModal()">+ Target</button>
+        </div>
+        <div id="targetList"></div>
+        <div id="tbInvest"></div>
+        <div id="tbEmas"></div>
+        <div id="tbValas"></div>
         <div class="section-head">
           <div>
             <h2>Rekening & Dompet</h2>
@@ -212,14 +227,6 @@
         <div id="accountHero"></div>
         <div class="list-card" id="accountList"></div>
 
-        <div class="section-head" style="margin-top: 22px;">
-          <div>
-            <h2>Target Tabungan</h2>
-            <p>Progres dihitung dari saldo rekening yang dipilih</p>
-          </div>
-          <button class="btn btn-primary btn-sm" onclick="openTargetModal()">+ Target</button>
-        </div>
-        <div id="targetList"></div>
       </section>
 
       <!-- TAB: UTANG & PIUTANG -->
@@ -518,6 +525,58 @@
         <button type="button" class="btn btn-secondary" id="btnRepSave"><i data-icon="download"></i> Simpan gambar</button>
         <button type="button" class="btn btn-wa" id="btnRepWa"><i data-icon="message-circle"></i> Bagikan</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ASET (investasi / emas / valas) -->
+  <div id="asetModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="asetTitle">Catat aset</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('asetModal')">✕</button>
+      </div>
+      <form id="asetForm">
+        <input type="hidden" id="asId" />
+        <div class="segmented aset-seg">
+          <button type="button" class="seg-btn" data-aset="investasi">Investasi</button>
+          <button type="button" class="seg-btn" data-aset="emas">Emas</button>
+          <button type="button" class="seg-btn" data-aset="valas">Valas</button>
+        </div>
+        <div class="form-grid" id="asFields"></div>
+        <p class="pay-note">Kalau belinya memakai uang dari rekening, catat juga transaksinya supaya saldo rekening ikut berkurang.</p>
+        <div class="modal-actions">
+          <button type="button" id="btnAsetDelete" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('asetModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: HARGA EMAS & KURS -->
+  <div id="hargaModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Harga emas &amp; kurs hari ini</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('hargaModal')">✕</button>
+      </div>
+      <form id="hargaForm">
+        <div class="harga-sec">Harga <b>buyback</b> emas per gram (harga jual kembali)</div>
+        <div class="form-grid" id="hgEmas"></div>
+        <div class="harga-sec">Kurs jual ke rupiah (1 unit mata uang)</div>
+        <div class="form-grid" id="hgKurs"></div>
+        <div class="form-group" style="margin-top:10px">
+          <label for="hgSelisih">Perkiraan selisih saat menukar valas (%)</label>
+          <input type="number" id="hgSelisih" class="input num" min="0" max="20" step="0.1" />
+        </div>
+        <p class="pay-note">Diisi manual dari situs resmi atau toko langganan Anda. Harga untuk Suami &amp; Istri sama.</p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('hargaModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -910,6 +969,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218b"></script>
+  <script src="js/app.js?v=20261218c"></script>
 </body>
 </html>

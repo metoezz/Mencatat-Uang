@@ -1,0 +1,21 @@
+// Tabungan & aset: sheet ASET (dengan cache), harga emas & kurs di Script Properties.
+const mk=require('./gasmock.js');const g=mk(require('path').join(__dirname,'..','apps-script','Code.gs'));
+let ok=true;const check=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);ok=ok&&c;};
+check('awalnya kosong',JSON.stringify(g.call({action:'getAppData'}).aset)==='[]'&&g.call({action:'getAppData'}).harga===null);
+let r=g.call({action:'saveAset',requestId:'aset-0001',payload:{id:'emasAntam0001',jenis:'emas',nama:'Antam 10 gr',rincian:'Antam',jumlah:10,kadar:24,modal:13500000,tanggal:'2025-03-01',tujuan:'Umroh',dicatatOleh:'Istri'}});
+check('emas tersimpan',r.ok&&r.aset.length===1&&r.aset[0].jumlah===10&&r.aset[0].kadar===24&&r.aset[0].tujuan==='Umroh');
+check('sheet ASET dibuat otomatis',!!g.sheets.ASET&&g.sheets.ASET.cells['1,1'].v==='ID'&&g.sheets.ASET.cells['2,3'].v==='Antam 10 gr');
+r=g.call({action:'saveAset',requestId:'aset-0002',payload:{id:'depo00000001',jenis:'investasi',nama:'Deposito BSI',rincian:'Deposito',modal:100000000,nilai:101500000,tanggal:'2026-01-10'}});
+check('investasi: nilai kini tersimpan',r.aset.find(a=>a.id==='depo00000001').nilai===101500000);
+r=g.call({action:'saveAset',requestId:'aset-0003',payload:{id:'depo00000001',jenis:'investasi',nama:'Deposito BSI',rincian:'Deposito',modal:100000000,nilai:102000000,tanggal:'2026-01-10'}});
+check('ubah dengan ID sama tidak menambah baris',r.aset.length===2&&r.aset.find(a=>a.id==='depo00000001').nilai===102000000);
+check('cache dipakai saat membaca (tanpa baca sheet)',(()=>{const sh=g.sheets.ASET;const og=sh.getRange.bind(sh);let n=0;sh.getRange=(...a)=>{n++;return og(...a);};g.call({action:'getAppData'});sh.getRange=og;return n===0;})());
+check('emas tanpa berat ditolak',!g.call({action:'saveAset',requestId:'aset-0004',payload:{id:'emasKosong01',jenis:'emas',nama:'x',jumlah:0,modal:1,tanggal:'2026-01-01'}}).ok);
+check('kadar emas salah ditolak',!g.call({action:'saveAset',requestId:'aset-0005',payload:{id:'emasKadar001',jenis:'emas',nama:'x',jumlah:1,kadar:30,modal:1,tanggal:'2026-01-01'}}).ok);
+check('jenis tak dikenal ditolak',!g.call({action:'saveAset',requestId:'aset-0006',payload:{id:'tanah0000001',jenis:'tanah',nama:'x',modal:1,tanggal:'2026-01-01'}}).ok);
+r=g.call({action:'deleteAset',requestId:'aset-0007',payload:{id:'emasAntam0001'}});
+check('hapus aset',r.ok&&r.aset.length===1&&r.aset[0].id==='depo00000001');
+r=g.call({action:'saveHarga',requestId:'harga-0001',payload:{emas:{Antam:2238000,'Galeri 24':'2.263.000','<script>':5,UBS:0},kurs:{SAR:4280,USD:16100,usd:1},selisihJual:1.5}});
+check('harga emas & kurs tersimpan, isian aneh dibuang',r.ok&&r.harga.emas.Antam===2238000&&r.harga.emas['Galeri 24']===2263000&&!r.harga.emas['<script>']&&!('UBS' in r.harga.emas)&&r.harga.kurs.SAR===4280&&!r.harga.kurs.usd&&r.harga.selisihJual===1.5);
+check('harga di Script Properties',!!g.ctx.props.HARGA_JSON);
+process.exit(ok?0:1);

@@ -21,6 +21,7 @@ const CONFIG = {
     TAGIHAN: 'PENGINGAT_TAGIHAN',
     JATAH: 'JATAH_POS',
     TALANGAN: 'TALANGAN',
+    ASET: 'ASET',
     LOG: 'LOG_AKTIVITAS'
   },
   CATATAN_START_ROW: 6,
@@ -44,7 +45,7 @@ const CONFIG = {
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
-    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat'],
+    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -297,6 +298,15 @@ function runWriteAction_(action, req) {
         break;
       case 'saveRapat':
         result = saveRapat(req.payload);
+        break;
+      case 'saveAset':
+        result = saveAset(req.payload);
+        break;
+      case 'deleteAset':
+        result = deleteAset(req.payload);
+        break;
+      case 'saveHarga':
+        result = saveHarga(req.payload);
         break;
     }
 
@@ -770,7 +780,9 @@ function getAppData(selectedPeriodeParam) {
       talangan: (function () { const v = readTalangan_(ss); perf_('baca_talangan'); return v; })(),
       cadangan: backupInfo_(),
       zakat: readZakat_(),
-      rapat: readRapat_()
+      rapat: readRapat_(),
+      aset: (function () { const v = readAset_(ss); perf_('baca_aset'); return v; })(),
+      harga: readHarga_()
     };
   } catch (err) {
     return {
@@ -1721,6 +1733,13 @@ function cadangkanKeR2() {
     dibuat: now.toISOString(), spreadsheet: ss.getName(), id: ss.getId(),
     catatan: 'Format rumus: [baris, kolom, rumus]. CSV berisi nilai yang tampil di sheet.', rumus: rumus
   }), 'application/json', 'rumus.json'));
+  // Data aplikasi yang tidak ada di sheet (tanpa rahasia: PIN, sesi, kunci R2 tidak ikut).
+  const pengaturan = {};
+  ['ZAKAT_JSON', 'RAPAT_JSON', 'HARGA_JSON'].forEach(function (k) {
+    const v = props_().getProperty(k);
+    if (v) { try { pengaturan[k] = JSON.parse(v); } catch (e) { pengaturan[k] = v; } }
+  });
+  blobs.push(Utilities.newBlob(JSON.stringify(pengaturan), 'application/json', 'pengaturan-aplikasi.json'));
   const zip = Utilities.zip(blobs, 'cadangan-' + stamp + '.zip');
   const key = 'cadangan/' + stamp.slice(0, 4) + '/cadangan-' + stamp + '.zip';
   const bytes = zip.getBytes();
@@ -1979,4 +1998,119 @@ function saveRapat(p) {
   keys.slice(0, RAPAT_MAX_).forEach(function (k) { kept[k] = all[k]; });
   props_().setProperty(RAPAT_KEY_, JSON.stringify(kept));
   return getAppData(p.selectedPeriode || periode);
+}
+
+
+// =====================================================================
+// TABUNGAN & ASET: investasi, emas, valas (sheet ASET, dibuat otomatis).
+// Kolom: A ID | B Jenis | C Nama | D Rincian | E Jumlah | F Kadar | G Modal | H Nilai kini
+//        I Tanggal | J Tujuan | K Dicatat Oleh
+// Isinya disimpan sementara di cache (10 menit) supaya membuka aplikasi tidak
+// bertambah lambat; setiap simpan/hapus dari aplikasi langsung memperbarui cache.
+// Harga emas per merek & kurs valas: Script Property HARGA_JSON.
+// =====================================================================
+const ASET_HEADERS = ['ID', 'Jenis', 'Nama', 'Rincian', 'Jumlah', 'Kadar (karat)', 'Modal (Rp)', 'Nilai kini (Rp)', 'Tanggal', 'Tujuan', 'Dicatat Oleh'];
+const ASET_JENIS_ = ['investasi', 'emas', 'valas'];
+const ASET_CACHE_ = 'aset_rows_v1';
+
+function readAset_(ss) {
+  const cache = CacheService.getScriptCache();
+  try {
+    const hit = cache.get(ASET_CACHE_);
+    if (hit) return JSON.parse(hit);
+  } catch (e) {}
+  const sh = ss.getSheetByName(CONFIG.SHEETS.ASET);
+  const rows = (!sh || sh.getLastRow() < 2) ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 11).getValues()
+    .map(function (r) {
+      return {
+        id: String(r[0] || '').trim(),
+        jenis: String(r[1] || '').trim().toLowerCase(),
+        nama: String(r[2] || '').trim(),
+        rincian: String(r[3] || '').trim(),
+        jumlah: toNumber_(r[4]),
+        kadar: toNumber_(r[5]) || 24,
+        modal: toNumber_(r[6]),
+        nilai: toNumber_(r[7]),
+        tanggal: isoText_(r[8]),
+        tujuan: String(r[9] || '').trim(),
+        dicatatOleh: String(r[10] || '').trim()
+      };
+    })
+    .filter(function (a) { return a.id && ASET_JENIS_.indexOf(a.jenis) !== -1; });
+  try { cache.put(ASET_CACHE_, JSON.stringify(rows), 600); } catch (e) {}
+  return rows;
+}
+
+function findAsetRow_(sh, id) {
+  if (!sh || sh.getLastRow() < 2) return -1;
+  const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === id) return i + 2;
+  return -1;
+}
+
+function saveAset(p) {
+  const id = String((p && p.id) || '').trim();
+  const jenis = String(p.jenis || '').trim().toLowerCase();
+  const nama = String(p.nama || '').trim().slice(0, 120);
+  const jumlah = toNumber_(p.jumlah);
+  const modal = toNumber_(p.modal);
+  const nilai = toNumber_(p.nilai);
+  const kadar = jenis === 'emas' ? (toNumber_(p.kadar) || 24) : '';
+  const tanggal = parseDateValue_(p.tanggal);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID aset tidak valid.');
+  if (ASET_JENIS_.indexOf(jenis) === -1) throw new Error('Jenis aset tidak dikenal.');
+  if (!nama) throw new Error('Isi nama aset.');
+  if (modal < 0 || nilai < 0 || jumlah < 0) throw new Error('Angka tidak boleh negatif.');
+  if (jenis !== 'investasi' && !(jumlah > 0)) throw new Error(jenis === 'emas' ? 'Isi berat emas (gram).' : 'Isi jumlah mata uang asing.');
+  if (jenis === 'emas' && (kadar < 1 || kadar > 24)) throw new Error('Kadar emas 1–24 karat.');
+  if (!tanggal) throw new Error('Tanggal tidak valid.');
+
+  const ss = getSpreadsheet_();
+  const sh = ensureSheet_(ss, CONFIG.SHEETS.ASET, ASET_HEADERS);
+  let row = findAsetRow_(sh, id);
+  if (row === -1) row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 4).setNumberFormat('@');
+  sh.getRange(row, 9, 1, 3).setNumberFormat('@');
+  sh.getRange(row, 7, 1, 2).setNumberFormat('"Rp"#,##0');
+  sh.getRange(row, 1, 1, 11).setValues([[id, jenis, nama, String(p.rincian || '').trim().slice(0, 60), jumlah, kadar, modal,
+    jenis === 'investasi' ? (nilai || modal) : '', formatIsoDate_(tanggal), String(p.tujuan || '').trim().slice(0, 120), String(p.dicatatOleh || '').trim()]]);
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(ASET_CACHE_);
+  return getAppData(p.selectedPeriode);
+}
+
+function deleteAset(p) {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(CONFIG.SHEETS.ASET);
+  const row = findAsetRow_(sh, String((p && p.id) || '').trim());
+  if (row !== -1) sh.deleteRow(row);   // sudah tidak ada = dianggap berhasil
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(ASET_CACHE_);
+  return getAppData(p.selectedPeriode);
+}
+
+const HARGA_KEY_ = 'HARGA_JSON';
+function readHarga_() {
+  try { return JSON.parse(props_().getProperty(HARGA_KEY_) || 'null'); } catch (e) { return null; }
+}
+
+function saveHarga(p) {
+  const clean = function (o, keyRe) {
+    const out = {};
+    Object.keys(o || {}).slice(0, 20).forEach(function (k) {
+      const key = String(k).trim().slice(0, 30);
+      const n = toNumber_(o[k]);
+      if (key && keyRe.test(key) && n > 0) out[key] = n;
+    });
+    return out;
+  };
+  const sel = toNumber_(p && p.selisihJual);
+  const out = {
+    emas: clean(p && p.emas, /^[A-Za-z0-9 .&'-]+$/),
+    kurs: clean(p && p.kurs, /^[A-Z]{3}$/),
+    selisihJual: sel >= 0 && sel <= 20 ? sel : 1.5,
+    diubah: formatIsoDate_(new Date())
+  };
+  props_().setProperty(HARGA_KEY_, JSON.stringify(out));
+  return getAppData(p && p.selectedPeriode);
 }
