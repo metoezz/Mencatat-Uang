@@ -19,7 +19,10 @@ Sheet.prototype.getRange=function(r,c,nr=1,nc=1){if(typeof r==='string'){r=3;c=9
  setNumberFormat:()=>rg,setFontWeight:()=>rg,setDataValidation:()=>rg,getDataValidation:()=>null,
  clearContent:()=>{for(let i=0;i<nr;i++)for(let j=0;j<nc;j++)delete sh.cells[sh.key(r+i,c+j)];return rg;},
  copyTo:dst=>{const snap=grid((i,j)=>Object.assign({},get(i,j)));snap.forEach((row,i)=>row.forEach((cell,j)=>dst._set(i,j,cell)));},
- _set:(i,j,cell)=>{sh.cells[sh.key(r+i,c+j)]=cell;}};return rg;};
+ _set:(i,j,cell)=>{sh.cells[sh.key(r+i,c+j)]=cell;},getRow:()=>r,
+ // Seperti Ctrl+panah atas di Google Sheets (dipakai untuk mencari baris terakhir).
+ getNextDataCell:dir=>{if(dir!=='UP')throw new Error('arah belum didukung');sh._jumps=(sh._jumps||0)+1;const full=x=>{const v=(sh.cells[sh.key(x,c)]||{});return (v.v!==''&&v.v!==undefined&&v.v!==null)||!!v.f;};
+  let x=r;if(full(x)&&x>1&&full(x-1)){while(x>1&&full(x-1))x--;}else{x--;while(x>1&&!full(x))x--;if(x<1)x=1;}return sh.getRange(x,c);}};return rg;};
 function evalF(row,col){const C=sheets.CATATAN_HARIAN.cells;const pos=(C[row+',6']||{}).v||'';
  const map={};const A=sheets.ANGGARAN_GAJIAN.cells;for(let r=7;r<=27;r++){const pp=(A[r+',2']||{}).v;if(pp)map[pp]=(A[r+',3']||{}).v;}
  if(col===3){const b=(C[row+',2']||{}).v;if(!(b instanceof Date))return '';let m=b.getMonth(),y=b.getFullYear();if(b.getDate()>=26){m++;if(m>11){m=0;y++;}}return ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][m]+' '+y;}
@@ -27,7 +30,7 @@ function evalF(row,col){const C=sheets.CATATAN_HARIAN.cells;const pos=(C[row+',6
  if(col===5)return /^Gaji Tgl/.test(pos)?'Pemasukan Rutin':(map[pos]||'');return '';}
 const sheets={DASHBOARD_RINGKASAN:new Sheet(),SALDO_REKENING:new Sheet(),ANGGARAN_GAJIAN:new Sheet(),CATATAN_HARIAN:new Sheet()};
 const crypto=require('crypto');const cache={};
-const ctx={SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheets:()=>Object.keys(sheets).map(n=>Object.assign(sheets[n],{getName:()=>n})),getId:()=>'SHEET_ID',getSheetByName:n=>sheets[n]||null,insertSheet:n=>(sheets[n]=new Sheet()),getName:()=>'Uji'}),flush:()=>{},newDataValidation:()=>({requireValueInList(){return this},setAllowInvalid(){return this},build(){return{}}})},
+const ctx={SpreadsheetApp:{Direction:{UP:'UP',DOWN:'DOWN'},getActiveSpreadsheet:()=>({getSheets:()=>Object.keys(sheets).map(n=>Object.assign(sheets[n],{getName:()=>n})),getId:()=>'SHEET_ID',getSheetByName:n=>sheets[n]||null,insertSheet:n=>(sheets[n]=new Sheet()),getName:()=>'Uji'}),flush:()=>{},newDataValidation:()=>({requireValueInList(){return this},setAllowInvalid(){return this},build(){return{}}})},
  props:{APP_PIN:'1234'},
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>(k in ctx.props)?ctx.props[k]:null,setProperty:(k,v)=>{ctx.props[k]=String(v)},deleteProperty:k=>{delete ctx.props[k]},getProperties:()=>Object.assign({},ctx.props)})},
  fetchLog:[],UrlFetchApp:{fetch:(url)=>{ctx.fetchLog.push(url);const tok=decodeURIComponent((url.split('id_token=')[1]||''));const info=ctx.tokens[tok];return {getResponseCode:()=>info?200:400,getContentText:()=>JSON.stringify(info||{error:'invalid'})};}},tokens:{},Logger:{log:()=>{}},

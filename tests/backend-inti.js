@@ -19,14 +19,18 @@ Sheet.prototype.getRange=function(r,c,nr=1,nc=1){
     setNumberFormat:()=>rg, setDataValidation:()=>rg, getDataValidation:()=>null,
     clearContent:()=>{for(let i=0;i<nr;i++)for(let j=0;j<nc;j++)delete sh.cells[sh.key(r+i,c+j)];return rg;},
     copyTo:(dst)=>{const snap=grid((i,j)=>Object.assign({},get(i,j)));snap.forEach((row,i)=>row.forEach((cell,j)=>dst._set(i,j,cell)));},
-    _set:(i,j,cell)=>{sh.cells[sh.key(r+i,c+j)]=cell;}
+    _set:(i,j,cell)=>{sh.cells[sh.key(r+i,c+j)]=cell;},
+    getRow:()=>r,
+    // Seperti Ctrl+panah atas di Google Sheets.
+    getNextDataCell:()=>{const full=x=>{const v=sh.cells[sh.key(x,c)];return !!v&&(v.v!==''||!!v.f);};
+      let x=r; if(full(x)&&x>1&&full(x-1)){while(x>1&&full(x-1))x--;}else{x--;while(x>1&&!full(x))x--;if(x<1)x=1;} return sh.getRange(x,c);}
   };
   return rg;
 };
 const sheets={DASHBOARD_RINGKASAN:new Sheet('d'),SALDO_REKENING:new Sheet('r'),ANGGARAN_GAJIAN:new Sheet('a'),CATATAN_HARIAN:new Sheet('c')};
 let props={APP_PIN:'1234'}; const cache={};
 const ctx={
-  SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n],getName:()=>'Test'}),flush:()=>{},
+  SpreadsheetApp:{Direction:{UP:'UP'},getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n],getName:()=>'Test'}),flush:()=>{},
     newDataValidation:()=>({requireValueInList(){return this},setAllowInvalid(){return this},build(){return{}}})},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],getProperties:()=>Object.assign({},props)})},
   CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>{cache[k]=v},remove:k=>{delete cache[k]}})},

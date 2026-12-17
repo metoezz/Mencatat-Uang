@@ -978,18 +978,32 @@ function resolveTipeAndKantongWriteMode_(pos, tipe, kantong, posToKantongMap) {
 
 // Kolom C, D, E, L di CATATAN_HARIAN berisi rumus sampai ribuan baris, jadi getLastRow()
 // selalu besar. Baris terakhir yang benar-benar berisi data dicari dari kolom B (tanggal)
-// dan J (nominal) saja: jauh lebih sedikit sel yang dibaca.
+// dan J (nominal), yang tidak berisi rumus. Supaya tidak membaca ribuan sel kosong,
+// sheet sendiri yang diminta "lompat ke atas" (seperti Ctrl+panah atas) dari baris batas,
+// lalu hanya baris 6 sampai baris itu yang dibaca.
+function lastFilledInColumn_(catSheet, col, bottomRow, bottomValue) {
+  if (bottomValue !== '' && bottomValue !== null) return bottomRow;
+  return catSheet.getRange(bottomRow, col).getNextDataCell(SpreadsheetApp.Direction.UP).getRow();
+}
+
 function catatanBJ_(catSheet) {
+  const start = CONFIG.CATATAN_START_ROW;
   const maxCheck = Math.min(catSheet.getMaxRows(), CONFIG.CATATAN_MAX_ROW);
-  const count = Math.max(0, maxCheck - CONFIG.CATATAN_START_ROW + 1);
-  if (!count) return { b: [], j: [], last: CONFIG.CATATAN_START_ROW - 1, maxCheck: maxCheck };
-  const b = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, count, 1).getValues();
-  const j = catSheet.getRange(CONFIG.CATATAN_START_ROW, 10, count, 1).getValues();
-  let last = CONFIG.CATATAN_START_ROW - 1;
+  if (maxCheck < start) return { b: [], j: [], last: start - 1, maxCheck: maxCheck };
+  const bottom = catSheet.getRange(maxCheck, 2, 1, 9).getValues()[0];  // B..J baris batas
+  const upper = Math.max(
+    lastFilledInColumn_(catSheet, 2, maxCheck, bottom[0]),
+    lastFilledInColumn_(catSheet, 10, maxCheck, bottom[8])
+  );
+  const count = Math.max(0, Math.min(upper, maxCheck) - start + 1);
+  const rows = count ? catSheet.getRange(start, 2, count, 9).getValues() : [];
+  const b = rows.map(function (r) { return [r[0]]; });
+  const j = rows.map(function (r) { return [r[8]]; });
+  let last = start - 1;
   for (let i = count - 1; i >= 0; i--) {
     const hasB = b[i][0] !== '' && b[i][0] !== null;
     const hasJ = j[i][0] !== '' && j[i][0] !== null && toNumber_(j[i][0]) !== 0;
-    if (hasB || hasJ) { last = CONFIG.CATATAN_START_ROW + i; break; }
+    if (hasB || hasJ) { last = start + i; break; }
   }
   return { b: b, j: j, last: last, maxCheck: maxCheck };
 }
@@ -1126,9 +1140,12 @@ function deleteTransaction(rowNum, fp, selectedPeriode) {
   const ss = getSpreadsheet_();
   const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
 
+  perf_('buka_sheet_hapus');
   const row = resolveTransactionRow_(catSheet, rowNum, fp);
+  perf_('cari_transaksi');
 
   const lastDataRow = lastCatatanRow_(catSheet);
+  perf_('cari_baris_terakhir_hapus');
 
   if (row > lastDataRow) throw staleError_();
 
@@ -1146,8 +1163,10 @@ function deleteTransaction(rowNum, fp, selectedPeriode) {
   catSheet.getRange(lastDataRow, 4).setFormula(formulaTipeTransaksi_(lastDataRow));
   catSheet.getRange(lastDataRow, 5).setFormula(formulaKantongDigital_(lastDataRow));
   catSheet.getRange(lastDataRow, 6, 1, 6).clearContent();
+  perf_('geser_baris');
 
   SpreadsheetApp.flush();
+  perf_('simpan_dan_hitung_rumus');
   return getAppData(selectedPeriode);
 }
 

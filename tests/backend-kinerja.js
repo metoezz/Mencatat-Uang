@@ -25,4 +25,17 @@ d.getRange=function(a,...x){const rg=orig(a,...x);if(a==='I3'){rg.getDataValidat
 g.ctx.CacheService.getScriptCache().remove&&g.ctx.CacheService.getScriptCache().remove('i3_periodes');
 g.call({action:'getAppData'});g.call({action:'getAppData'});
 check('dropdown periode dibaca sekali lalu dari cache',calls===1);
+// baris terakhir dicari dengan lompatan sheet, bukan membaca ribuan sel kosong
+{let cells=0;const og=C.getRange.bind(C);C.getRange=function(r,c,nr=1,nc=1){if(typeof r==='number')cells+=nr*nc;return og(r,c,nr,nc);};
+C._jumps=0;cells=0;C._jumps=0;
+const rr=g.call({action:'getAppData'});C.getRange=og;
+check('getAppData melompat ke baris terakhir (bukan baca 3000 baris)',C._jumps>=1&&cells<200);
+console.log('   sel CATATAN yang dibaca:',cells,'lompatan:',C._jumps);
+check('isi tetap lengkap',rr.transactions.length===2&&rr.transaksiInfo.terpakai===2);}
+// data jauh di bawah (baris 2999) tetap terlihat; baris batas 3000 berisi data juga
+C.cells['2999,2']={v:new Date(2026,11,14),f:''};C.cells['2999,10']={v:5000,f:''};C.cells['2999,7']={v:'jauh',f:''};C.cells['2999,6']={v:'Belanja Dapur',f:''};
+check('data di baris 2999 ikut terbaca',g.call({action:'getAppData'}).transaksiInfo.terpakai===3);
+C.cells['3000,10']={v:7000,f:''};C.cells['3000,7']={v:'batas',f:''};
+check('data di baris batas 3000 ikut terbaca',g.call({action:'getAppData'}).transactions.some(t=>t.deskripsi==='batas'));
+delete C.cells['2999,2'];delete C.cells['2999,10'];delete C.cells['2999,7'];delete C.cells['2999,6'];delete C.cells['3000,10'];delete C.cells['3000,7'];
 process.exit(ok?0:1);
