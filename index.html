@@ -993,6 +993,14 @@
     .tal-sum { font-size: 13px; color: var(--text-muted); margin: -6px 0 14px; }
     details.tal-history summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-muted); padding: 6px 4px; }
     @media (prefers-color-scheme: dark) { .issue-tag { color: #fbbf24; } }
+    /* ===================== AKUN GOOGLE ===================== */
+    .google-box { margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .google-box .auth-note { font-size: 12px; color: var(--text-muted); }
+    .auth-or { margin: 14px 0 0; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .menu-me { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; font-size: 12px; color: var(--text-muted); }
+    .menu-me strong { display: block; color: var(--text); font-size: 13px; }
+    .oleh-label { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+    .oleh-label small { display: block; font-weight: 500; color: var(--text-muted); font-size: 11px; margin-top: 1px; }
   </style>
 </head>
 <body>
@@ -1012,6 +1020,12 @@
       <div class="brand-badge"><i data-icon="wallet"></i></div>
       <h1>Mencatat Uang</h1>
       <p>Aplikasi Keuangan Rumah Tangga<br>Siklus Buku Tgl 26 s/d Tgl 25</p>
+
+      <div class="google-box hidden" id="googleBox">
+        <div id="gsiButton"></div>
+        <p class="auth-note" id="googleNote">Hanya akun Google Suami &amp; Istri yang terdaftar yang bisa masuk.</p>
+      </div>
+      <p class="auth-or hidden" id="authOr">atau dengan PIN keluarga</p>
 
       <form id="loginForm">
         <input
@@ -1063,6 +1077,7 @@
           <div class="menu-wrap">
             <button id="btnMenu" class="icon-btn" type="button" title="Menu" aria-haspopup="true"><i data-icon="ellipsis-vertical"></i></button>
             <div id="menuPanel" class="menu-panel hidden">
+              <div class="menu-me hidden" id="menuMe"></div>
               <button id="btnSyncPeriode" class="menu-item" type="button"><i data-icon="pin"></i><span>Jadikan periode aktif di Sheet<small id="lblSheetActive"></small></span></button>
               <button id="btnPayday" class="menu-item" type="button"><i data-icon="hand-coins"></i> Catat gajian</button>
               <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
@@ -1070,7 +1085,7 @@
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
-              <button id="btnLogout" class="menu-item danger" type="button"><i data-icon="lock"></i> Kunci aplikasi</button>
+              <button id="btnLogout" class="menu-item danger" type="button"><i data-icon="lock"></i> <span id="lblLogout">Kunci aplikasi</span></button>
             </div>
           </div>
         </div>
@@ -1230,7 +1245,8 @@
         <div class="form-grid">
           <div class="form-group full">
             <label>Dicatat Oleh</label>
-            <div class="segmented">
+            <div class="oleh-label hidden" id="olehLabel"></div>
+            <div class="segmented" id="olehSeg">
               <button type="button" class="seg-btn active" data-oleh="Suami" onclick="selectOleh('Suami')">Suami</button>
               <button type="button" class="seg-btn" data-oleh="Istri" onclick="selectOleh('Istri')">Istri</button>
             </div>
@@ -1828,7 +1844,9 @@
     const STORAGE_KEYS = {
       API_URL: 'mencatat_uang_api_url',
       PIN: 'mencatat_uang_pin',
-      LAST_OLEH: 'mencatat_uang_last_oleh'
+      LAST_OLEH: 'mencatat_uang_last_oleh',
+      SESSION: 'mencatat_uang_session',
+      ME: 'mencatat_uang_me'
     };
 
     let appState = null;
@@ -1930,7 +1948,8 @@
 
       // requestId yang SAMA dipakai di semua percobaan ulang (POST → GET → JSONP),
       // sehingga server tahu itu permintaan yang sama dan tidak mencatatnya dua kali.
-      const bodyObj = Object.assign({ pin, action, requestId: newRequestId() }, extraBody);
+      const session = getSession();
+      const bodyObj = Object.assign({ pin: session ? undefined : pin, session: session || undefined, action, requestId: newRequestId() }, extraBody);
       const serialized = JSON.stringify(bodyObj);
       const t0 = performance.now();
       const done = (obj, via) => {
@@ -3374,7 +3393,8 @@
       if (amt) { out.nominal = amt.value; rest = rest.replace(amt.span.toLowerCase(), ' '); }
 
       const olehM = text.match(/\boleh\s+(suami|istri)\b/);
-      out.oleh = olehM ? (olehM[1] === 'suami' ? 'Suami' : 'Istri') : document.getElementById('txOleh').value;
+      const meNow = getMe();
+      out.oleh = meNow ? meNow.peran : (olehM ? (olehM[1] === 'suami' ? 'Suami' : 'Istri') : document.getElementById('txOleh').value);
       rest = rest.replace(/\boleh\s+(suami|istri)\b/, ' ');
 
       const acc = guessAccount(text, out.oleh);
@@ -3408,6 +3428,7 @@
       }
       if (r.pos) { document.getElementById('txPos').value = r.pos; onPosChange(); }
       if (r.nominal) setMoney('txNominal', r.nominal);
+      if (getMe()) r.oleh = getMe().peran;
       if (r.oleh) selectOleh(r.oleh);
       if (r.akun) document.getElementById('txAkunSumber').value = r.akun;
       document.getElementById('txTanggal').value = r.tanggal;
@@ -3741,6 +3762,104 @@
       renderTalList();
     });
 
+    // =====================================================================
+    // AKUN GOOGLE (Suami & Istri)
+    // =====================================================================
+    function getSession() { return localStorage.getItem(STORAGE_KEYS.SESSION) || ''; }
+    function getMe() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.ME) || 'null'); } catch (e) { return null; }
+    }
+    function hasAuth() { return Boolean(getSession() || getPin()); }
+    function clearAuth() {
+      sessionStorage.removeItem(STORAGE_KEYS.PIN);
+      localStorage.removeItem(STORAGE_KEYS.SESSION);
+      localStorage.removeItem(STORAGE_KEYS.ME);
+      applyIdentity();
+    }
+    function setMe(me) {
+      if (!me || !me.peran) return;
+      localStorage.setItem(STORAGE_KEYS.ME, JSON.stringify(me));
+      localStorage.setItem(STORAGE_KEYS.LAST_OLEH, me.peran);
+      applyIdentity();
+    }
+
+    function applyIdentity() {
+      const me = getMe();
+      const box = document.getElementById('menuMe');
+      box.classList.toggle('hidden', !me);
+      box.innerHTML = me ? `Masuk sebagai <strong>${escapeHtml(me.peran)}</strong>${escapeHtml(me.email)}` : '';
+      document.getElementById('lblLogout').textContent = me ? 'Keluar dari akun' : 'Kunci aplikasi';
+      if (me) jatahView = me.peran;
+    }
+
+    function applyOlehLabel(isEdit) {
+      const me = getMe();
+      const label = document.getElementById('olehLabel');
+      document.getElementById('olehSeg').classList.toggle('hidden', Boolean(me));
+      label.classList.toggle('hidden', !me);
+      if (!me) return;
+      const oleh = document.getElementById('txOleh').value;
+      label.innerHTML = isEdit
+        ? `${escapeHtml(oleh)}<small>Pencatat asli tidak berubah walau diedit</small>`
+        : `${escapeHtml(me.peran)}<small>Otomatis dari akun ${escapeHtml(me.email)}</small>`;
+    }
+
+    let gisLoaded = null;
+    function loadGis() {
+      if (gisLoaded) return gisLoaded;
+      gisLoaded = new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://accounts.google.com/gsi/client';
+        sc.async = true;
+        sc.onload = () => resolve();
+        sc.onerror = () => { gisLoaded = null; reject(new Error('Tidak bisa memuat tombol Google. Periksa koneksi.')); };
+        document.head.appendChild(sc);
+      });
+      return gisLoaded;
+    }
+
+    async function onGoogleCredential(resp) {
+      setLoading(true, 'Memeriksa akun Google...');
+      try {
+        const res = await callApi('login', { idToken: resp.credential });
+        if (!res || !res.ok || !res.session) throw new Error((res && res.message) || 'Gagal masuk.');
+        sessionStorage.removeItem(STORAGE_KEYS.PIN);
+        localStorage.setItem(STORAGE_KEYS.SESSION, res.session);
+        setMe(res.me);
+        showToast('Halo, ' + res.me.peran + '!');
+      } catch (err) {
+        showToast(err.message || String(err), true);
+        return;
+      } finally {
+        setLoading(false);
+      }
+      loadAppData(null, 'Memuat buku keuangan...');
+    }
+
+    let authCfg = null;
+    async function setupLoginOptions() {
+      const gBox = document.getElementById('googleBox');
+      const form = document.getElementById('loginForm');
+      if (!getApiUrl()) return;
+      try {
+        authCfg = await callApi('authConfig', {});
+      } catch (e) { authCfg = null; }
+      const google = Boolean(authCfg && authCfg.ok && authCfg.google);
+      gBox.classList.toggle('hidden', !google);
+      form.classList.toggle('hidden', google && !authCfg.pinAllowed);
+      document.getElementById('authOr').classList.toggle('hidden', !(google && authCfg.pinAllowed));
+      if (!google) return;
+      try {
+        await loadGis();
+        window.google.accounts.id.initialize({ client_id: authCfg.clientId, callback: onGoogleCredential, auto_select: true, cancel_on_tap_outside: true });
+        const holder = document.getElementById('gsiButton');
+        holder.innerHTML = '';
+        window.google.accounts.id.renderButton(holder, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
+      } catch (err) {
+        document.getElementById('googleNote').textContent = err.message || String(err);
+      }
+    }
+
     function renderData() {
       if (!appState) return;
       document.getElementById('sheetSub').textContent = 'Siklus buku tgl 26–25';
@@ -3777,6 +3896,7 @@
     }
 
     function setServerState(res) {
+      if (res && res.me) setMe(res.me);
       serverState = res;
       selectedPeriode = res.selectedPeriode;
       recomputeState();
@@ -3920,7 +4040,7 @@
     }
 
     async function runSyncQueue() {
-      if (syncRunning || !getPin()) return;
+      if (syncRunning || !hasAuth()) return;
       clearTimeout(retryTimer);
       syncRunning = true;
       try {
@@ -3945,8 +4065,8 @@
             pendingOps.length = 0;
             appState = null;
             serverState = null;
-            sessionStorage.removeItem(STORAGE_KEYS.PIN);
-            showToast('Sesi berakhir. Masukkan PIN untuk melanjutkan sinkronisasi.', true);
+            clearAuth();
+            showToast(res.message || 'Sesi berakhir. Silakan masuk lagi untuk melanjutkan sinkronisasi.', true);
             showAuthScreen();
             return;
           }
@@ -4008,8 +4128,10 @@
       if (p.akunTujuan) document.getElementById('txAkunTujuan').value = p.akunTujuan;
       document.getElementById('txDeskripsi').value = p.deskripsi;
       selectOleh(p.dicatatOleh || 'Suami');
+      if (getMe() && !p.rowNum) selectOleh(getMe().peran);
       syncTxTypeVisibility();
       updateJatahHint();
+      applyOlehLabel(Boolean(p.rowNum));
     }
 
     async function loadAppData(targetPeriode, loadingMsg) {
@@ -4021,7 +4143,7 @@
 
         if (!res || !res.ok) {
           if (res && res.unauthorized) {
-            sessionStorage.removeItem(STORAGE_KEYS.PIN);
+            clearAuth();
             showAuthScreen();
           }
           throw new Error((res && res.message) || 'Gagal mengambil data dari server.');
@@ -4042,6 +4164,7 @@
       document.getElementById('authScreen').classList.remove('hidden');
       document.getElementById('mainApp').classList.add('hidden');
       document.getElementById('apiUrlInput').value = getApiUrl();
+      setupLoginOptions();
     }
 
     function showMainApp() {
@@ -4435,6 +4558,8 @@
       document.getElementById('txModal').classList.add('open');
       if (typeof updateJatahHint === 'function') updateJatahHint();
       if (typeof prepareTxExtras === 'function') prepareTxExtras(Boolean(rowNum));
+      if (getMe() && !rowNum) selectOleh(getMe().peran);
+      if (typeof applyOlehLabel === 'function') applyOlehLabel(Boolean(rowNum));
     }
 
     function onPosChange() {
@@ -4556,7 +4681,9 @@
         showToast('Masih ada transaksi yang disinkronkan. Tunggu sampai selesai, lalu kunci lagi.', true);
         return;
       }
-      sessionStorage.removeItem(STORAGE_KEYS.PIN);
+      if (getSession()) { callApi('logout', {}).catch(() => {}); }
+      if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+      clearAuth();
       appState = null;
       serverState = null;
       updateSyncBadge();
@@ -4736,7 +4863,8 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-      if (getPin() && getApiUrl()) {
+      applyIdentity();
+      if (hasAuth() && getApiUrl()) {
         loadAppData(null, 'Memuat buku keuangan...');
       } else {
         showAuthScreen();

@@ -20,7 +20,8 @@ const CONFIG = {
     TARGET: 'TARGET_TABUNGAN',
     TAGIHAN: 'PENGINGAT_TAGIHAN',
     JATAH: 'JATAH_POS',
-    TALANGAN: 'TALANGAN'
+    TALANGAN: 'TALANGAN',
+    LOG: 'LOG_AKTIVITAS'
   },
   CATATAN_START_ROW: 6,
   CATATAN_MAX_ROW: 3000,
@@ -45,6 +46,7 @@ const CONFIG = {
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
   APP_URL: 'https://metoezz.github.io/Mencatat-Uang/',
+  SESSION_DAYS: 180,
   // Berapa lama (detik) requestId diingat untuk mencegah transaksi tercatat ganda.
   REQUEST_ID_TTL: 6 * 60 * 60
 };
@@ -95,6 +97,24 @@ function handleApiRequestInner_(rawBody) {
   try {
     req = JSON.parse(rawBody || '{}');
 
+    const earlyAction = String(req.action || '').trim();
+    if (earlyAction === 'authConfig') return authConfig_();
+    if (earlyAction === 'login') return loginGoogle_(req.idToken);
+
+    // Sesi akun Google (Suami/Istri)
+    let user = null;
+    if (req.session) {
+      user = sessionUser_(req.session);
+      if (!user) {
+        return { ok: false, unauthorized: true, sessionExpired: true, message: 'Sesi berakhir. Silakan masuk lagi dengan akun Google.' };
+      }
+      req.user = user;
+      if (earlyAction === 'logout') { endSession_(req.session); return { ok: true }; }
+    } else if (googleMode_() && !pinFallback_()) {
+      return { ok: false, unauthorized: true, needGoogle: true, message: 'Silakan masuk dengan akun Google yang terdaftar.' };
+    }
+
+    if (!user) {
     // Validasi PIN keamanan + batas percobaan salah
     const pinCache = CacheService.getScriptCache();
     const fails = parseInt(pinCache.get('pin_fails') || '0', 10);
@@ -120,11 +140,14 @@ function handleApiRequestInner_(rawBody) {
       };
     }
     if (fails > 0) pinCache.remove('pin_fails');
+    }
 
     const action = String(req.action || '').trim();
 
     if (action === 'getAppData') {
-      return getAppData(req.selectedPeriode || null);
+      const data = getAppData(req.selectedPeriode || null);
+      if (data && data.ok) data.me = user;
+      return data;
     }
     if (CONFIG.WRITE_ACTIONS.indexOf(action) === -1) {
       return { ok: false, message: 'Aksi tidak dikenali: ' + action };
@@ -174,6 +197,11 @@ function runWriteAction_(action, req) {
       return again;
     }
 
+    const user = req.user || null;
+    if (user && req.payload) {
+      if (action === 'addTransaction' || action === 'saveTalangan') req.payload.dicatatOleh = user.peran;
+    }
+
     let result;
     switch (action) {
       case 'setSheetActivePeriode':
@@ -183,7 +211,7 @@ function runWriteAction_(action, req) {
         result = addTransaction(req.payload);
         break;
       case 'updateTransaction':
-        result = updateTransaction(req.payload);
+        result = updateTransaction(req.payload, user);
         break;
       case 'deleteTransaction':
         result = deleteTransaction(req.rowNum, req.fp, req.selectedPeriode);
@@ -217,6 +245,10 @@ function runWriteAction_(action, req) {
         break;
     }
 
+    if (result && result.ok) {
+      try { logActivity_(user, action, req); } catch (e) {}
+      if (user) result.me = user;
+    }
     if (cacheKey && result && result.ok) {
       cache.put(cacheKey, '1', CONFIG.REQUEST_ID_TTL);
     }
@@ -905,7 +937,7 @@ function addTransaction(payload) {
   return getAppData(targetPeriode);
 }
 
-function updateTransaction(payload) {
+function updateTransaction(payload, user) {
   validateTransactionPayload_(payload);
 
   const ss = getSpreadsheet_();
@@ -914,6 +946,8 @@ function updateTransaction(payload) {
   const posToKantongMap = getPosToKantongMap_(angSheet);
 
   const row = resolveTransactionRow_(catSheet, payload.rowNum, payload.fp);
+  // Dengan akun: pencatat asli transaksi tidak berubah walau diedit pasangan.
+  if (user) payload.dicatatOleh = String(catSheet.getRange(row, 11).getValue() || payload.dicatatOleh || user.peran);
   writeTransactionRow_(catSheet, row, payload, posToKantongMap);
 
   SpreadsheetApp.flush();
@@ -1368,6 +1402,110 @@ function deleteTalangan(p) {
   if (row !== -1) sh.deleteRow(row);   // sudah tidak ada = dianggap berhasil
   SpreadsheetApp.flush();
   return getAppData(p.selectedPeriode);
+}
+
+// =====================================================================
+// AKUN GOOGLE UNTUK SUAMI & ISTRI
+// Script Properties:
+//   GOOGLE_CLIENT_ID = OAuth Client ID (jenis "Web application")
+//   AKUN             = email1@gmail.com:Suami, email2@gmail.com:Istri
+//   PIN_CADANGAN     = 1   (opsional: PIN keluarga tetap boleh dipakai)
+// Setelah Code.gs ini terpasang, jalankan sekali fungsi izinkanLoginGoogle
+// dari editor untuk memberi izin akses verifikasi Google.
+// =====================================================================
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function accountMap_() {
+  const raw = String(props_().getProperty('AKUN') || '');
+  const map = {};
+  raw.split(/[,;\n]+/).forEach(function (part) {
+    const m = part.trim().match(/^([^:\s]+@[^:\s]+)\s*:\s*(Suami|Istri)$/i);
+    if (m) map[m[1].toLowerCase()] = m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase();
+  });
+  return map;
+}
+
+function googleClientId_() { return String(props_().getProperty('GOOGLE_CLIENT_ID') || '').trim(); }
+function googleMode_() { return Boolean(googleClientId_() && Object.keys(accountMap_()).length); }
+function pinFallback_() { return String(props_().getProperty('PIN_CADANGAN') || '') === '1'; }
+
+function authConfig_() {
+  return { ok: true, google: googleMode_(), clientId: googleMode_() ? googleClientId_() : '', pinAllowed: !googleMode_() || pinFallback_() };
+}
+
+function sha256Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+
+function sessionKey_(token) { return 'sess_' + sha256Hex_(String(token)).slice(0, 40); }
+
+function sessionUser_(token) {
+  if (!/^[A-Za-z0-9-]{40,100}$/.test(String(token || ''))) return null;
+  const raw = props_().getProperty(sessionKey_(token));
+  if (!raw) return null;
+  let s;
+  try { s = JSON.parse(raw); } catch (e) { return null; }
+  if (!s || Date.now() > s.exp) { props_().deleteProperty(sessionKey_(token)); return null; }
+  // Akun yang dihapus dari daftar AKUN langsung tidak bisa masuk lagi.
+  const peran = accountMap_()[s.email];
+  if (!peran) return null;
+  return { email: s.email, peran: peran };
+}
+
+function endSession_(token) { props_().deleteProperty(sessionKey_(token)); }
+
+function loginGoogle_(idToken) {
+  if (!googleMode_()) return { ok: false, message: 'Login Google belum diatur di Apps Script.' };
+  if (!idToken) return { ok: false, unauthorized: true, message: 'Token Google kosong.' };
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return { ok: false, unauthorized: true, message: 'Login Google tidak valid. Coba lagi.' };
+  const info = JSON.parse(res.getContentText());
+  const email = String(info.email || '').toLowerCase();
+  if (info.aud !== googleClientId_()) return { ok: false, unauthorized: true, message: 'Login Google bukan untuk aplikasi ini.' };
+  if (String(info.email_verified) !== 'true') return { ok: false, unauthorized: true, message: 'Email Google belum terverifikasi.' };
+  if (Number(info.exp) * 1000 < Date.now()) return { ok: false, unauthorized: true, message: 'Login Google kedaluwarsa. Coba lagi.' };
+  const peran = accountMap_()[email];
+  if (!peran) return { ok: false, unauthorized: true, message: 'Akun ' + email + ' tidak terdaftar untuk aplikasi ini.' };
+
+  const token = Utilities.getUuid() + '-' + Utilities.getUuid();
+  props_().setProperty(sessionKey_(token), JSON.stringify({ email: email, exp: Date.now() + CONFIG.SESSION_DAYS * 86400000, dibuat: new Date().toISOString() }));
+  logActivity_({ email: email, peran: peran }, 'login', {});
+  return { ok: true, session: token, me: { email: email, peran: peran } };
+}
+
+// Jalankan sekali dari editor setelah memasang Code.gs ini (memberi izin UrlFetchApp).
+function izinkanLoginGoogle() {
+  UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=cek', { muteHttpExceptions: true });
+  const cfg = authConfig_();
+  Logger.log(cfg.google
+    ? 'Login Google aktif untuk: ' + JSON.stringify(accountMap_())
+    : 'Izin sudah diberikan. Isi Script Property GOOGLE_CLIENT_ID dan AKUN untuk mengaktifkan login Google.');
+}
+
+// Keluarkan semua perangkat (mis. HP hilang). Setelah ini semua harus masuk lagi.
+function keluarkanSemuaPerangkat() {
+  const all = props_().getProperties();
+  Object.keys(all).filter(function (k) { return k.indexOf('sess_') === 0; }).forEach(function (k) { props_().deleteProperty(k); });
+}
+
+// =====================================================================
+// LOG AKTIVITAS (sheet LOG_AKTIVITAS): siapa melakukan apa, kapan.
+// =====================================================================
+function logActivity_(user, action, req) {
+  const p = (req && req.payload) || {};
+  let detail = '';
+  if (action === 'addTransaction' || action === 'updateTransaction') {
+    detail = [p.tanggal, p.tipe, p.pos, p.deskripsi, rp_(p.nominal), p.akunSumber].filter(String).join(' · ');
+  } else if (action === 'deleteTransaction') {
+    detail = 'baris ' + req.rowNum;
+  } else if (p && Object.keys(p).length) {
+    detail = [p.nama || p.pos || p.untuk || '', p.nominal ? rp_(p.nominal) : '', p.id || ''].filter(String).join(' · ');
+  } else if (req && req.periode) {
+    detail = req.periode;
+  }
+  const sh = ensureSheet_(getSpreadsheet_(), CONFIG.SHEETS.LOG, ['Waktu', 'Akun', 'Sebagai', 'Aksi', 'Rincian']);
+  sh.appendRow([new Date(), user ? user.email : '(PIN keluarga)', user ? user.peran : '-', action, detail]);
 }
 
 // =====================================================================
