@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218c" />
+  <link rel="stylesheet" href="css/app.css?v=20261218d" />
 </head>
 <body>
 
@@ -233,6 +233,7 @@
       <section id="tab-utang" class="hidden">
         <div class="page-head"><h1>Utang &amp; Piutang</h1><p>Uang yang dipinjam dan yang meminjam</p></div>
         <div id="utangBox"></div>
+        <div id="utangCalc"></div>
       </section>
 
       <!-- TAB: LAPORAN -->
@@ -575,6 +576,56 @@
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('hargaModal')">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UTANG / CICILAN -->
+  <div id="utangModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="utTitle">Tambah utang / cicilan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('utangModal')">✕</button>
+      </div>
+      <form id="utangForm">
+        <input type="hidden" id="utId" /><input type="hidden" id="utBunga" /><input type="hidden" id="utJenis" /><input type="hidden" id="utPokok" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="utNama">Nama</label><input type="text" id="utNama" class="input" placeholder="Contoh: Cicilan Motor" required /></div>
+          <div class="form-group full"><label for="utPemberi">Pemberi pinjaman (opsional)</label><input type="text" id="utPemberi" class="input" placeholder="Bank / leasing / orang" /></div>
+          <div class="form-group full"><label for="utTotal">Total yang harus dibayar (pokok + bunga)</label><div class="amount-wrap"><span>Rp</span><input type="text" id="utTotal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group full"><label for="utCicilan">Cicilan per bulan</label><div class="amount-wrap"><span>Rp</span><input type="text" id="utCicilan" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group full"><label for="utDibayar">Sudah dibayar sampai sekarang</label><div class="amount-wrap"><span>Rp</span><input type="text" id="utDibayar" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group"><label for="utHari">Jatuh tempo tiap tgl</label><input type="number" id="utHari" class="input num" min="1" max="31" placeholder="10" /></div>
+          <div class="form-group"><label for="utMulai">Mulai</label><input type="date" id="utMulai" class="input" /></div>
+          <div class="form-group full"><label for="utOleh">Atas nama</label><select id="utOleh" class="select"><option>Suami</option><option>Istri</option><option>Bersama</option></select></div>
+        </div>
+        <p class="pay-note" id="utNote">Pakai kalkulator di tab Utang untuk menghitung total dan cicilan dari pinjaman berbunga.</p>
+        <div class="modal-actions">
+          <button type="button" id="btnUtangDelete" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('utangModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BAYAR CICILAN -->
+  <div id="bayarModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="byTitle">Bayar cicilan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('bayarModal')">✕</button>
+      </div>
+      <form id="bayarForm">
+        <input type="hidden" id="byId" />
+        <div class="form-group"><label for="byNominal">Jumlah dibayar</label><div class="amount-wrap"><span>Rp</span><input type="text" id="byNominal" class="num money-input" inputmode="numeric" autocomplete="off" /></div></div>
+        <label class="check-row"><input type="checkbox" id="byCatat" checked /> Catat juga sebagai pengeluaran (saldo rekening berkurang)</label>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('bayarModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Bayar</button>
         </div>
       </form>
     </div>
@@ -969,6 +1020,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218c"></script>
+  <script src="js/app.js?v=20261218d"></script>
 </body>
 </html>

@@ -4450,31 +4450,6 @@ function renderHome(d, kpi) {
     </div>`;
 }
 
-// ---------- Halaman Utang & Piutang (piutang = talangan; cicilan menyusul) ----------
-function renderUtangPage() {
-  const box = document.getElementById('utangBox');
-  if (!box) return;
-  const groups = talGroups();
-  const total = groups.reduce((a, g) => a + g.total, 0);
-  const done = ((appState && appState.talangan) || []).filter(t => t.status === 'Lunas').length;
-  box.innerHTML = `
-    <div class="hero home-hero">
-      <div class="hero-label">PIUTANG BELUM KEMBALI</div>
-      <div class="hero-value num">${formatRp(total)}</div>
-      <div class="hero-badges"><span class="hb">${icon('users')} ${groups.length} orang</span><span class="hb">${icon('shield-check')} ${done} sudah diganti</span></div>
-    </div>
-    <div class="panel-row" style="margin:4px 2px 10px"><div class="panel-title">Talangan &amp; uang yang dipinjam orang</div>
-      <button type="button" class="pill-link" onclick="openTalangan()">Kelola →</button></div>
-    ${groups.length ? `<div class="list-card">${groups.map(g => `
-      <div class="mini-tx" onclick="openTalangan()" role="button" tabindex="0">
-        ${catIcon({ icon: 'handshake', fg: '#7c3aed' })}
-        <div class="mt-main"><div class="tx-name">${escapeHtml(g.untuk)}</div><div class="tx-meta">${g.items.length} catatan · sejak ${g.items[0].tanggal ? fmtTgl(dateFromIso(g.items[0].tanggal)) : '-'}</div></div>
-        <div class="mt-amt num">${formatRp(g.total)}</div>
-      </div>`).join('')}</div>`
-      : `<div class="quick-empty">Tidak ada piutang. Saat membayarkan sesuatu untuk orang lain, centang <strong>Talangan</strong> di form catat.</div>`}
-    <div class="soon">${icon('credit-card')}<div><b>Utang &amp; cicilan</b><span>Catatan cicilan, rasio utang, dan kalkulator bunga flat vs efektif menyusul di Tahap 4.</span></div></div>`;
-}
-
 // ---------- Halaman Zakat (ringkas; perhitungan lengkap di jendela Zakat maal) ----------
 function renderZakatPage() {
   const box = document.getElementById('zakatPage');
@@ -4874,7 +4849,7 @@ function netWorthHistory() {
     const later = txs.filter(t => t.tanggal && t.tanggal > endIso).reduce((x, t) => x + effect(t), 0);
     const assets = asetList().filter(a => !a.tanggal || a.tanggal <= endIso).reduce((x, a) => x + (i === 0 ? asetValue(a).v : (a.modal || 0)), 0);
     const hasData = i === 0 || txs.some(t => t.periode === per) || asetList().some(a => a.tanggal && a.tanggal <= endIso);
-    out.push({ per, total: kas - (i === 0 ? 0 : later) + assets, hasData });
+    out.push({ per, total: kas - (i === 0 ? 0 : later) + assets - utangTotals().sisa, hasData });
   }
   return out.filter((x, i, arr) => x.hasData || arr.slice(0, i).some(y => y.hasData));
 }
@@ -4933,7 +4908,7 @@ function renderTabunganPage() {
       <div class="nw-big num">${formatRp(hist[hist.length - 1].total)}</div>
       <div class="nw-delta ${delta >= 0 ? 'good' : 'bad'}">${delta >= 0 ? '▲' : '▼'} ${formatRp(Math.abs(delta))} sejak ${escapeHtml(first.per)}</div>
       <div class="nw-bars">${hist.map((h, i) => `<div class="nw-b${i === hist.length - 1 ? ' now' : ''}"><i style="height:${Math.max(3, Math.round(Math.max(0, h.total) / hmax * 100))}%"></i><span>${h.per.split(' ')[0]}</span></div>`).join('')}</div>
-      <p class="pay-note">Perkiraan: saldo rekening dihitung mundur dari transaksi; aset bulan lalu memakai harga beli. Utang dikurangkan setelah Tahap 4.</p>
+      <p class="pay-note">Perkiraan: saldo rekening dihitung mundur dari transaksi; aset bulan lalu memakai harga beli. Sisa utang saat ini dikurangkan dari setiap periode.</p>
     </div>`;
 
   // Investasi
@@ -5097,3 +5072,311 @@ document.getElementById('hargaForm').addEventListener('submit', (e) => {
   simpleWrite('saveHarga', { emas, kurs, selisihJual: parseFloat(String(document.getElementById('hgSelisih').value).replace(',', '.')) || 0 },
     'Menyimpan harga...', 'Harga emas & kurs tersimpan', 'hargaModal');
 });
+
+
+// =====================================================================
+// TAHAP 4: UTANG & PIUTANG
+// =====================================================================
+let calcTab = 'cicilan';
+let calcLast = null;
+
+function utangList() { return (appState && appState.utang) || []; }
+function utangInfo(u) {
+  const sisa = Math.max(0, u.total - u.dibayar);
+  const pct = u.total > 0 ? Math.min(100, Math.round(u.dibayar / u.total * 100)) : 0;
+  const bulan = u.cicilan > 0 ? Math.ceil(sisa / u.cicilan) : null;
+  const t = startOfToday();
+  const lunas = bulan !== null && sisa > 0 ? new Date(t.getFullYear(), t.getMonth() + bulan - (u.hari && t.getDate() <= u.hari ? 1 : 0), 1) : null;
+  let next = null;
+  if (u.hari && sisa > 0) {
+    next = new Date(t.getFullYear(), t.getMonth(), Math.min(u.hari, 28));
+    if (next < t) next = new Date(t.getFullYear(), t.getMonth() + 1, Math.min(u.hari, 28));
+  }
+  return { sisa, pct, bulan, lunas, next };
+}
+function utangTotals() {
+  const list = utangList();
+  const aktif = list.filter(u => u.total > u.dibayar);
+  return {
+    list, aktif,
+    sisa: aktif.reduce((x, u) => x + (u.total - u.dibayar), 0),
+    cicilan: aktif.reduce((x, u) => x + (u.cicilan || 0), 0),
+    total: list.reduce((x, u) => x + u.total, 0),
+    dibayar: list.reduce((x, u) => x + Math.min(u.total, u.dibayar), 0)
+  };
+}
+function familyAssets() {
+  const accs = (appState && appState.accounts) || [];
+  return accs.reduce((x, a) => x + Math.max(0, a.saldoAkhir || 0), 0) + asetTotals('investasi').nilai + asetTotals('emas').nilai + asetTotals('valas').nilai;
+}
+
+function renderUtangPage() {
+  const box = document.getElementById('utangBox');
+  if (!box || !appState || !appState.dashboard) return;
+  const T = utangTotals();
+  const groups = talGroups();
+  const piutang = groups.reduce((a, g) => a + g.total, 0);
+  const aset = familyAssets();
+  const ratio = aset > 0 ? T.sisa / aset * 100 : (T.sisa > 0 ? 100 : 0);
+  const lvl = ratio < 30 ? { t: 'Sehat', c: 'var(--primary)', m: 'Utangnya masih aman. Pertahankan ya 🌻' } : ratio < 50 ? { t: 'Waspada', c: 'var(--mustard)', m: 'Mulai berat. Hindari utang baru dulu.' } : { t: 'Berbahaya', c: 'var(--rose)', m: 'Utang terlalu besar dibanding aset. Fokus melunasi.' };
+  const masuk = (appState.dashboard.kpi || {}).pemasukanPeriode || 0;
+  const dti = masuk > 0 ? T.cicilan / masuk * 100 : null;
+  const paidPct = T.total > 0 ? Math.round(T.dibayar / T.total * 100) : 0;
+  const kpi = appState.dashboard.kpi || {};
+  box.innerHTML = `
+    <div class="hero home-hero">
+      <div class="hero-label">SISA UTANG SAYA</div>
+      <div class="hero-value num">${formatRp(T.sisa)}</div>
+      <div class="hero-badges">${T.cicilan ? `<span class="hb">${icon('calendar')} cicilan ${formatRp(T.cicilan)}/bln</span>` : `<span class="hb">${icon('shield-check')} tidak ada cicilan aktif</span>`}</div>
+      <div class="hero-minis two">
+        <div class="hm in" onclick="openTalangan()" role="button" tabindex="0"><span>Piutang belum kembali</span><strong class="num">${fmtMini(piutang)}</strong></div>
+        <div class="hm all"><span>Uang siap pakai</span><strong class="num">${fmtMini(kpi.totalSeluruhRekening || 0)}</strong></div>
+      </div>
+    </div>
+    <div class="panel wide ratio">
+      <div class="ring" style="--p:${Math.min(100, ratio)};--c:${lvl.c}"><span class="num">${Math.round(ratio)}%</span></div>
+      <div class="ratio-txt">
+        <div class="panel-title">Rasio utang terhadap aset</div>
+        <span class="sr-tag" style="background:${lvl.c}">${lvl.t}</span>
+        <p>Patokan sehat di bawah 30%.${T.total ? ` Dari semua utang, ${paidPct}% sudah dibayar.` : ''}${dti !== null && T.cicilan ? ` Cicilan = ${Math.round(dti)}% dari pemasukan periode ini (aman ≤ 30%).` : ''}</p>
+      </div>
+      <div class="ratio-msg" style="border-color:${lvl.c}">${lvl.m}</div>
+    </div>
+    <div class="panel-row" style="margin:6px 2px 10px"><div class="panel-title">💳 Utang &amp; cicilan · yang harus dibayar</div><button type="button" class="pill-link" onclick="openUtang()">+ Tambah</button></div>
+    ${T.list.length ? T.list.map(u => {
+      const I = utangInfo(u);
+      return `<div class="panel wide debt" onclick="this.classList.toggle('open')" role="button" tabindex="0">
+        <div class="debt-top">
+          <div class="ring sm" style="--p:${I.pct};--c:${I.sisa ? 'var(--rose)' : 'var(--primary)'}"><span class="num">${I.pct}%</span></div>
+          <div class="mt-main"><div class="tx-name">${escapeHtml(u.nama)}</div>
+            <div class="tx-meta">${I.sisa ? `sisa ${formatRpShort(I.sisa)}${I.lunas ? ` · 🏁 ${MONTHS_ID[I.lunas.getMonth()]} ${I.lunas.getFullYear()}` : ''}` : 'Lunas 🎉'}</div></div>
+          <div class="as-val"><b class="num">${I.pct}%</b><small>lunas</small></div>
+        </div>
+        <div class="debt-more">
+          <div class="as-pair"><div><span>Total</span><b class="num">${formatRp(u.total)}</b></div><div><span>Sudah dibayar</span><b class="num">${formatRp(u.dibayar)}</b></div></div>
+          <div class="as-pair"><div><span>Cicilan</span><b class="num">${u.cicilan ? formatRp(u.cicilan) + '/bln' : '-'}</b></div><div><span>Jatuh tempo</span><b>${I.next ? fmtTgl(I.next) : (u.hari ? 'tgl ' + u.hari : '-')}</b></div></div>
+          ${u.pemberi ? `<div class="tx-meta">Pemberi: ${escapeHtml(u.pemberi)}${u.bunga ? ` · bunga ${String(u.bunga).replace('.', ',')}% ${escapeHtml(u.jenisBunga || '')}` : ''}</div>` : ''}
+          <div class="debt-act">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();openUtang('${escapeHtml(u.id)}')">Ubah</button>
+            ${I.sisa ? `<button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();openBayar('${escapeHtml(u.id)}')">Bayar cicilan</button>` : ''}
+          </div>
+        </div>
+      </div>`;
+    }).join('') : `<div class="quick-empty">Belum ada utang yang dicatat. Alhamdulillah 🌻</div>`}
+    <div class="panel-row" style="margin:16px 2px 10px"><div class="panel-title">🤲 Piutang · orang lain berutang ke saya</div><button type="button" class="pill-link" onclick="openTalangan()">Kelola →</button></div>
+    ${groups.length ? `<div class="list-card">${groups.map(g => `
+      <div class="mini-tx" onclick="openTalangan()" role="button" tabindex="0">
+        ${catIcon({ icon: 'handshake', fg: '#7c3aed' })}
+        <div class="mt-main"><div class="tx-name">${escapeHtml(g.untuk)}</div><div class="tx-meta">${g.items.length} catatan · sejak ${g.items[0].tanggal ? fmtTgl(dateFromIso(g.items[0].tanggal)) : '-'}</div></div>
+        <div class="mt-amt num">${formatRp(g.total)}</div>
+      </div>`).join('')}</div>`
+      : `<div class="quick-empty">Tidak ada piutang. Saat membayarkan sesuatu untuk orang lain, centang <strong>Talangan</strong> di form catat.</div>`}`;
+  if (!document.getElementById('utangCalc').innerHTML) renderUtangCalc();
+}
+
+function openUtang(id) {
+  const u = id ? utangList().find(x => x.id === id) : null;
+  document.getElementById('utTitle').textContent = u ? 'Ubah utang' : 'Tambah utang / cicilan';
+  document.getElementById('utId').value = u ? u.id : '';
+  document.getElementById('utNama').value = u ? u.nama : '';
+  document.getElementById('utPemberi').value = u ? u.pemberi : '';
+  setMoney('utTotal', u ? u.total : 0); setMoney('utCicilan', u ? u.cicilan : 0); setMoney('utDibayar', u ? u.dibayar : 0);
+  document.getElementById('utHari').value = u && u.hari ? u.hari : '';
+  document.getElementById('utMulai').value = u ? u.mulai : isoOf(startOfToday());
+  document.getElementById('utOleh').value = u ? (u.dicatatOleh || 'Bersama') : ((getMe() && getMe().peran) || 'Bersama');
+  document.getElementById('utBunga').value = u ? (u.bunga || '') : '';
+  document.getElementById('utJenis').value = u ? (u.jenisBunga || '') : '';
+  document.getElementById('utPokok').value = u ? (u.pokok || '') : '';
+  document.getElementById('btnUtangDelete').classList.toggle('hidden', !u);
+  document.getElementById('utangModal').classList.add('open');
+}
+document.getElementById('utangForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const total = getMoney('utTotal');
+  if (!(total > 0)) { showToast('Isi total yang harus dibayar.', true); return; }
+  simpleWrite('saveUtang', {
+    id: document.getElementById('utId').value || newRequestId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
+    nama: document.getElementById('utNama').value.trim(), pemberi: document.getElementById('utPemberi').value.trim(),
+    total, cicilan: getMoney('utCicilan'), dibayar: getMoney('utDibayar'),
+    hari: parseInt(document.getElementById('utHari').value, 10) || '', mulai: document.getElementById('utMulai').value,
+    bunga: parseFloat(document.getElementById('utBunga').value) || '', jenisBunga: document.getElementById('utJenis').value,
+    pokok: parseFloat(document.getElementById('utPokok').value) || '', dicatatOleh: document.getElementById('utOleh').value
+  }, 'Menyimpan utang...', 'Utang tersimpan', 'utangModal');
+});
+document.getElementById('btnUtangDelete').addEventListener('click', () => {
+  const id = document.getElementById('utId').value;
+  const u = utangList().find(x => x.id === id);
+  if (!u || !confirm(`Hapus "${u.nama}"? Transaksi yang sudah dicatat tidak ikut terhapus.`)) return;
+  simpleWrite('deleteUtang', { id }, 'Menghapus utang...', 'Utang dihapus', 'utangModal');
+});
+
+function openBayar(id) {
+  const u = utangList().find(x => x.id === id);
+  if (!u) return;
+  document.getElementById('byId').value = id;
+  document.getElementById('byTitle').textContent = 'Bayar: ' + u.nama;
+  setMoney('byNominal', Math.min(u.cicilan || 0, u.total - u.dibayar) || (u.total - u.dibayar));
+  document.getElementById('bayarModal').classList.add('open');
+}
+document.getElementById('bayarForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('byId').value;
+  const u = utangList().find(x => x.id === id);
+  const nominal = getMoney('byNominal');
+  if (!(nominal > 0)) { showToast('Isi jumlah pembayaran.', true); return; }
+  const catat = document.getElementById('byCatat').checked;
+  const ok = await simpleWrite('bayarUtang', { id, nominal }, 'Menyimpan pembayaran...', 'Pembayaran tercatat', 'bayarModal');
+  if (!ok || !catat || !u) return;
+  openTxModal();
+  const pos = ((appState.budgetItems || []).find(b => /cicil|utang|kredit/i.test(b.pos)) || {}).pos;
+  if (pos) { document.getElementById('txPos').value = pos; document.getElementById('txPos').dispatchEvent(new Event('change')); }
+  setMoney('txNominal', nominal);
+  document.getElementById('txDeskripsi').value = 'Bayar ' + u.nama;
+});
+
+// ---------- Kalkulator utang ----------
+function annuity(P, rMonth, n) { return rMonth > 0 ? P * rMonth / (1 - Math.pow(1 + rMonth, -n)) : P / n; }
+// Bunga efektif per tahun yang setara dengan cicilan tertentu (dicari dengan bagi dua).
+function effectiveRate(P, pay, n) {
+  if (!(pay * n > P)) return 0;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (annuity(P, mid, n) > pay) hi = mid; else lo = mid; }
+  return lo * 12 * 100;
+}
+function loanCalc(P, rate, per, n, jenis, admin) {
+  const rYear = per === 'bulan' ? rate * 12 : rate;
+  let cicilan, bunga, schedule = [];
+  if (jenis === 'flat') {
+    bunga = P * rYear / 100 * n / 12;
+    cicilan = (P + bunga) / n;
+    for (let i = 1; i <= n; i++) schedule.push({ i, pokok: P / n, bunga: bunga / n, sisa: P - P / n * i });
+  } else {
+    const r = rYear / 100 / 12;
+    cicilan = annuity(P, r, n);
+    let bal = P;
+    for (let i = 1; i <= n; i++) { const b = bal * r; const pk = cicilan - b; bal -= pk; schedule.push({ i, pokok: pk, bunga: b, sisa: Math.max(0, bal) }); }
+    bunga = cicilan * n - P;
+  }
+  return { P, n, rYear, jenis, cicilan, bunga, total: P + bunga, admin: admin || 0, eff: jenis === 'flat' ? effectiveRate(P, cicilan, n) : rYear, schedule };
+}
+
+function renderUtangCalc() {
+  const box = document.getElementById('utangCalc');
+  box.innerHTML = `
+    <div class="panel wide calc-debt">
+      <div class="panel-title">🧮 Kalkulator utang</div>
+      <div class="segmented three" style="margin:10px 0 12px">
+        <button type="button" class="seg-btn" data-ct="cicilan">Cicilan berbunga</button>
+        <button type="button" class="seg-btn" data-ct="strategi">Banyak utang</button>
+        <button type="button" class="seg-btn" data-ct="langkah">Langkah melunasi</button>
+      </div>
+      <div id="ctBody"></div>
+    </div>`;
+  box.querySelectorAll('[data-ct]').forEach(b => b.addEventListener('click', () => { calcTab = b.dataset.ct; renderCalcTab(); }));
+  renderCalcTab();
+}
+
+function renderCalcTab() {
+  document.querySelectorAll('[data-ct]').forEach(b => b.classList.toggle('active', b.dataset.ct === calcTab));
+  const body = document.getElementById('ctBody');
+  if (calcTab === 'cicilan') {
+    body.innerHTML = `
+      <div class="form-grid">
+        <div class="form-group"><label for="lcP">Jumlah pinjaman</label><div class="amount-wrap sm"><span>Rp</span><input type="text" id="lcP" class="num money-input" inputmode="numeric" value="${formatMoneyInput(20000000)}"/></div></div>
+        <div class="form-group"><label for="lcN">Lama cicilan (bulan)</label><input type="number" id="lcN" class="input num" min="1" value="24"/></div>
+        <div class="form-group"><label for="lcR">Bunga (%)</label><input type="number" id="lcR" class="input num" min="0" step="0.01" value="12"/></div>
+        <div class="form-group"><label for="lcPer">Per</label><select id="lcPer" class="select"><option value="tahun">% per tahun</option><option value="bulan">% per bulan</option></select></div>
+        <div class="form-group full"><label>Jenis bunga</label><div class="segmented"><button type="button" class="seg-btn active" data-lj="flat">Flat</button><button type="button" class="seg-btn" data-lj="efektif">Efektif / anuitas</button></div></div>
+        <div class="form-group full"><label for="lcA">Biaya admin / provisi (opsional)</label><div class="amount-wrap sm"><span>Rp</span><input type="text" id="lcA" class="num money-input" inputmode="numeric" placeholder="0"/></div></div>
+      </div>
+      <div id="lcOut"></div>`;
+    body.querySelectorAll('.money-input').forEach(el => el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); }));
+    body.querySelectorAll('input,select').forEach(el => el.addEventListener('input', updateLoanCalc));
+    body.querySelectorAll('[data-lj]').forEach(b => b.addEventListener('click', () => { body.querySelectorAll('[data-lj]').forEach(x => x.classList.toggle('active', x === b)); updateLoanCalc(); }));
+    updateLoanCalc();
+  } else if (calcTab === 'strategi') {
+    renderStrategy();
+  } else {
+    body.innerHTML = `<div class="steps">
+      ${[['Catat semua utang', 'Termasuk paylater, kartu kredit, dan pinjaman keluarga. Yang tidak dicatat sering terlupa.'],
+        ['Bayar semua cicilan minimum', 'Telat bayar menambah denda dan merusak riwayat kredit.'],
+        ['Pilih satu utang untuk dilunasi lebih cepat', 'Bunga tertinggi dulu (paling hemat), atau sisa terkecil dulu (paling cepat terasa). Lihat tab "Banyak utang".'],
+        ['Tambah setoran dari sisa uang', 'Sisa uang di akhir periode atau bonus langsung ke utang pilihan.'],
+        ['Jangan tambah utang baru', 'Kecuali benar-benar darurat. Siapkan dana darurat supaya tidak berutang lagi.'],
+        ['Rayakan tiap utang lunas', 'Cicilan yang selesai digulirkan ke utang berikutnya.']].map((x, i) => `<div class="step"><span>${i + 1}</span><div><b>${x[0]}</b><p>${x[1]}</p></div></div>`).join('')}
+    </div>`;
+  }
+}
+
+function updateLoanCalc() {
+  const P = getMoney('lcP'), n = Math.max(1, parseInt(document.getElementById('lcN').value, 10) || 1);
+  const rate = parseFloat(String(document.getElementById('lcR').value).replace(',', '.')) || 0;
+  const per = document.getElementById('lcPer').value;
+  const jenis = (document.querySelector('[data-lj].active') || {}).dataset ? document.querySelector('[data-lj].active').dataset.lj : 'flat';
+  const out = document.getElementById('lcOut');
+  if (!(P > 0)) { out.innerHTML = ''; calcLast = null; return; }
+  const r = calcLast = loanCalc(P, rate, per, n, jenis, getMoney('lcA'));
+  const pokokPct = Math.round(P / r.total * 100);
+  const fmt1 = x => (Math.round(x * 10) / 10).toLocaleString('id-ID');
+  out.innerHTML = `
+    <div class="lc-grid">
+      <div><span>Cicilan per bulan</span><b class="num">${rpFull(Math.round(r.cicilan))}</b><small>${n} bulan</small></div>
+      <div><span>Total bunga</span><b class="num text-rose">${rpFull(Math.round(r.bunga))}</b><small>${Math.round(r.bunga / P * 100)}% dari pinjaman</small></div>
+      <div><span>Total dibayar</span><b class="num">${rpFull(Math.round(r.total + r.admin))}</b><small>pokok + bunga${r.admin ? ' + admin' : ''}</small></div>
+    </div>
+    <div class="pb-bar"><i style="width:${pokokPct}%">Pokok ${pokokPct}%</i><em>Bunga ${100 - pokokPct}%</em></div>
+    ${jenis === 'flat' && rate > 0 ? `<div class="lc-warn">⚠️ Bunga flat ${fmt1(r.rYear)}% per tahun setara bunga efektif sekitar <b>${fmt1(r.eff)}% per tahun</b>. Bunga flat terlihat kecil karena dihitung dari pinjaman awal, padahal pokoknya berkurang tiap bulan. Bandingkan penawaran memakai angka efektif.</div>` : ''}
+    <button type="button" class="btn btn-primary w-full" style="margin-top:10px" onclick="loanToDebt()">${icon('download')} Simpan ke catatan utang</button>
+    <details class="lc-sched"><summary>Lihat jadwal cicilan</summary>
+      <table><tr><th>Bln</th><th>Pokok</th><th>Bunga</th><th>Sisa pokok</th></tr>
+      ${r.schedule.map(x => `<tr><td>${x.i}</td><td class="num">${formatRpShort(x.pokok)}</td><td class="num">${formatRpShort(x.bunga)}</td><td class="num">${formatRpShort(x.sisa)}</td></tr>`).join('')}</table>
+    </details>`;
+}
+
+function loanToDebt() {
+  if (!calcLast) return;
+  openUtang();
+  setMoney('utTotal', Math.round(calcLast.total + calcLast.admin));
+  setMoney('utCicilan', Math.round(calcLast.cicilan));
+  document.getElementById('utBunga').value = Math.round(calcLast.rYear * 100) / 100;
+  document.getElementById('utJenis').value = calcLast.jenis;
+  document.getElementById('utPokok').value = calcLast.P;
+  document.getElementById('utNama').focus();
+  showToast('Total dan cicilan sudah terisi. Beri nama lalu simpan.');
+}
+
+// Urutan melunasi: sisa terkecil dulu (bola salju) vs bunga tertinggi dulu (longsoran).
+function payoffMonths(debts, extra) {
+  const ds = debts.map(d => ({ ...d, bal: d.sisa }));
+  let m = 0;
+  const done = [];
+  while (ds.some(d => d.bal > 0) && m < 600) {
+    m++;
+    let pool = extra;
+    ds.forEach(d => { if (d.bal > 0) { const pay = Math.min(d.bal, d.cicilan || 0); d.bal -= pay; pool += (d.cicilan || 0) - pay; } else pool += d.cicilan || 0; });
+    for (const d of ds) { if (pool <= 0) break; if (d.bal > 0) { const pay = Math.min(d.bal, pool); d.bal -= pay; pool -= pay; } }
+    ds.forEach(d => { if (d.bal <= 0 && !done.find(x => x.id === d.id)) done.push({ id: d.id, nama: d.nama, m }); });
+  }
+  return { months: m, done };
+}
+
+function renderStrategy() {
+  const body = document.getElementById('ctBody');
+  const debts = utangTotals().aktif.map(u => ({ id: u.id, nama: u.nama, sisa: u.total - u.dibayar, cicilan: u.cicilan || 0, bunga: u.bunga || 0 }));
+  if (debts.length < 1) { body.innerHTML = '<div class="panel-empty">Catat utang dulu (tombol + Tambah) untuk membandingkan urutan melunasi.</div>'; return; }
+  body.innerHTML = `<div class="form-group"><label for="stExtra">Tambahan setoran per bulan</label><div class="amount-wrap sm"><span>Rp</span><input type="text" id="stExtra" class="num money-input" inputmode="numeric" value="${formatMoneyInput(500000)}"/></div></div><div id="stOut"></div>`;
+  const el = document.getElementById('stExtra');
+  const run = () => {
+    const extra = parseMoney(el.value) || 0;
+    const snow = debts.slice().sort((a, b) => a.sisa - b.sisa);
+    const aval = debts.slice().sort((a, b) => b.bunga - a.bunga || a.sisa - b.sisa);
+    const base = payoffMonths(snow, 0), s = payoffMonths(snow, extra), a = payoffMonths(aval, extra);
+    const card = (title, sub, r) => `<div class="st-card"><b>${title}</b><small>${sub}</small><div class="st-m num">${r.months} bulan</div>
+      <ol>${r.done.map(x => `<li>${escapeHtml(x.nama)} <span>lunas bulan ke-${x.m}</span></li>`).join('')}</ol></div>`;
+    document.getElementById('stOut').innerHTML = `
+      <p class="pay-note">Tanpa tambahan: semua lunas dalam <b>${base.months} bulan</b>. Perkiraan dari sisa utang dan cicilan; cicilan yang selesai digulirkan ke utang berikutnya.</p>
+      <div class="st-grid">${card('❄️ Bola salju', 'sisa terkecil dulu, cepat terasa', s)}${card('🏔️ Longsoran', 'bunga tertinggi dulu, paling hemat', a)}</div>`;
+  };
+  el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); run(); });
+  run();
+}

@@ -115,6 +115,12 @@ progres impian (saldo rekening tujuan + aset yang ditandai untuk impian itu), in
 disimpan di Script Property `HARGA_JSON`. Cadangan R2 menyertakan `pengaturan-aplikasi.json` (zakat, rapat, harga;
 tanpa PIN/kunci).
 
+### Tab Utang & piutang
+Sisa utang & cicilan per bulan, rasio utang terhadap aset (sehat < 30%), daftar cicilan (persen lunas, perkiraan bulan
+lunas, jatuh tempo, tombol Bayar cicilan yang juga membuka form catat), piutang (dari Talangan), dan kalkulator utang:
+cicilan bunga flat vs efektif/anuitas (dengan setara bunga efektif dan jadwal cicilan), urutan melunasi bola salju vs
+longsoran, dan langkah melunasi. Utang disimpan di sheet `UTANG` (cache 10 menit) dan dikurangkan dari kekayaan bersih.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:
@@ -127,6 +133,7 @@ Dibuat otomatis oleh aplikasi saat pertama dipakai:
 | `TALANGAN` | ID, tanggal, untuk siapa, keterangan, nominal, status, tanggal diganti |
 | `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian (setiap perubahan data) |
 | `ASET` | ID, jenis (investasi/emas/valas), nama, rincian, jumlah, kadar, modal, nilai kini, tanggal, tujuan, milik |
+| `UTANG` | ID, nama, pemberi, total, cicilan, tgl jatuh tempo, mulai, dibayar, bunga, jenis bunga, pokok, atas nama |
 | `LOG_KINERJA` | Waktu, aksi, total ms, rincian langkah (sementara, untuk mencari bagian yang lambat) |
 
 ## Batas & kuota (perlu diingat)

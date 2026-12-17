@@ -22,6 +22,7 @@ const CONFIG = {
     JATAH: 'JATAH_POS',
     TALANGAN: 'TALANGAN',
     ASET: 'ASET',
+    UTANG: 'UTANG',
     LOG: 'LOG_AKTIVITAS'
   },
   CATATAN_START_ROW: 6,
@@ -45,7 +46,7 @@ const CONFIG = {
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
-    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga'],
+    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -307,6 +308,15 @@ function runWriteAction_(action, req) {
         break;
       case 'saveHarga':
         result = saveHarga(req.payload);
+        break;
+      case 'saveUtang':
+        result = saveUtang(req.payload);
+        break;
+      case 'deleteUtang':
+        result = deleteUtang(req.payload);
+        break;
+      case 'bayarUtang':
+        result = bayarUtang(req.payload);
         break;
     }
 
@@ -782,7 +792,8 @@ function getAppData(selectedPeriodeParam) {
       zakat: readZakat_(),
       rapat: readRapat_(),
       aset: (function () { const v = readAset_(ss); perf_('baca_aset'); return v; })(),
-      harga: readHarga_()
+      harga: readHarga_(),
+      utang: (function () { const v = readUtang_(ss); perf_('baca_utang'); return v; })()
     };
   } catch (err) {
     return {
@@ -2113,4 +2124,87 @@ function saveHarga(p) {
   };
   props_().setProperty(HARGA_KEY_, JSON.stringify(out));
   return getAppData(p && p.selectedPeriode);
+}
+
+
+// =====================================================================
+// UTANG & CICILAN (sheet UTANG, dibuat otomatis; dibaca lewat cache 10 menit).
+// Kolom: A ID | B Nama | C Pemberi | D Total (Rp) | E Cicilan (Rp) | F Tgl jatuh tempo
+//        G Mulai | H Dibayar (Rp) | I Bunga (% th) | J Jenis bunga | K Pokok (Rp) | L Dicatat Oleh
+// Piutang memakai TALANGAN.
+// =====================================================================
+const UTANG_HEADERS = ['ID', 'Nama', 'Pemberi', 'Total (Rp)', 'Cicilan (Rp)', 'Tgl jatuh tempo', 'Mulai', 'Dibayar (Rp)', 'Bunga (% th)', 'Jenis bunga', 'Pokok (Rp)', 'Dicatat Oleh'];
+const UTANG_CACHE_ = 'utang_rows_v1';
+
+function readUtang_(ss) {
+  const cache = CacheService.getScriptCache();
+  try { const hit = cache.get(UTANG_CACHE_); if (hit) return JSON.parse(hit); } catch (e) {}
+  const sh = ss.getSheetByName(CONFIG.SHEETS.UTANG);
+  const rows = (!sh || sh.getLastRow() < 2) ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 12).getValues()
+    .map(function (r) {
+      return {
+        id: String(r[0] || '').trim(), nama: String(r[1] || '').trim(), pemberi: String(r[2] || '').trim(),
+        total: toNumber_(r[3]), cicilan: toNumber_(r[4]), hari: toNumber_(r[5]), mulai: isoText_(r[6]),
+        dibayar: toNumber_(r[7]), bunga: toNumber_(r[8]), jenisBunga: String(r[9] || '').trim(), pokok: toNumber_(r[10]),
+        dicatatOleh: String(r[11] || '').trim()
+      };
+    })
+    .filter(function (u) { return u.id && u.nama; });
+  try { cache.put(UTANG_CACHE_, JSON.stringify(rows), 600); } catch (e) {}
+  return rows;
+}
+
+function utangSheet_() { return ensureSheet_(getSpreadsheet_(), CONFIG.SHEETS.UTANG, UTANG_HEADERS); }
+
+function saveUtang(p) {
+  const id = String((p && p.id) || '').trim();
+  const nama = String(p.nama || '').trim().slice(0, 120);
+  const total = toNumber_(p.total), cicilan = toNumber_(p.cicilan), dibayar = toNumber_(p.dibayar);
+  const hari = Math.round(toNumber_(p.hari));
+  const mulai = parseDateValue_(p.mulai);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID utang tidak valid.');
+  if (!nama) throw new Error('Isi nama utang.');
+  if (!(total > 0)) throw new Error('Isi total yang harus dibayar.');
+  if (cicilan < 0 || dibayar < 0) throw new Error('Angka tidak boleh negatif.');
+  if (dibayar > total) throw new Error('Yang sudah dibayar melebihi total utang.');
+  if (hari && (hari < 1 || hari > 31)) throw new Error('Tanggal jatuh tempo 1–31.');
+  if (!mulai) throw new Error('Tanggal mulai tidak valid.');
+  const sh = utangSheet_();
+  let row = findAsetRow_(sh, id);
+  if (row === -1) row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 3).setNumberFormat('@');
+  sh.getRange(row, 7, 1, 1).setNumberFormat('@');
+  sh.getRange(row, 10, 1, 1).setNumberFormat('@');
+  sh.getRange(row, 12, 1, 1).setNumberFormat('@');
+  sh.getRange(row, 4, 1, 2).setNumberFormat('"Rp"#,##0');
+  sh.getRange(row, 8, 1, 1).setNumberFormat('"Rp"#,##0');
+  sh.getRange(row, 1, 1, 12).setValues([[id, nama, String(p.pemberi || '').trim().slice(0, 80), total, cicilan, hari || '',
+    formatIsoDate_(mulai), dibayar, toNumber_(p.bunga) || '', String(p.jenisBunga || '').trim().slice(0, 20), toNumber_(p.pokok) || '', String(p.dicatatOleh || '').trim()]]);
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(UTANG_CACHE_);
+  return getAppData(p.selectedPeriode);
+}
+
+function deleteUtang(p) {
+  const sh = getSpreadsheet_().getSheetByName(CONFIG.SHEETS.UTANG);
+  const row = findAsetRow_(sh, String((p && p.id) || '').trim());
+  if (row !== -1) sh.deleteRow(row);
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(UTANG_CACHE_);
+  return getAppData(p && p.selectedPeriode);
+}
+
+// Tambah pembayaran (requestId mencegah tercatat dua kali saat dikirim ulang).
+function bayarUtang(p) {
+  const sh = getSpreadsheet_().getSheetByName(CONFIG.SHEETS.UTANG);
+  const row = findAsetRow_(sh, String((p && p.id) || '').trim());
+  if (row === -1) throw staleError_('Utang ini sudah dihapus dari perangkat lain. Data terbaru sudah dimuat ulang.');
+  const nominal = toNumber_(p.nominal);
+  if (!(nominal > 0)) throw new Error('Isi jumlah pembayaran.');
+  const total = toNumber_(sh.getRange(row, 4).getValue());
+  const dibayar = toNumber_(sh.getRange(row, 8).getValue());
+  sh.getRange(row, 8).setValue(Math.min(total, dibayar + nominal));
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(UTANG_CACHE_);
+  return getAppData(p.selectedPeriode);
 }
