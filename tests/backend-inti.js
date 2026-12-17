@@ -28,7 +28,7 @@ let props={APP_PIN:'1234'}; const cache={};
 const ctx={
   SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n],getName:()=>'Test'}),flush:()=>{},
     newDataValidation:()=>({requireValueInList(){return this},setAllowInvalid(){return this},build(){return{}}})},
-  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],getProperties:()=>Object.assign({},props)})},
   CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>{cache[k]=v},remove:k=>{delete cache[k]}})},
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
   Utilities:{sleep:()=>{},DigestAlgorithm:{MD5:'md5'},Charset:{UTF_8:'utf8'},

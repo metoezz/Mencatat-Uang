@@ -16,6 +16,7 @@ const SUITES = [
   { file: 'backend-target-tagihan-pin.js' },
   { file: 'backend-jatah.js' },
   { file: 'backend-jendela-data.js' },
+  { file: 'backend-kinerja.js' },
   { file: 'backend-talangan.js' },
   { file: 'backend-akun-google.js' },
   { file: 'backend-cadangan-r2.js' },

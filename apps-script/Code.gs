@@ -51,6 +51,8 @@ const CONFIG = {
   // Alamat utama aplikasi (Cloudflare). Cadangan: https://metoezz.github.io/Mencatat-Uang/
   APP_URL: 'https://mencatat-uang.rahmatisnaini55.workers.dev/',
   SESSION_DAYS: 180,
+  // Catat lama tiap langkah server ke sheet LOG_KINERJA sampai tanggal ini (lalu berhenti sendiri).
+  PERF_LOG_UNTIL: '2026-12-24',
   // Berapa lama (detik) requestId diingat untuk mencegah transaksi tercatat ganda.
   REQUEST_ID_TTL: 6 * 60 * 60
 };
@@ -65,7 +67,7 @@ function jsonResponse_(obj) {
 }
 
 function getAppPin_() {
-  const pin = PropertiesService.getScriptProperties().getProperty('APP_PIN');
+  const pin = props_().getProperty('APP_PIN');
   if (!pin || !String(pin).trim()) {
     throw new Error('PIN server belum diatur. Tambahkan Script Property "APP_PIN" di Project Settings Apps Script.');
   }
@@ -89,11 +91,41 @@ function staleError_(msg) {
 /**
  * Pemroses utama request API (dipakai bersama oleh doGet dan doPost)
  */
+// ---------- Pengukur waktu per langkah (untuk mencari bagian yang lambat) ----------
+var PERF_ = null;
+var PROPS_CACHE_ = null;
+function perfStart_() { PERF_ = { t0: Date.now(), last: Date.now(), steps: [] }; PROPS_CACHE_ = null; }
+function perf_(label) {
+  if (!PERF_) return;
+  const now = Date.now();
+  PERF_.steps.push(label + ' ' + (now - PERF_.last));
+  PERF_.last = now;
+}
+function perfSummary_() { return PERF_ ? PERF_.steps.join(' | ') : ''; }
+
 function handleApiRequest_(rawBody) {
+  perfStart_();
   const startedAt = Date.now();
   const result = handleApiRequestInner_(rawBody);
-  if (result && typeof result === 'object') result.serverMs = Date.now() - startedAt;
+  const total = Date.now() - startedAt;
+  if (result && typeof result === 'object') {
+    result.serverMs = total;
+    result.serverTiming = perfSummary_();
+  }
+  try { perfLog_(rawBody, result, total); } catch (e) {}
+  PERF_ = null;
+  PROPS_CACHE_ = null;
   return result;
+}
+
+function perfLog_(rawBody, result, total) {
+  if (!CONFIG.PERF_LOG_UNTIL || formatIsoDate_(new Date()) > CONFIG.PERF_LOG_UNTIL) return;
+  let action = '';
+  try { action = String(JSON.parse(rawBody || '{}').action || ''); } catch (e) {}
+  if (action === 'authConfig') return;
+  const sh = ensureSheet_(getSpreadsheet_(), 'LOG_KINERJA', ['Waktu', 'Aksi', 'Total (ms)', 'Rincian langkah (ms)', 'Baris catatan']);
+  const info = result && result.transaksiInfo;
+  sh.appendRow([new Date(), action, total, perfSummary_(), info ? info.terpakai : '']);
 }
 
 function handleApiRequestInner_(rawBody) {
@@ -101,6 +133,7 @@ function handleApiRequestInner_(rawBody) {
   try {
     req = JSON.parse(rawBody || '{}');
 
+    perf_('mulai');
     const earlyAction = String(req.action || '').trim();
     if (earlyAction === 'authConfig') return authConfig_();
     if (earlyAction === 'login') return loginGoogle_(req.idToken);
@@ -147,6 +180,7 @@ function handleApiRequestInner_(rawBody) {
     }
 
     const action = String(req.action || '').trim();
+    perf_('cek_akses');
 
     if (action === 'getAppData') {
       const data = getAppData(req.selectedPeriode || null);
@@ -190,6 +224,7 @@ function runWriteAction_(action, req) {
   if (!lock.tryLock(20000)) {
     throw new Error('Server sedang sibuk memproses data lain. Silakan coba lagi sebentar.');
   }
+  perf_('kunci');
   try {
     const cache = CacheService.getScriptCache();
     const requestId = sanitizeRequestId_(req.requestId);
@@ -251,6 +286,7 @@ function runWriteAction_(action, req) {
 
     if (result && result.ok) {
       try { logActivity_(user, action, req); } catch (e) {}
+      perf_('log');
       if (user) result.me = user;
     }
     if (cacheKey && result && result.ok) {
@@ -453,7 +489,7 @@ function resolveTransactionRow_(catSheet, rowNum, fp) {
   if (!fp) {
     throw new Error('Halaman aplikasi masih versi lama. Muat ulang halaman (refresh), lalu coba lagi.');
   }
-  const lastRow = Math.min(catSheet.getLastRow(), CONFIG.CATATAN_MAX_ROW);
+  const lastRow = lastCatatanRow_(catSheet);
   if (lastRow < CONFIG.CATATAN_START_ROW) throw staleError_();
 
   const row = parseInt(rowNum, 10);
@@ -499,8 +535,11 @@ function getAppData(selectedPeriodeParam) {
       throw new Error('Struktur sheet tidak lengkap. Pastikan sheet DASHBOARD_RINGKASAN, SALDO_REKENING, ANGGARAN_GAJIAN, dan CATATAN_HARIAN tersedia.');
     }
 
-    const i3Raw = dashSheet.getRange('I3').getValue();
-    const i3Disp = dashSheet.getRange('I3').getDisplayValue().trim();
+    perf_('buka_sheet');
+    const i3Range = dashSheet.getRange('I3');
+    const i3Raw = i3Range.getValue();
+    const i3Disp = i3Range.getDisplayValue().trim();
+    perf_('baca_periode_aktif');
     const i3Date = parseDateValue_(i3Raw);
     const activePeriodeSheet = i3Date
       ? (CONFIG.MONTH_NAMES_ID[i3Date.getMonth()] + ' ' + i3Date.getFullYear())
@@ -583,9 +622,10 @@ function getAppData(selectedPeriodeParam) {
       });
     });
 
-    const lastRow = catSheet.getLastRow();
-    const scanLimit = Math.min(Math.max(lastRow, CONFIG.CATATAN_START_ROW), CONFIG.CATATAN_MAX_ROW);
-    const numRows = scanLimit - CONFIG.CATATAN_START_ROW + 1;
+    perf_('baca_rekening_anggaran');
+    const lastRow = lastCatatanRow_(catSheet);
+    perf_('cari_baris_terakhir');
+    const numRows = lastRow - CONFIG.CATATAN_START_ROW + 1;
     const transactions = [];
     const periodeSet = {};
     periodeSet[activePeriodeSheet] = true;
@@ -628,8 +668,17 @@ function getAppData(selectedPeriodeParam) {
       }
     }
 
+    perf_('baca_catatan');
     try {
-      const dv = dashSheet.getRange('I3').getDataValidation();
+      // Daftar periode di dropdown I3 jarang berubah: simpan 6 jam di cache.
+      const cache = CacheService.getScriptCache();
+      const cachedDv = cache.get('i3_periodes');
+      if (cachedDv) {
+        JSON.parse(cachedDv).forEach(function (label) { periodeSet[label] = true; });
+        throw 'cached';
+      }
+      const dvLabels = [];
+      const dv = i3Range.getDataValidation();
       if (dv) {
         const vals = dv.getCriteriaValues()[0];
         if (Array.isArray(vals)) {
@@ -640,11 +689,13 @@ function getAppData(selectedPeriodeParam) {
             const label = d
               ? CONFIG.MONTH_NAMES_ID[d.getMonth()] + ' ' + d.getFullYear()
               : String(v || '').trim();
-            if (label && periodeSortKey_(label) > 0) periodeSet[label] = true;
+            if (label && periodeSortKey_(label) > 0) { periodeSet[label] = true; dvLabels.push(label); }
           });
         }
       }
+      cache.put('i3_periodes', JSON.stringify(dvLabels), 21600);
     } catch (e) {}
+    perf_('baca_dropdown');
 
     const periodes = Object.keys(periodeSet)
       .filter(function (p) { return p !== '' && periodeSortKey_(p) > 0; })
@@ -655,6 +706,7 @@ function getAppData(selectedPeriodeParam) {
       : activePeriodeSheet;
 
     const dashboard = computeDashboard_(selectedPeriode, transactions, budgetItems, totalAkumulasiTabungan, totalSeluruhRekening);
+    perf_('hitung');
     const posOptions = buildPosOptions_(budgetItems);
 
     // Kirim hanya jendela periode terbaru + periode yang dipilih + transaksi bertanggal aneh
@@ -694,10 +746,10 @@ function getAppData(selectedPeriodeParam) {
         persenTerpakai: Math.round(transactions.length / capacity * 1000) / 10
       },
       dashboard: dashboard,
-      targets: readTargets_(ss),
-      reminders: readReminders_(ss),
-      jatah: readJatah_(ss),
-      talangan: readTalangan_(ss),
+      targets: (function () { const v = readTargets_(ss); perf_('baca_target'); return v; })(),
+      reminders: (function () { const v = readReminders_(ss); perf_('baca_pengingat'); return v; })(),
+      jatah: (function () { const v = readJatah_(ss); perf_('baca_jatah'); return v; })(),
+      talangan: (function () { const v = readTalangan_(ss); perf_('baca_talangan'); return v; })(),
       cadangan: backupInfo_()
     };
   } catch (err) {
@@ -924,22 +976,35 @@ function resolveTipeAndKantongWriteMode_(pos, tipe, kantong, posToKantongMap) {
   };
 }
 
-function findFirstEmptyCatatanRow_(catSheet) {
+// Kolom C, D, E, L di CATATAN_HARIAN berisi rumus sampai ribuan baris, jadi getLastRow()
+// selalu besar. Baris terakhir yang benar-benar berisi data dicari dari kolom B (tanggal)
+// dan J (nominal) saja: jauh lebih sedikit sel yang dibaca.
+function catatanBJ_(catSheet) {
   const maxCheck = Math.min(catSheet.getMaxRows(), CONFIG.CATATAN_MAX_ROW);
-  const lastUsed = Math.min(catSheet.getLastRow(), maxCheck);
-  // Baris setelah baris terakhir yang terisi pasti kosong: tidak perlu dipindai.
-  if (lastUsed < CONFIG.CATATAN_START_ROW) return CONFIG.CATATAN_START_ROW;
-  const count = lastUsed - CONFIG.CATATAN_START_ROW + 1;
-  const colBVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, count, 1).getValues();
-  const colJVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 10, count, 1).getValues();
-  for (let i = 0; i < count; i++) {
-    const bEmpty = colBVals[i][0] === '' || colBVals[i][0] === null;
-    const jEmpty = colJVals[i][0] === '' || colJVals[i][0] === null;
-    if (bEmpty && jEmpty) {
-      return CONFIG.CATATAN_START_ROW + i;
-    }
+  const count = Math.max(0, maxCheck - CONFIG.CATATAN_START_ROW + 1);
+  if (!count) return { b: [], j: [], last: CONFIG.CATATAN_START_ROW - 1, maxCheck: maxCheck };
+  const b = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, count, 1).getValues();
+  const j = catSheet.getRange(CONFIG.CATATAN_START_ROW, 10, count, 1).getValues();
+  let last = CONFIG.CATATAN_START_ROW - 1;
+  for (let i = count - 1; i >= 0; i--) {
+    const hasB = b[i][0] !== '' && b[i][0] !== null;
+    const hasJ = j[i][0] !== '' && j[i][0] !== null && toNumber_(j[i][0]) !== 0;
+    if (hasB || hasJ) { last = CONFIG.CATATAN_START_ROW + i; break; }
   }
-  if (lastUsed < maxCheck) return lastUsed + 1;
+  return { b: b, j: j, last: last, maxCheck: maxCheck };
+}
+
+function lastCatatanRow_(catSheet) { return catatanBJ_(catSheet).last; }
+
+function findFirstEmptyCatatanRow_(catSheet) {
+  const bj = catatanBJ_(catSheet);
+  // Isi celah (baris kosong di tengah) dulu, kalau ada.
+  for (let i = 0; i <= bj.last - CONFIG.CATATAN_START_ROW; i++) {
+    const bEmpty = bj.b[i][0] === '' || bj.b[i][0] === null;
+    const jEmpty = bj.j[i][0] === '' || bj.j[i][0] === null;
+    if (bEmpty && jEmpty) return CONFIG.CATATAN_START_ROW + i;
+  }
+  if (bj.last < bj.maxCheck) return bj.last + 1;
   throw new Error('Tidak ditemukan baris kosong di CATATAN_HARIAN (maksimal ' + CONFIG.CATATAN_MAX_ROW + ' baris).');
 }
 
@@ -965,10 +1030,14 @@ function addTransaction(payload) {
   const angSheet = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
   const posToKantongMap = getPosToKantongMap_(angSheet);
 
+  perf_('siapkan');
   const row = findFirstEmptyCatatanRow_(catSheet);
+  perf_('cari_baris_kosong');
   writeTransactionRow_(catSheet, row, payload, posToKantongMap);
+  perf_('tulis');
 
   SpreadsheetApp.flush();
+  perf_('simpan_dan_hitung_rumus');
   const dateObj = parseDateValue_(payload.tanggal);
   const targetPeriode = payload.selectedPeriode || computePeriodeBuku_(dateObj);
   return getAppData(targetPeriode);
@@ -1059,20 +1128,7 @@ function deleteTransaction(rowNum, fp, selectedPeriode) {
 
   const row = resolveTransactionRow_(catSheet, rowNum, fp);
 
-  const lastSheetRow = Math.min(catSheet.getLastRow(), CONFIG.CATATAN_MAX_ROW);
-  let lastDataRow = CONFIG.CATATAN_START_ROW - 1;
-  if (lastSheetRow >= CONFIG.CATATAN_START_ROW) {
-    const checkVals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, lastSheetRow - CONFIG.CATATAN_START_ROW + 1, 9).getValues();
-    for (let i = checkVals.length - 1; i >= 0; i--) {
-      const b = checkVals[i][0];
-      const g = checkVals[i][5];
-      const j = checkVals[i][8];
-      if ((b !== '' && b !== null) || String(g || '').trim() !== '' || (j !== '' && j !== null && toNumber_(j) !== 0)) {
-        lastDataRow = CONFIG.CATATAN_START_ROW + i;
-        break;
-      }
-    }
-  }
+  const lastDataRow = lastCatatanRow_(catSheet);
 
   if (row > lastDataRow) throw staleError_();
 
@@ -1450,7 +1506,19 @@ function deleteTalangan(p) {
 // Setelah Code.gs ini terpasang, jalankan sekali fungsi izinkanLoginGoogle
 // dari editor untuk memberi izin akses verifikasi Google.
 // =====================================================================
-function props_() { return PropertiesService.getScriptProperties(); }
+function props_() {
+  const real = PropertiesService.getScriptProperties();
+  // Cache hanya selama satu permintaan aplikasi (PERF_ aktif). Pemicu & fungsi editor membaca langsung.
+  if (!PERF_) return real;
+  if (!PROPS_CACHE_) PROPS_CACHE_ = real.getProperties();
+  const cache = PROPS_CACHE_;
+  return {
+    getProperty: function (k) { return Object.prototype.hasOwnProperty.call(cache, k) ? cache[k] : null; },
+    getProperties: function () { return Object.assign({}, cache); },
+    setProperty: function (k, v) { real.setProperty(k, v); cache[k] = String(v); return this; },
+    deleteProperty: function (k) { real.deleteProperty(k); delete cache[k]; return this; }
+  };
+}
 
 function accountMap_() {
   const raw = String(props_().getProperty('AKUN') || '');
@@ -1759,6 +1827,7 @@ function kirimRingkasanBulanan() {
 }
 
 function setSheetActivePeriode(periodeStr) {
+  try { CacheService.getScriptCache().remove('i3_periodes'); } catch (e) {}
   const d = periodeToDate_(periodeStr);
   if (!d) throw new Error('Format periode tidak valid: ' + periodeStr);
 
