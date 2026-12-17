@@ -44,7 +44,7 @@ const CONFIG = {
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
-    'saveTalangan', 'settleTalangan', 'deleteTalangan'],
+    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -291,6 +291,9 @@ function runWriteAction_(action, req) {
         break;
       case 'deleteTalangan':
         result = deleteTalangan(req.payload);
+        break;
+      case 'saveZakat':
+        result = saveZakat(req.payload);
         break;
     }
 
@@ -762,7 +765,8 @@ function getAppData(selectedPeriodeParam) {
       reminders: (function () { const v = readReminders_(ss); perf_('baca_pengingat'); return v; })(),
       jatah: (function () { const v = readJatah_(ss); perf_('baca_jatah'); return v; })(),
       talangan: (function () { const v = readTalangan_(ss); perf_('baca_talangan'); return v; })(),
-      cadangan: backupInfo_()
+      cadangan: backupInfo_(),
+      zakat: readZakat_()
     };
   } catch (err) {
     return {
@@ -1878,4 +1882,53 @@ function setSheetActivePeriode(periodeStr) {
 
   SpreadsheetApp.flush();
   return getAppData(periodeStr);
+}
+
+
+// =====================================================================
+// ZAKAT MAAL: pengaturan bersama Suami & Istri (harga emas, emas, harta lain,
+// utang, awal haul). Disimpan di Script Properties (sudah dibaca di setiap
+// permintaan), jadi tidak menambah waktu muat. Saldo rekening & talangan
+// diambil dari data aplikasi; perhitungannya di aplikasi.
+// =====================================================================
+const ZAKAT_KEY_ = 'ZAKAT_JSON';
+const ZAKAT_PERAN_ = ['Suami', 'Istri'];
+
+function readZakat_() {
+  try {
+    const raw = props_().getProperty(ZAKAT_KEY_);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveZakat(p) {
+  if (!p) throw new Error('Data zakat kosong.');
+  const num = function (v, label) {
+    const n = toNumber_(v);
+    if (n < 0 || !isFinite(n)) throw new Error(label + ' tidak boleh negatif.');
+    return n;
+  };
+  const out = {
+    hargaEmas: num(p.hargaEmas, 'Harga emas'),
+    bagiBersama: Math.max(0, Math.min(100, Math.round(toNumber_(p.bagiBersama === undefined ? 50 : p.bagiBersama)))),
+    piutang: p.piutang !== false,
+    orang: {},
+    diubah: formatIsoDate_(new Date())
+  };
+  ZAKAT_PERAN_.forEach(function (peran) {
+    const o = (p.orang && p.orang[peran]) || {};
+    let haul = String(o.haulMulai || '').trim();
+    if (haul && !/^\d{4}-\d{2}-\d{2}$/.test(haul)) throw new Error('Tanggal awal haul ' + peran + ' tidak valid.');
+    out.orang[peran] = {
+      emasGram: num(o.emasGram, 'Emas ' + peran),
+      hartaLain: num(o.hartaLain, 'Harta lain ' + peran),
+      utang: num(o.utang, 'Utang ' + peran),
+      haulMulai: haul,
+      dibayar: /^\d{4}-\d{2}-\d{2}$/.test(String(o.dibayar || '')) ? String(o.dibayar) : ''
+    };
+  });
+  props_().setProperty(ZAKAT_KEY_, JSON.stringify(out));
+  return getAppData(p.selectedPeriode);
 }

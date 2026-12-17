@@ -79,6 +79,12 @@ HP / browser ──► Cloudflare Workers (utama) / GitHub Pages (cadangan): ind
 | `pasangCadanganMingguan` / `hentikanCadanganMingguan` | Mengaktifkan / mematikan cadangan R2 tiap Minggu 02.00 WIB (langsung membuat cadangan pertama) |
 | `cadangkanKeR2` | Membuat cadangan sekarang |
 
+### Zakat maal
+Menu ⋮ → **Zakat maal**. Harta Suami & Istri dihitung terpisah: rekening milik masing-masing + bagian rekening
+Bersama (default 50%) + talangan belum diganti + emas + harta lain − utang jatuh tempo. Nishab 85 gram emas
+(harga per gram diisi sendiri), kadar 2,5%, haul 354 hari. Pengaturannya disimpan di Script Property `ZAKAT_JSON`
+(bukan sheet), jadi tidak menambah waktu muat.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

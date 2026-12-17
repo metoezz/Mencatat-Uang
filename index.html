@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261217c" />
+  <link rel="stylesheet" href="css/app.css?v=20261217d" />
 </head>
 <body>
 
@@ -98,6 +98,7 @@
               <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
               <button id="btnCek" class="menu-item" type="button"><i data-icon="shield-check"></i> Periksa data <span class="menu-badge hidden" id="cekBadge"></span></button>
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
+              <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
@@ -115,6 +116,7 @@
       <section id="tab-dashboard">
         <div id="heroBox"></div>
         <div id="statusBox"></div>
+        <div id="zakatBox"></div>
         <div id="paydayBox"></div>
         <div id="billBox"></div>
         <div id="jatahBox"></div>
@@ -432,6 +434,42 @@
         <button type="button" class="btn btn-secondary" onclick="closeModal('calcModal')">Batal</button>
         <button type="button" id="btnCalcUse" class="btn btn-primary">Jadikan target</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ZAKAT MAAL -->
+  <div id="zakatModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Zakat Maal</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('zakatModal')">✕</button>
+      </div>
+      <form id="zakatForm">
+        <div class="form-group">
+          <label for="zkHarga">Harga emas murni per gram hari ini</label>
+          <div class="amount-wrap"><span>Rp</span><input type="text" id="zkHarga" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div>
+          <p class="pay-note" id="zkNishab">Nishab = 85 gram emas</p>
+        </div>
+        <div class="segmented zk-seg">
+          <button type="button" class="seg-btn" data-zk="Suami">Suami</button>
+          <button type="button" class="seg-btn" data-zk="Istri">Istri</button>
+        </div>
+        <div id="zkPerson"></div>
+        <details class="zk-more">
+          <summary>Pengaturan perhitungan</summary>
+          <div class="form-group" style="margin-top:10px">
+            <label for="zkBagi">Bagian Suami dari rekening Bersama (%)</label>
+            <input type="number" id="zkBagi" class="input num" inputmode="numeric" min="0" max="100" value="50" />
+          </div>
+          <label class="check-row"><input type="checkbox" id="zkPiutang" checked /> Hitung talangan yang belum diganti sebagai piutang</label>
+        </details>
+        <p class="pay-note">Alat bantu hitung: kadar 2,5%, nishab 85 gram emas, haul 1 tahun hijriah (354 hari). Harta Suami dan Istri dihitung terpisah karena zakatnya kewajiban masing-masing. Untuk kepastian, konsultasikan dengan ustadz atau lembaga amil zakat.</p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('zakatModal')">Tutup</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -776,6 +814,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261217c"></script>
+  <script src="js/app.js?v=20261217d"></script>
 </body>
 </html>

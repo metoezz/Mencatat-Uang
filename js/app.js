@@ -43,6 +43,7 @@ const ICONS = {
   'frown': "<circle cx='12' cy='12' r='10'/><path d='M16 16s-1.5-2-4-2-4 2-4 2'/><line x1='9' x2='9.01' y1='9' y2='9'/><line x1='15' x2='15.01' y1='9' y2='9'/>",
   'calculator': "<rect width='16' height='20' x='4' y='2' rx='2'/><line x1='8' x2='16' y1='6' y2='6'/><line x1='16' x2='16' y1='14' y2='18'/><path d='M16 10h.01'/><path d='M12 10h.01'/><path d='M8 10h.01'/><path d='M12 14h.01'/><path d='M8 14h.01'/><path d='M12 18h.01'/><path d='M8 18h.01'/>",
   'message-circle': "<path d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/>",
+  'moon': "<path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/>",
   'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
 };
 
@@ -2213,6 +2214,7 @@ function renderData() {
   renderBackupNote();
   renderRecapBanner();
   renderStatus();
+  renderZakatBox();
   renderInsights();
   renderQuickAdd();
   renderCompare();
@@ -3505,4 +3507,203 @@ document.getElementById('btnCalcUse').addEventListener('click', () => {
   setMoney('tgNominal', r.target);
   document.getElementById('tgTenggat').value = r.tenggat;
   showToast(`Sisihkan ${formatRp(r.perBulan)}/bulan. Pilih rekeningnya, lalu Simpan.`);
+});
+
+
+// =====================================================================
+// ZAKAT MAAL (Suami & Istri dihitung terpisah)
+// Nishab 85 gram emas, kadar 2,5%, haul 1 tahun hijriah (354 hari).
+// Harta: saldo rekening milik masing-masing + bagian rekening Bersama +
+// talangan yang belum diganti (piutang) + emas + harta lain − utang jatuh tempo.
+// =====================================================================
+const ZAKAT_NISHAB_GRAM = 85;
+const ZAKAT_RATE = 0.025;
+const HAUL_DAYS = 354;
+const ZAKAT_PERAN = ['Suami', 'Istri'];
+let zakatDraft = null;
+let zakatPeran = 'Istri';
+
+function zakatDefaults() {
+  const o = () => ({ emasGram: 0, hartaLain: 0, utang: 0, haulMulai: '', dibayar: '' });
+  return { hargaEmas: 0, bagiBersama: 50, piutang: true, orang: { Suami: o(), Istri: o() } };
+}
+function zakatSettings() {
+  const base = zakatDefaults();
+  const z = appState && appState.zakat;
+  if (!z) return base;
+  const out = Object.assign(base, JSON.parse(JSON.stringify(z)));
+  ZAKAT_PERAN.forEach(p => { out.orang[p] = Object.assign(zakatDefaults().orang[p], (z.orang || {})[p] || {}); });
+  return out;
+}
+function isoOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function addDaysIso(iso, n) { const d = dateFromIso(iso); d.setDate(d.getDate() + n); return isoOf(d); }
+
+function zakatFor(peran, z) {
+  const accs = (appState && appState.accounts) || [];
+  const own = accs.filter(a => a.pemilik === peran);
+  const shared = accs.filter(a => /bersama/i.test(a.pemilik || ''));
+  const share = (peran === 'Suami' ? z.bagiBersama : 100 - z.bagiBersama) / 100;
+  const kas = own.reduce((t, a) => t + Math.max(0, a.saldoAkhir || 0), 0);
+  const bersama = Math.round(shared.reduce((t, a) => t + Math.max(0, a.saldoAkhir || 0), 0) * share);
+  const piutang = z.piutang ? ((appState && appState.talangan) || [])
+    .filter(t => t.status !== 'Lunas' && t.dicatatOleh === peran).reduce((t, x) => t + (x.nominal || 0), 0) : 0;
+  const o = z.orang[peran];
+  const emas = Math.round((o.emasGram || 0) * (z.hargaEmas || 0));
+  const bersih = kas + bersama + piutang + emas + (o.hartaLain || 0) - (o.utang || 0);
+  const nishab = ZAKAT_NISHAB_GRAM * (z.hargaEmas || 0);
+  const capai = nishab > 0 && bersih >= nishab;
+  const today = isoOf(startOfToday());
+  const jatuh = o.haulMulai ? addDaysIso(o.haulMulai, HAUL_DAYS) : '';
+  const sisaHari = jatuh ? Math.round((dateFromIso(jatuh) - startOfToday()) / DAY_MS) : null;
+  const sudahBayar = Boolean(o.dibayar && jatuh && o.dibayar >= jatuh);
+  return {
+    peran, own, shared, share, kas, bersama, piutang, emas, bersih, nishab, capai,
+    zakat: capai ? Math.round(bersih * ZAKAT_RATE) : 0,
+    haulMulai: o.haulMulai, jatuh, sisaHari, wajib: capai && jatuh && today >= jatuh && !sudahBayar
+  };
+}
+
+// Pengingat di Beranda: 30 hari menjelang haul, atau sudah jatuh tempo.
+function renderZakatBox() {
+  const box = document.getElementById('zakatBox');
+  if (!box) return;
+  const z = zakatSettings();
+  if (!(z.hargaEmas > 0)) { box.innerHTML = ''; return; }
+  const items = ZAKAT_PERAN.map(p => zakatFor(p, z)).filter(r => r.capai && r.jatuh && r.sisaHari !== null && r.sisaHari <= 30);
+  if (!items.length) { box.innerHTML = ''; return; }
+  const r = items[0];
+  const kapan = r.sisaHari <= 0 ? 'sudah jatuh tempo' : `jatuh tempo ${fmtTgl(dateFromIso(r.jatuh))} (${r.sisaHari} hari lagi)`;
+  box.innerHTML = `
+    <button type="button" class="promo zakat-promo" onclick="openZakat('${r.peran}')">
+      ${icon('moon')}
+      <div>
+        <div class="promo-title">Zakat maal ${r.peran} ${kapan}</div>
+        <div class="promo-sub num">Perkiraan ${formatRp(r.zakat)}${items.length > 1 ? ` · juga ${items[1].peran}` : ''}</div>
+      </div>
+      <span class="go">Lihat</span>
+    </button>`;
+}
+
+function openZakat(peran) {
+  zakatDraft = zakatSettings();
+  if (peran) zakatPeran = peran;
+  else if (getMe() && getMe().peran) zakatPeran = getMe().peran;
+  document.getElementById('menuPanel').classList.add('hidden');
+  setMoney('zkHarga', zakatDraft.hargaEmas);
+  document.getElementById('zkBagi').value = zakatDraft.bagiBersama;
+  document.getElementById('zkPiutang').checked = zakatDraft.piutang;
+  renderZakatPerson();
+  document.getElementById('zakatModal').classList.add('open');
+}
+
+function zkReadCommon() {
+  zakatDraft.hargaEmas = getMoney('zkHarga');
+  zakatDraft.bagiBersama = Math.max(0, Math.min(100, parseInt(document.getElementById('zkBagi').value, 10) || 0));
+  zakatDraft.piutang = document.getElementById('zkPiutang').checked;
+}
+function zkReadPerson() {
+  const o = zakatDraft.orang[zakatPeran];
+  if (!document.getElementById('zkEmas')) return;
+  o.emasGram = parseFloat(String(document.getElementById('zkEmas').value).replace(',', '.')) || 0;
+  o.hartaLain = getMoney('zkLain');
+  o.utang = getMoney('zkUtang');
+  o.haulMulai = document.getElementById('zkHaul').value || '';
+}
+
+function renderZakatPerson() {
+  document.querySelectorAll('[data-zk]').forEach(b => b.classList.toggle('active', b.dataset.zk === zakatPeran));
+  const o = zakatDraft.orang[zakatPeran];
+  document.getElementById('zkPerson').innerHTML = `
+    <div class="form-grid">
+      <div class="form-group"><label for="zkEmas">Emas (gram)</label>
+        <input type="number" id="zkEmas" class="input num" inputmode="decimal" min="0" step="0.01" value="${o.emasGram || ''}" placeholder="0" /></div>
+      <div class="form-group"><label for="zkHaul">Awal haul</label>
+        <input type="date" id="zkHaul" class="input" value="${o.haulMulai || ''}" /></div>
+      <div class="form-group full"><label for="zkLain">Harta lain (investasi, piutang lain, uang di luar aplikasi)</label>
+        <div class="amount-wrap"><span>Rp</span><input type="text" id="zkLain" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" value="${o.hartaLain ? formatMoneyInput(o.hartaLain) : ''}" /></div></div>
+      <div class="form-group full"><label for="zkUtang">Utang yang jatuh tempo (dikurangkan)</label>
+        <div class="amount-wrap"><span>Rp</span><input type="text" id="zkUtang" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" value="${o.utang ? formatMoneyInput(o.utang) : ''}" /></div></div>
+    </div>
+    <div id="zkSum" class="calc-result"></div>`;
+  document.querySelectorAll('#zkPerson .money-input').forEach(el => {
+    el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); });
+  });
+  document.querySelectorAll('#zkPerson input').forEach(el => el.addEventListener('input', updateZakatSum));
+  document.getElementById('zkHaul').addEventListener('change', updateZakatSum);
+  updateZakatSum();
+}
+
+function updateZakatSum() {
+  zkReadCommon();
+  zkReadPerson();
+  const r = zakatFor(zakatPeran, zakatDraft);
+  const row = (label, val, cls) => `<div class="calc-row${cls ? ' ' + cls : ''}"><span>${label}</span><strong class="num">${val}</strong></div>`;
+  let html =
+    row(`Rekening milik ${r.peran} (${r.own.length})`, formatRp(r.kas)) +
+    (r.shared.length ? row(`Bagian rekening Bersama (${Math.round(r.share * 100)}%)`, formatRp(r.bersama)) : '') +
+    (zakatDraft.piutang ? row('Talangan belum diganti', formatRp(r.piutang)) : '') +
+    (r.emas ? row('Emas', formatRp(r.emas)) : '') +
+    (zakatDraft.orang[zakatPeran].hartaLain ? row('Harta lain', formatRp(zakatDraft.orang[zakatPeran].hartaLain)) : '') +
+    (zakatDraft.orang[zakatPeran].utang ? row('Utang jatuh tempo', '−' + formatRp(zakatDraft.orang[zakatPeran].utang)) : '') +
+    `<div class="calc-big"><span>Harta bersih ${r.peran}</span><strong class="num">${formatRp(r.bersih)}</strong></div>`;
+  let st = '', action = '';
+  if (!(zakatDraft.hargaEmas > 0)) {
+    st = 'Isi harga emas per gram dulu untuk menghitung nishab.';
+  } else if (!r.capai) {
+    st = `<strong>Belum mencapai nishab</strong> (${formatRp(r.nishab)}). Kurang ${formatRp(r.nishab - r.bersih)}. Belum wajib zakat maal.`;
+    if (r.haulMulai) st += '<br>Awal haul sudah diisi, tetapi harta sedang di bawah nishab. Ulama berbeda pendapat apakah haul terputus; ikuti pendapat yang Anda pegang (kosongkan tanggal bila dihitung ulang).';
+  } else if (!r.haulMulai) {
+    st = `<strong>Sudah mencapai nishab</strong> (${formatRp(r.nishab)}). Isi <em>Awal haul</em>: tanggal harta pertama kali mencapai nishab.`;
+    action = `<button type="button" class="btn btn-secondary btn-sm" onclick="zkHaulToday()">Mulai haul hari ini</button>`;
+  } else if (r.wajib) {
+    st = `<strong>Sudah haul</strong> sejak ${fmtTglLong(r.jatuh)}. Zakat maal ${r.peran}: <strong class="num">${formatRp(r.zakat)}</strong> (2,5% dari harta bersih).`;
+    action = `<button type="button" class="btn btn-primary btn-sm" onclick="zkPaid()">Tandai sudah dibayar &amp; catat</button>`;
+  } else {
+    const paid = zakatDraft.orang[zakatPeran].dibayar;
+    st = `<strong>Sudah mencapai nishab.</strong> Haul jatuh tempo <strong>${fmtTglLong(r.jatuh)}</strong> (${r.sisaHari} hari lagi). Perkiraan zakat saat itu: <strong class="num">${formatRp(r.zakat)}</strong>.` +
+      (paid ? `<br>Pembayaran terakhir dicatat ${fmtTglLong(paid)}.` : '');
+  }
+  html += `<div class="zk-status ${r.wajib ? 'due' : (r.capai ? 'ok' : '')}">${st}${action ? `<div class="zk-act">${action}</div>` : ''}</div>`;
+  document.getElementById('zkSum').innerHTML = html;
+  document.getElementById('zkNishab').textContent = zakatDraft.hargaEmas > 0
+    ? `Nishab = 85 gram × ${formatRp(zakatDraft.hargaEmas)} = ${formatRp(ZAKAT_NISHAB_GRAM * zakatDraft.hargaEmas)}`
+    : 'Nishab = 85 gram emas';
+}
+
+function fmtTglLong(iso) { const d = dateFromIso(iso); return d.getDate() + ' ' + MONTHS_ID[d.getMonth()] + ' ' + d.getFullYear(); }
+
+function zkHaulToday() {
+  document.getElementById('zkHaul').value = isoOf(startOfToday());
+  updateZakatSum();
+}
+
+// Setelah dibayar: haul berikutnya dimulai dari tanggal jatuh tempo, lalu buka form catat.
+async function zkPaid() {
+  zkReadCommon(); zkReadPerson();
+  const r = zakatFor(zakatPeran, zakatDraft);
+  const o = zakatDraft.orang[zakatPeran];
+  o.dibayar = isoOf(startOfToday());
+  o.haulMulai = r.jatuh;
+  const ok = await simpleWrite('saveZakat', zakatDraft, 'Menyimpan zakat...', 'Zakat ditandai sudah dibayar', 'zakatModal');
+  if (!ok) return;
+  openTxModal();
+  const pos = ((appState.budgetItems || []).find(b => /zakat|sosial|sedekah/i.test(b.pos)) || {}).pos;
+  if (pos) { document.getElementById('txPos').value = pos; document.getElementById('txPos').dispatchEvent(new Event('change')); }
+  setMoney('txNominal', r.zakat);
+  document.getElementById('txDeskripsi').value = 'Zakat maal ' + r.peran;
+  selectOleh(r.peran);
+}
+
+document.getElementById('btnZakat').addEventListener('click', () => openZakat());
+document.querySelectorAll('[data-zk]').forEach(b => b.addEventListener('click', () => {
+  zkReadPerson();
+  zakatPeran = b.dataset.zk;
+  renderZakatPerson();
+}));
+['zkHarga', 'zkBagi'].forEach(id => document.getElementById(id).addEventListener('input', updateZakatSum));
+document.getElementById('zkPiutang').addEventListener('change', updateZakatSum);
+document.getElementById('zakatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  zkReadCommon(); zkReadPerson();
+  simpleWrite('saveZakat', zakatDraft, 'Menyimpan zakat...', 'Pengaturan zakat tersimpan', 'zakatModal');
 });
