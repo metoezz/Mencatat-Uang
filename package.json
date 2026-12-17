@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node tests/run.js",
     "test:backend": "node tests/run.js backend",
-    "test:e2e": "node tests/run.js e2e"
+    "test:e2e": "node tests/run.js e2e",
+    "build:site": "node scripts/build-site.js"
   },
   "devDependencies": {
     "aws4": "^1.13.2",

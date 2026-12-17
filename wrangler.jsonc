@@ -1,0 +1,14 @@
+// Pengaturan Cloudflare Workers (situs statis). Dipakai saat repo ini dihubungkan lewat
+// Workers & Pages -> Create application -> From Git repository.
+// Tidak ada kode server: Cloudflare hanya menyajikan file tampilan yang disalin ke dist/
+// (uji, kode Apps Script, dan file pengembangan TIDAK ikut tersaji).
+{
+  "name": "mencatat-uang",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "node scripts/build-site.js"
+  },
+  "assets": {
+    "directory": "./dist"
+  }
+}
