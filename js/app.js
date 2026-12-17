@@ -249,10 +249,15 @@ async function callApi(action, extraBody = {}) {
   const bodyObj = Object.assign({ pin: session ? undefined : pin, session: session || undefined, action, requestId: newRequestId() }, extraBody);
   const serialized = JSON.stringify(bodyObj);
   const t0 = performance.now();
+  const sentAt = Date.now();
   const done = (obj, via) => {
     if (obj && typeof obj === 'object') {
       obj._clientMs = Math.round(performance.now() - t0);
       obj._via = via;
+      // Waktu permintaan dikirim: data server yang dikirim SETELAH sebuah perubahan
+      // dikonfirmasi pasti sudah memuat perubahan itu (lihat confirmedOps).
+      obj._sentAt = sentAt;
+      if (obj.data && typeof obj.data === 'object') obj.data._sentAt = sentAt;
     }
     return obj;
   };
@@ -292,6 +297,11 @@ async function callApi(action, extraBody = {}) {
 // =====================================================================
 let serverState = null;          // data terakhir yang sudah dikonfirmasi server
 const pendingOps = [];           // perubahan yang belum dikonfirmasi
+// Perubahan yang sudah dikonfirmasi server ("tersimpan") tetapi data lengkapnya belum
+// dimuat ulang. Tetap ditampilkan di atas serverState sampai data baru tiba.
+const confirmedOps = [];
+let refreshTimer = null;
+let refreshRunning = false;
 let syncRunning = false;
 let tempSeq = 0;
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -1110,10 +1120,10 @@ function openDay(iso) {
     else if (t.tipe === 'Transfer') { amtClass = 'text-primary'; prefix = ''; }
     const meta = [escapeHtml(t.pos || t.kantong), escapeHtml(t.akunSumber)].filter(Boolean).join(' · ');
     return `
-      <div class="tx-row${t.pending ? ' pending' : ''}" data-row="${t.rowNum}" role="button" tabindex="0">
+      <div class="tx-row${t.pending && !t.confirmed ? ' pending' : ''}" data-row="${t.rowNum}" role="button" tabindex="0">
         ${catIcon(txStyle(t))}
         <div class="tx-main"><div class="tx-name">${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</div><div class="tx-meta">${meta}</div></div>
-        <div><div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div><div class="tx-who">${t.pending ? 'menyimpan…' : escapeHtml(t.dicatatOleh)}</div></div>
+        <div><div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div><div class="tx-who">${t.pending ? (t.confirmed ? 'tersimpan ✓' : 'menyimpan…') : escapeHtml(t.dicatatOleh)}</div></div>
       </div>`;
   }).join('') : '<div class="empty-state">Hari yang hemat!</div>';
   document.getElementById('dayModal').classList.add('open');
@@ -2212,6 +2222,7 @@ function renderData() {
 function recomputeState() {
   if (!serverState) return;
   let st = cloneState(serverState);
+  confirmedOps.forEach(op => { st = op.apply(st) || st; });
   pendingOps.forEach(op => { st = op.apply(st) || st; });
   appState = st;
   renderData();
@@ -2222,7 +2233,28 @@ function setServerState(res) {
   if (res && res.me) setMe(res.me);
   serverState = res;
   selectedPeriode = res.selectedPeriode;
+  if (res._sentAt) {
+    for (let i = confirmedOps.length - 1; i >= 0; i--) {
+      if (confirmedOps[i].confirmedAt <= res._sentAt) confirmedOps.splice(i, 1);
+    }
+  }
   recomputeState();
+  if (confirmedOps.length) refreshAfterSync(0);
+}
+
+// Muat ulang data lengkap diam-diam setelah antrean kosong (tanpa layar "Memuat").
+function refreshAfterSync(delay) {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    if (refreshRunning || !confirmedOps.length || !hasAuth()) return;
+    if (syncRunning || pendingOps.length) return; // dipanggil lagi saat antrean selesai
+    refreshRunning = true;
+    let res = null;
+    try { res = await callApi('getAppData', { selectedPeriode: selectedPeriode || null }); } catch (e) {}
+    refreshRunning = false;
+    if (res && res.ok) setServerState(res);
+    else if (confirmedOps.length) refreshAfterSync(15000);
+  }, delay || 0);
 }
 
 function updateSyncBadge() {
@@ -2267,20 +2299,21 @@ function buildOp(d) {
   let apply;
   if (d.kind === 'add') {
     apply = st => {
-      (st.transactions = st.transactions || []).push(txFromPayload(p, { rowNum: d.tempRow, fp: '', pending: true }));
+      (st.transactions = st.transactions || []).push(txFromPayload(p, { rowNum: d.tempRow, fp: '', pending: true, confirmed: Boolean(d.confirmed) }));
       return st;
     };
   } else if (d.kind === 'update') {
     apply = st => {
       const list = st.transactions || [];
       const i = findTxIndex(list, d.ref);
-      if (i !== -1) list[i] = txFromPayload(p, { rowNum: list[i].rowNum, fp: list[i].fp, pending: true });
+      if (i !== -1) list[i] = txFromPayload(p, { rowNum: list[i].rowNum, fp: list[i].fp, pending: true, confirmed: Boolean(d.confirmed) });
       return st;
     };
   } else {
     apply = st => {
       const list = st.transactions || [];
-      const i = findTxIndex(list, d.ref);
+      // Setelah dikonfirmasi, baris bisa sudah bergeser di data baru: cocokkan sidik jari saja.
+      const i = d.confirmed ? (d.ref.fp ? list.findIndex(t => t.fp === d.ref.fp) : -1) : findTxIndex(list, d.ref);
       if (i !== -1) list.splice(i, 1);
       return st;
     };
@@ -2288,7 +2321,7 @@ function buildOp(d) {
   return {
     data: d,
     action: meta.action,
-    body: Object.assign({}, d.body, { requestId: d.requestId }),
+    body: Object.assign({}, d.body, { requestId: d.requestId }, d.kind === 'add' || d.kind === 'update' || d.kind === 'del' ? { lean: true } : {}),
     apply,
     okMsg: meta.ok,
     failMsg: meta.fail,
@@ -2386,6 +2419,7 @@ async function runSyncQueue() {
       // dan dilanjutkan otomatis setelah login lagi.
       if (res.unauthorized) {
         pendingOps.length = 0;
+        confirmedOps.length = 0;
         appState = null;
         serverState = null;
         clearAuth();
@@ -2397,6 +2431,15 @@ async function runSyncQueue() {
       pendingOps.shift();
       savePending();
 
+      if (res.ok && res.lean) {
+        // Tersimpan di Sheet. Tampilan tetap memakai perubahan ini sampai data lengkap dimuat ulang.
+        op.data.confirmed = true;
+        op.confirmedAt = Date.now();
+        confirmedOps.push(op);
+        recomputeState();
+        showToast(op.okMsg + timingText(res));
+        continue;
+      }
       if (res.ok) {
         setServerState(res);
         showToast(op.okMsg + timingText(res));
@@ -2419,6 +2462,7 @@ async function runSyncQueue() {
   } finally {
     syncRunning = false;
     updateSyncBadge();
+    if (!pendingOps.length && confirmedOps.length) refreshAfterSync(0);
   }
 }
 
@@ -2686,7 +2730,7 @@ function renderTransactions() {
       const meta = [escapeHtml(t.pos || t.kantong), akunText].filter(Boolean).join(' · ');
 
       return `
-        <div class="tx-row${t.pending ? ' pending' : ''}" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
+        <div class="tx-row${t.pending && !t.confirmed ? ' pending' : ''}" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
           ${catIcon(txStyle(t))}
           <div class="tx-main">
             <div class="tx-name">${escapeHtml(t.deskripsi || t.pos || 'Transaksi')}</div>
@@ -2694,7 +2738,7 @@ function renderTransactions() {
           </div>
           <div>
             <div class="tx-amt num ${amtClass}">${prefix}${formatRp(t.nominal)}</div>
-            <div class="tx-who">${t.pending ? 'menyimpan…' : escapeHtml(t.dicatatOleh)}</div>
+            <div class="tx-who">${t.pending ? (t.confirmed ? 'tersimpan ✓' : 'menyimpan…') : escapeHtml(t.dicatatOleh)}</div>
           </div>
         </div>`;
     }).join('');
@@ -2849,7 +2893,7 @@ function openTxModal(rowNum) {
   if (rowNum) {
     const tx = (appState.transactions || []).find(t => t.rowNum === rowNum);
     if (!tx) return;
-    if (tx.pending) { showToast('Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
+    if (tx.pending) { showToast(tx.confirmed ? 'Transaksi sudah tersimpan, data sedang diperbarui. Coba lagi sebentar.' : 'Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
     document.getElementById('txModalTitle').textContent = 'Edit Transaksi';
     document.getElementById('txRowNum').value = tx.rowNum;
     document.getElementById('txFp').value = tx.fp || '';
@@ -2939,7 +2983,7 @@ function closeModal(id) {
 function confirmDeleteTx(rowNum) {
   const tx = (appState.transactions || []).find(t => t.rowNum === rowNum);
   if (!tx) return;
-  if (tx.pending) { showToast('Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
+  if (tx.pending) { showToast(tx.confirmed ? 'Transaksi sudah tersimpan, data sedang diperbarui. Coba lagi sebentar.' : 'Transaksi ini masih disimpan. Tunggu sebentar.', true); return; }
   const label = `${tx.deskripsi || tx.pos} (${formatRp(tx.nominal)})`;
   if (!confirm(`Hapus transaksi "${label}"?`)) return;
 
@@ -3009,6 +3053,7 @@ document.getElementById('btnLogout').addEventListener('click', () => {
   clearAuth();
   appState = null;
   serverState = null;
+  confirmedOps.length = 0;
   updateSyncBadge();
   document.getElementById('pinInput').value = '';
   showAuthScreen();

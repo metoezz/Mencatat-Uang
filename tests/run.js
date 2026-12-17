@@ -23,6 +23,7 @@ const SUITES = [
   { file: 'backend-r2-signature.js' },
   { file: 'backend-email.js', expect: [/pemicu: 1 .*"day":25,"hour":20/, /email ke: pemilik@contoh.id/, /setelah dihentikan, pemicu: 0/] },
   { file: 'e2e-simpan-instan.js', expect: [/\[1\] setelah \d+ms: modal terbuka=false, badge=true/, /sheet : Beras:20000 \| Gas LPG:35000 \| Telur:25000 \| Kopi:15000/] },
+  { file: 'e2e-konfirmasi-cepat.js', expect: [/\[1\] badge hilang setelah ([0-9]|1[0-9])\d\dms/, /sebelum muat ulang: Telur\[tersimpan ✓\]/, /setelah muat ulang: Telur\[Suami\].*total 85000 \| sheet: Sayur:10000 \| Beras:20000 \| Gas:30000 \| Telur:25000/, /\[2\] permintaan: addTransaction\(lean\)->ringkas > addTransaction\(lean\)->ringkas > getAppData \| total 105000/, /setelah muat ulang: Gula\[Suami\], Kopi\[Suami\], Telur\[Suami\], Gas\[Istri\], Sayur\[Istri\] \| total 85000/] },
   { file: 'e2e-antrean-offline.js', expect: [/dibuka lagi -> sheet: Beras:20000 \| Telur:25000 \| antrean: 0/, /Gula:15000 \| antrean: 0/, /sinyal kembali .*Minyak:30000 \| antrean: 0/] },
   { file: 'e2e-gajian-privasi.js', expect: [/Gaji Tgl 26 \/ Gaji tgl 26 \/ BCA \/ - \/ 7500000/, /Setor Tabungan Dana Darurat \/ BCA \/ GoPay \/ 1000000/, /privasi: hero = Rp•••••/] },
   { file: 'e2e-tagihan-target.js', expect: [/Internet 5 Des · 2 hari lagi/, /sesuai jalur/, /setelah dihapus: Belum ada target/] },

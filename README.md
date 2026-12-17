@@ -9,6 +9,9 @@ Aplikasi pencatatan keuangan rumah tangga untuk Suami & Istri, dengan siklus buk
 - **Backend**: Google Apps Script (`apps-script/Code.gs`) sebagai Web App (`/exec`).
 - **Data**: Google Sheets "KITA KAYA RAYA MASUK SURGA AAMIIN" (bisa dibuka & diedit langsung).
 - **Cadangan**: ZIP mingguan ke Cloudflare R2.
+- **Simpan instan**: catat/edit/hapus langsung tampil dan masuk antrean di HP (`localStorage`). Server cukup
+  menjawab "tersimpan" (balasan ringkas, `lean: true`), lalu aplikasi memuat ulang data lengkap diam-diam.
+  Waktu tiap langkah server tercatat di sheet `LOG_KINERJA` (sampai `PERF_LOG_UNTIL`).
 
 ```
 HP / browser ──► Cloudflare Workers (utama) / GitHub Pages (cadangan): index.html, css, js
@@ -87,6 +90,7 @@ Dibuat otomatis oleh aplikasi saat pertama dipakai:
 | `JATAH_POS` | Pos, jatah Suami, jatah Istri (berlaku tiap periode) |
 | `TALANGAN` | ID, tanggal, untuk siapa, keterangan, nominal, status, tanggal diganti |
 | `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian (setiap perubahan data) |
+| `LOG_KINERJA` | Waktu, aksi, total ms, rincian langkah (sementara, untuk mencari bagian yang lambat) |
 
 ## Batas & kuota (perlu diingat)
 

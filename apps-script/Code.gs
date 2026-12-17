@@ -94,6 +94,14 @@ function staleError_(msg) {
 // ---------- Pengukur waktu per langkah (untuk mencari bagian yang lambat) ----------
 var PERF_ = null;
 var PROPS_CACHE_ = null;
+// Balasan ringkas: untuk catat/edit/hapus transaksi, aplikasi cukup tahu "tersimpan";
+// data lengkap dimuat ulang aplikasi di latar belakang, jadi pengguna tidak menunggu.
+var LEAN_REPLY_ = false;
+const LEAN_ACTIONS_ = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
+function writeReply_(periode) {
+  if (LEAN_REPLY_) return { ok: true, lean: true };
+  return getAppData(periode);
+}
 function perfStart_() { PERF_ = { t0: Date.now(), last: Date.now(), steps: [] }; PROPS_CACHE_ = null; }
 function perf_(label) {
   if (!PERF_) return;
@@ -115,6 +123,7 @@ function handleApiRequest_(rawBody) {
   try { perfLog_(rawBody, result, total); } catch (e) {}
   PERF_ = null;
   PROPS_CACHE_ = null;
+  LEAN_REPLY_ = false;
   return result;
 }
 
@@ -230,8 +239,9 @@ function runWriteAction_(action, req) {
     const requestId = sanitizeRequestId_(req.requestId);
     const cacheKey = requestId ? 'req_' + requestId : '';
 
+    LEAN_REPLY_ = req.lean === true && LEAN_ACTIONS_.indexOf(action) !== -1;
     if (cacheKey && cache.get(cacheKey)) {
-      const again = getAppData(requestedPeriode_(req));
+      const again = writeReply_(requestedPeriode_(req));
       again.duplicateIgnored = true;
       return again;
     }
@@ -485,20 +495,22 @@ function txFingerprint_(r) {
  * - Jika baris sudah bergeser (ada transaksi lain yang dihapus) → cari baris dengan fingerprint sama.
  * - Jika tidak ketemu, atau ada lebih dari satu yang identik → tolak (stale).
  */
-function resolveTransactionRow_(catSheet, rowNum, fp) {
+function resolveTransactionRow_(catSheet, rowNum, fp, knownLastRow) {
   if (!fp) {
     throw new Error('Halaman aplikasi masih versi lama. Muat ulang halaman (refresh), lalu coba lagi.');
   }
-  const lastRow = lastCatatanRow_(catSheet);
+  const lastRow = knownLastRow || lastCatatanRow_(catSheet);
   if (lastRow < CONFIG.CATATAN_START_ROW) throw staleError_();
 
   const row = parseInt(rowNum, 10);
   if (!isNaN(row) && row >= CONFIG.CATATAN_START_ROW && row <= lastRow) {
-    const one = catSheet.getRange(row, 1, 1, 12).getValues()[0];
+    // Sidik jari hanya memakai kolom data (B, F-K), jadi kolom rumus (A, C-E, L) tidak perlu dibaca.
+    const one = [''].concat(catSheet.getRange(row, 2, 1, 10).getValues()[0]);
     if (txFingerprint_(one) === fp) return row;
   }
 
-  const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 1, lastRow - CONFIG.CATATAN_START_ROW + 1, 12).getValues();
+  const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, lastRow - CONFIG.CATATAN_START_ROW + 1, 10).getValues()
+    .map(function (r) { return [''].concat(r); });
 
   const matches = [];
   for (let i = 0; i < vals.length; i++) {
@@ -1054,7 +1066,7 @@ function addTransaction(payload) {
   perf_('simpan_dan_hitung_rumus');
   const dateObj = parseDateValue_(payload.tanggal);
   const targetPeriode = payload.selectedPeriode || computePeriodeBuku_(dateObj);
-  return getAppData(targetPeriode);
+  return writeReply_(targetPeriode);
 }
 
 function updateTransaction(payload, user) {
@@ -1071,9 +1083,10 @@ function updateTransaction(payload, user) {
   writeTransactionRow_(catSheet, row, payload, posToKantongMap);
 
   SpreadsheetApp.flush();
+  perf_('simpan_dan_hitung_rumus');
   const dateObj = parseDateValue_(payload.tanggal);
   const targetPeriode = payload.selectedPeriode || computePeriodeBuku_(dateObj);
-  return getAppData(targetPeriode);
+  return writeReply_(targetPeriode);
 }
 
 function validateTransactionPayload_(p) {
@@ -1141,11 +1154,10 @@ function deleteTransaction(rowNum, fp, selectedPeriode) {
   const catSheet = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
 
   perf_('buka_sheet_hapus');
-  const row = resolveTransactionRow_(catSheet, rowNum, fp);
-  perf_('cari_transaksi');
-
   const lastDataRow = lastCatatanRow_(catSheet);
   perf_('cari_baris_terakhir_hapus');
+  const row = resolveTransactionRow_(catSheet, rowNum, fp, lastDataRow);
+  perf_('cari_transaksi');
 
   if (row > lastDataRow) throw staleError_();
 
@@ -1167,7 +1179,7 @@ function deleteTransaction(rowNum, fp, selectedPeriode) {
 
   SpreadsheetApp.flush();
   perf_('simpan_dan_hitung_rumus');
-  return getAppData(selectedPeriode);
+  return writeReply_(selectedPeriode);
 }
 
 function saveAccount(payload) {

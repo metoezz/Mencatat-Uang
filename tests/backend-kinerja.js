@@ -38,4 +38,17 @@ check('data di baris 2999 ikut terbaca',g.call({action:'getAppData'}).transaksiI
 C.cells['3000,10']={v:7000,f:''};C.cells['3000,7']={v:'batas',f:''};
 check('data di baris batas 3000 ikut terbaca',g.call({action:'getAppData'}).transactions.some(t=>t.deskripsi==='batas'));
 delete C.cells['2999,2'];delete C.cells['2999,10'];delete C.cells['2999,7'];delete C.cells['2999,6'];delete C.cells['3000,10'];delete C.cells['3000,7'];
+// balasan ringkas untuk catat/edit/hapus transaksi
+{const pl={tanggal:'2026-12-15',tipe:'Pengeluaran',kantong:'Dapur & Rumah',pos:'Belanja Dapur',deskripsi:'ringkas',akunSumber:'BCA',nominal:4000,dicatatOleh:'Istri'};
+const a=g.call({action:'addTransaction',requestId:'lean-add-1',lean:true,payload:pl});
+check('catat dengan lean: balasan ringkas tanpa daftar transaksi',a.ok&&a.lean&&!a.transactions&&!/cari_baris_terakhir/.test(a.serverTiming));
+const again=g.call({action:'addTransaction',requestId:'lean-add-1',lean:true,payload:pl});
+check('kirim ulang requestId sama: tidak dobel, tetap ringkas',again.ok&&again.lean&&again.duplicateIgnored&&g.call({action:'getAppData'}).transactions.filter(t=>t.deskripsi==='ringkas').length===1);
+const t=g.call({action:'getAppData'}).transactions.find(x=>x.deskripsi==='ringkas');
+const d=g.call({action:'deleteTransaction',requestId:'lean-del-1',lean:true,rowNum:t.rowNum,fp:t.fp});
+check('hapus dengan lean: ringkas dan benar-benar terhapus',d.ok&&d.lean&&!g.call({action:'getAppData'}).transactions.some(x=>x.deskripsi==='ringkas'));
+const st=g.call({action:'deleteTransaction',requestId:'lean-del-2',lean:true,rowNum:t.rowNum,fp:t.fp});
+check('hapus yang sudah hilang: tetap ditolak dengan data terbaru',!st.ok&&st.stale&&st.data&&st.data.ok&&Array.isArray(st.data.transactions));
+const tal=g.call({action:'saveTalangan',requestId:'lean-tal-1',lean:true,payload:{id:'talanganUji01',tanggal:'2026-12-15',untuk:'Ibu',keterangan:'x',nominal:1000,dicatatOleh:'Istri'}});
+check('aksi lain tetap mengirim data lengkap',tal.ok&&!tal.lean&&Array.isArray(tal.transactions));}
 process.exit(ok?0:1);
