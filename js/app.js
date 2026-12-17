@@ -3964,3 +3964,298 @@ document.getElementById('btnRpPrev').addEventListener('click', () => rapatNav(ra
 document.getElementById('btnRpNext').addEventListener('click', () => rapatNav(rapatIndex() + 1));
 document.getElementById('btnRapatClose').addEventListener('click', closeRapat);
 document.getElementById('btnRapat').addEventListener('click', () => openRapat());
+
+
+// =====================================================================
+// LAPORAN: unduh CSV (Excel/Sheets) atau PDF (dibuat langsung di HP,
+// tanpa layanan luar), per periode buku atau per tahun.
+// =====================================================================
+let lapMode = 'periode';
+
+function lapPeriodes() {
+  const set = new Set(((serverState && serverState.transactions) || []).map(t => t.periode).filter(Boolean));
+  if (selectedPeriode) set.add(selectedPeriode);
+  const key = p => { const r = periodeRange(p); return r ? r.end.getTime() : 0; };
+  return [...set].filter(p => periodeRange(p)).sort((a, b) => key(b) - key(a));
+}
+
+function openLaporan() {
+  document.getElementById('menuPanel').classList.add('hidden');
+  const pers = lapPeriodes();
+  document.getElementById('lapPeriode').innerHTML = pers.map(p => `<option ${p === selectedPeriode ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('');
+  const years = [...new Set(pers.map(p => p.split(' ')[1]))];
+  document.getElementById('lapTahun').innerHTML = years.map(y => `<option>${y}</option>`).join('');
+  setLapMode(lapMode);
+  document.getElementById('laporanModal').classList.add('open');
+}
+function setLapMode(m) {
+  lapMode = m;
+  document.querySelectorAll('[data-lap]').forEach(b => b.classList.toggle('active', b.dataset.lap === m));
+  document.getElementById('lapPeriodeGroup').classList.toggle('hidden', m !== 'periode');
+  document.getElementById('lapTahunGroup').classList.toggle('hidden', m !== 'tahun');
+}
+
+function lapSelection() {
+  if (lapMode === 'tahun') {
+    const y = document.getElementById('lapTahun').value;
+    return { label: 'Tahun ' + y, file: y, year: y, match: t => String(t.periode || '').endsWith(' ' + y) };
+  }
+  const per = document.getElementById('lapPeriode').value;
+  return { label: per, file: per.toLowerCase().replace(' ', '-'), periode: per, match: t => t.periode === per };
+}
+
+function lapTransactions(sel) {
+  return ((serverState && serverState.transactions) || []).filter(sel.match)
+    .sort((a, b) => (a.tanggal || '').localeCompare(b.tanggal || '') || a.rowNum - b.rowNum);
+}
+
+function csvCell(v) {
+  const s = String(v === undefined || v === null ? '' : v);
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function buildCsv(txs) {
+  const head = ['Tanggal', 'Periode', 'Tipe', 'Kantong', 'Pos', 'Deskripsi', 'Rekening Sumber', 'Rekening Tujuan', 'Nominal', 'Dicatat Oleh'];
+  const rows = txs.map(t => [t.tanggal || t.tanggalDisplay, t.periode, t.tipe, t.kantong, t.pos, t.deskripsi, t.akunSumber, t.akunTujuan || '', Math.round(Number(t.nominal) || 0), t.dicatatOleh]);
+  // Titik koma: pemisah yang dipakai Excel berbahasa Indonesia; BOM supaya huruf terbaca benar.
+  return '\uFEFF' + [head, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
+}
+
+async function shareOrDownload(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title });
+      return 'shared';
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'downloaded';
+}
+
+async function downloadLaporan(kind) {
+  const sel = lapSelection();
+  // Laporan per periode memakai anggaran periode itu: muat dulu bila berbeda dengan yang tampil.
+  if (sel.periode && sel.periode !== selectedPeriode) await loadAppData(sel.periode, 'Menyiapkan laporan ' + sel.periode + '...');
+  const txs = lapTransactions(sel);
+  if (!txs.length) { showToast('Belum ada transaksi untuk ' + sel.label + '.', true); return; }
+  let blob, name;
+  if (kind === 'csv') {
+    blob = new Blob([buildCsv(txs)], { type: 'text/csv;charset=utf-8' });
+    name = `laporan-${sel.file}.csv`;
+  } else {
+    blob = buildReportPdf(sel, txs);
+    name = `laporan-${sel.file}.pdf`;
+  }
+  window.__lastReport = { name, blob };
+  const how = await shareOrDownload(blob, name, 'Laporan ' + sel.label);
+  if (how !== 'cancel') showToast(how === 'shared' ? 'Laporan siap dibagikan' : 'Laporan diunduh: ' + name);
+}
+
+// ---------- Penulis PDF sederhana (A4, huruf Helvetica bawaan PDF) ----------
+const HELV_W = (() => {
+  const w = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015,
+    667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333,
+    556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+  const m = {}; w.forEach((v, i) => { m[String.fromCharCode(32 + i)] = v; }); return m;
+})();
+function pdfAscii(s) {
+  return String(s === undefined || s === null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[–—]/g, '-').replace(/[·•]/g, '-').replace(/…/g, '...').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7e]/g, '');
+}
+function pdfWidth(s, size, bold) {
+  let w = 0; for (const ch of pdfAscii(s)) w += (HELV_W[ch] || 556) * (bold && !/[0-9]/.test(ch) ? 1.06 : 1);
+  return w * size / 1000;
+}
+function pdfFit(s, size, bold, max) {
+  s = pdfAscii(s);
+  if (pdfWidth(s, size, bold) <= max) return s;
+  while (s.length > 1 && pdfWidth(s + '...', size, bold) > max) s = s.slice(0, -1);
+  return s.trimEnd() + '...';
+}
+
+class MiniPdf {
+  constructor() { this.pages = []; this.W = 595; this.H = 842; this.addPage(); }
+  addPage() { this.cur = []; this.pages.push(this.cur); }
+  col(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map(v => v.toFixed(3)).join(' '); }
+  text(x, y, str, o) {
+    o = o || {};
+    const size = o.size || 10, bold = !!o.bold;
+    let s = o.max ? pdfFit(str, size, bold, o.max) : pdfAscii(str);
+    if (o.align === 'right') x -= pdfWidth(s, size, bold);
+    if (o.align === 'center') x -= pdfWidth(s, size, bold) / 2;
+    s = s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+    this.cur.push(`BT ${this.col(o.color || '#13221b')} rg /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(2)} ${(this.H - y).toFixed(2)} Td (${s}) Tj ET`);
+  }
+  rect(x, y, w, h, color) { this.cur.push(`${this.col(color)} rg ${x.toFixed(2)} ${(this.H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); }
+  line(x1, y1, x2, y2, color, width) { this.cur.push(`${this.col(color || '#e2e8e4')} RG ${width || 0.6} w ${x1} ${this.H - y1} m ${x2} ${this.H - y2} l S`); }
+  build() {
+    const objs = [];
+    const n = this.pages.length;
+    objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[2] = `<< /Type /Pages /Count ${n} /Kids [${this.pages.map((_, i) => (5 + i * 2) + ' 0 R').join(' ')}] >>`;
+    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    this.pages.forEach((ops, i) => {
+      const stream = ops.join('\n');
+      objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.W} ${this.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`;
+      objs[6 + i * 2] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+    });
+    let out = '%PDF-1.4\n';
+    const offs = [];
+    for (let i = 1; i < objs.length; i++) { offs[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+    const xref = out.length;
+    out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return new Blob([out], { type: 'application/pdf' });
+  }
+}
+
+// Laporan selalu berisi angka asli, walau Mode Privasi sedang menyala di layar.
+function rpFull(num) {
+  const val = Number(num) || 0;
+  return (val < 0 ? '-' : '') + 'Rp' + Math.abs(Math.round(val)).toLocaleString('id-ID');
+}
+
+function buildReportPdf(sel, txs) {
+  const pdf = new MiniPdf();
+  const L = 42, R = 553, BOTTOM = 790;
+  let y = 48;
+  const green = '#0f766e', muted = '#5b6b63', border = '#e2e8e4';
+  const need = h => { if (y + h > BOTTOM) { pdf.addPage(); y = 48; } };
+  const heading = t => { need(40); y += 14; pdf.text(L, y, t, { size: 12, bold: true, color: green }); y += 8; pdf.line(L, y, R, y, border); y += 14; };
+  const sum = a => a.reduce((x, t) => x + (Number(t.nominal) || 0), 0);
+  const isSpend = t => t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal';
+  const masuk = sum(txs.filter(t => t.tipe === 'Pemasukan'));
+  const keluar = sum(txs.filter(isSpend));
+  const tabung = sum(txs.filter(t => t.kantong === 'Tabungan Awal'));
+
+  // Kepala
+  pdf.rect(0, 0, pdf.W, 96, green);
+  pdf.text(L, 40, 'Laporan Keuangan ' + sel.label, { size: 20, bold: true, color: '#ffffff' });
+  const range = sel.periode ? periodeRange(sel.periode) : null;
+  const sub = (range ? `${fmtTgl(range.start)} ${range.start.getFullYear()} - ${fmtTgl(range.end)} ${range.end.getFullYear()} - ` : '') +
+    `${txs.length} transaksi - dibuat ${fmtTglLong(isoOf(startOfToday()))}`;
+  pdf.text(L, 62, sub, { size: 10, color: '#d1fae5' });
+  pdf.text(L, 80, 'Mencatat Uang - keuangan keluarga Suami & Istri', { size: 9, color: '#a7f3d0' });
+  y = 124;
+
+  // Ringkasan: 4 kotak
+  const boxes = [['Pemasukan', masuk, '#059669'], ['Pengeluaran', keluar, '#e11d48'], ['Ditabung', tabung, '#0f766e'],
+    sel.periode && appState.dashboard && appState.dashboard.kpi ? ['Sisa anggaran', appState.dashboard.kpi.sisaAlokasiGaji, '#2563eb'] : ['Selisih masuk-keluar', masuk - keluar - tabung, '#2563eb']];
+  const bw = (R - L - 18) / 4;
+  boxes.forEach(([lbl, val, c], i) => {
+    const x = L + i * (bw + 6);
+    pdf.rect(x, y, bw, 52, '#f3f7f5');
+    pdf.rect(x, y, 3, 52, c);
+    pdf.text(x + 10, y + 18, lbl, { size: 8.5, color: muted });
+    pdf.text(x + 10, y + 38, rpFull(val), { size: 11.5, bold: true, color: c, max: bw - 14 });
+  });
+  y += 72;
+
+  // Pengeluaran per kantong
+  const byK = {};
+  txs.filter(isSpend).forEach(t => { byK[t.kantong || 'Lainnya'] = (byK[t.kantong || 'Lainnya'] || 0) + (Number(t.nominal) || 0); });
+  const kant = Object.entries(byK).sort((a, b) => b[1] - a[1]);
+  if (kant.length) {
+    heading('Pengeluaran per kantong');
+    const max = kant[0][1] || 1;
+    kant.forEach(([k, v]) => {
+      need(20);
+      pdf.text(L, y, k, { size: 10, max: 150 });
+      pdf.rect(L + 158, y - 8, Math.max(2, (R - L - 158 - 110) * v / max), 9, '#34d399');
+      pdf.text(R, y, `${rpFull(v)}  (${Math.round(v / (keluar || 1) * 100)}%)`, { size: 10, bold: true, align: 'right' });
+      y += 19;
+    });
+  }
+
+  // Anggaran vs realisasi (laporan per periode)
+  const posS = sel.periode && appState.dashboard ? (appState.dashboard.posSummary || []).filter(b => b.anggaran > 0 || b.realisasi > 0) : [];
+  if (posS.length) {
+    heading('Anggaran vs realisasi');
+    const cols = [L, L + 190, L + 290, L + 390, R];
+    pdf.text(cols[0], y, 'Pos', { size: 8.5, bold: true, color: muted });
+    pdf.text(cols[2], y, 'Anggaran', { size: 8.5, bold: true, color: muted, align: 'right' });
+    pdf.text(cols[3], y, 'Realisasi', { size: 8.5, bold: true, color: muted, align: 'right' });
+    pdf.text(cols[4], y, 'Sisa', { size: 8.5, bold: true, color: muted, align: 'right' });
+    y += 14;
+    posS.forEach(b => {
+      need(17);
+      const sisa = b.anggaran - b.realisasi;
+      pdf.text(cols[0], y, b.pos, { size: 9.5, max: 240 });
+      pdf.text(cols[2], y, rpFull(b.anggaran), { size: 9.5, align: 'right' });
+      pdf.text(cols[3], y, rpFull(b.realisasi), { size: 9.5, align: 'right' });
+      pdf.text(cols[4], y, (sisa < 0 ? '-' : '') + rpFull(Math.abs(sisa)), { size: 9.5, bold: true, align: 'right', color: sisa < 0 ? '#e11d48' : '#059669' });
+      y += 6; pdf.line(L, y, R, y, '#eef2ef'); y += 11;
+    });
+  }
+
+  // Per bulan (laporan tahunan)
+  if (sel.year) {
+    heading('Per periode');
+    const cols = [L, L + 250, L + 380, R];
+    ['Periode', 'Pemasukan', 'Pengeluaran', 'Ditabung'].forEach((h, i) => pdf.text(cols[i], y, h, { size: 8.5, bold: true, color: muted, align: i ? 'right' : 'left' }));
+    y += 14;
+    MONTHS_ID.forEach(m => {
+      const per = m + ' ' + sel.year;
+      const list = txs.filter(t => t.periode === per);
+      if (!list.length) return;
+      need(17);
+      pdf.text(cols[0], y, per, { size: 9.5 });
+      pdf.text(cols[1], y, rpFull(sum(list.filter(t => t.tipe === 'Pemasukan'))), { size: 9.5, align: 'right' });
+      pdf.text(cols[2], y, rpFull(sum(list.filter(isSpend))), { size: 9.5, align: 'right' });
+      pdf.text(cols[3], y, rpFull(sum(list.filter(t => t.kantong === 'Tabungan Awal'))), { size: 9.5, align: 'right' });
+      y += 6; pdf.line(L, y, R, y, '#eef2ef'); y += 11;
+    });
+  }
+
+  // Suami & Istri
+  heading('Suami & Istri');
+  ['Suami', 'Istri'].forEach(o => {
+    need(17);
+    const mine = txs.filter(t => t.dicatatOleh === o);
+    pdf.text(L, y, o, { size: 10, bold: true });
+    pdf.text(L + 80, y, `${mine.length} transaksi dicatat`, { size: 10, color: muted });
+    pdf.text(R, y, 'Belanja ' + rpFull(sum(mine.filter(isSpend))), { size: 10, bold: true, align: 'right' });
+    y += 17;
+  });
+
+  // Daftar transaksi
+  heading('Daftar transaksi');
+  const tc = [L, L + 52, L + 170, L + 330, L + 420, R];
+  const th = () => {
+    ['Tanggal', 'Pos', 'Deskripsi', 'Rekening', 'Oleh', 'Nominal'].forEach((h, i) => pdf.text(tc[i], y, h, { size: 8, bold: true, color: muted, align: i === 5 ? 'right' : 'left' }));
+    y += 15;
+  };
+  th();
+  txs.forEach(t => {
+    if (y + 14 > BOTTOM) { pdf.addPage(); y = 48; th(); }
+    const d = t.tanggal ? dateFromIso(t.tanggal) : null;
+    const sign = t.tipe === 'Pemasukan' ? '+' : (t.tipe === 'Transfer' ? '' : '-');
+    pdf.text(tc[0], y, d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : (t.tanggalDisplay || ''), { size: 8.5 });
+    pdf.text(tc[1], y, t.pos, { size: 8.5, max: 112 });
+    pdf.text(tc[2], y, t.deskripsi || '-', { size: 8.5, max: 154 });
+    pdf.text(tc[3], y, t.tipe === 'Transfer' ? `${t.akunSumber} > ${t.akunTujuan}` : t.akunSumber, { size: 8.5, max: 86, color: muted });
+    pdf.text(tc[4], y, t.dicatatOleh, { size: 8.5, max: 40, color: muted });
+    pdf.text(tc[5], y, sign + rpFull(t.nominal), { size: 8.5, bold: true, align: 'right', color: t.tipe === 'Pemasukan' ? '#059669' : (t.tipe === 'Transfer' ? '#2563eb' : '#13221b') });
+    y += 5; pdf.line(L, y, R, y, '#f0f3f1'); y += 9;
+  });
+
+  // Nomor halaman
+  const total = pdf.pages.length;
+  pdf.pages.forEach((ops, i) => {
+    pdf.cur = ops;
+    pdf.text(L, 818, 'Mencatat Uang - ' + sel.label, { size: 8, color: '#9aa8a0' });
+    pdf.text(R, 818, `Halaman ${i + 1} dari ${total}`, { size: 8, color: '#9aa8a0', align: 'right' });
+  });
+  return pdf.build();
+}
+
+document.getElementById('btnLaporan').addEventListener('click', openLaporan);
+document.querySelectorAll('[data-lap]').forEach(b => b.addEventListener('click', () => setLapMode(b.dataset.lap)));
+document.getElementById('btnLapCsv').addEventListener('click', () => downloadLaporan('csv'));
+document.getElementById('btnLapPdf').addEventListener('click', () => downloadLaporan('pdf'));

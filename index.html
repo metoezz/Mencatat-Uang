@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261217e" />
+  <link rel="stylesheet" href="css/app.css?v=20261217f" />
 </head>
 <body>
 
@@ -98,6 +98,7 @@
               <button id="btnTalangan" class="menu-item" type="button"><i data-icon="handshake"></i> Talangan &amp; ganti uang <span class="menu-badge hidden" id="talBadge"></span></button>
               <button id="btnCek" class="menu-item" type="button"><i data-icon="shield-check"></i> Periksa data <span class="menu-badge hidden" id="cekBadge"></span></button>
               <button id="btnRecap" class="menu-item" type="button"><i data-icon="sparkles"></i> <span id="lblRecapMenu">Kilas Balik</span></button>
+              <button id="btnLaporan" class="menu-item" type="button"><i data-icon="download"></i> Unduh laporan (CSV / PDF)</button>
               <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
@@ -436,6 +437,33 @@
         <button type="button" class="btn btn-secondary" onclick="closeModal('calcModal')">Batal</button>
         <button type="button" id="btnCalcUse" class="btn btn-primary">Jadikan target</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UNDUH LAPORAN -->
+  <div id="laporanModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Unduh Laporan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('laporanModal')">✕</button>
+      </div>
+      <div class="segmented">
+        <button type="button" class="seg-btn active" data-lap="periode">Per periode</button>
+        <button type="button" class="seg-btn" data-lap="tahun">Per tahun</button>
+      </div>
+      <div class="form-group" id="lapPeriodeGroup" style="margin-top:12px">
+        <label for="lapPeriode">Periode buku (26 – 25)</label>
+        <select id="lapPeriode" class="select"></select>
+      </div>
+      <div class="form-group hidden" id="lapTahunGroup" style="margin-top:12px">
+        <label for="lapTahun">Tahun</label>
+        <select id="lapTahun" class="select"></select>
+      </div>
+      <div class="lap-btns">
+        <button type="button" class="btn btn-secondary" id="btnLapCsv"><i data-icon="list-ordered"></i> CSV<small>Excel / Google Sheets</small></button>
+        <button type="button" class="btn btn-primary" id="btnLapPdf"><i data-icon="receipt"></i> PDF<small>Ringkasan + daftar transaksi</small></button>
+      </div>
+      <p class="pay-note">Di HP, file langsung bisa dibagikan ke WhatsApp. Laporan memakai data yang dimuat aplikasi (13 periode terakhir); untuk data lebih lama buka sheet CATATAN_HARIAN.</p>
     </div>
   </div>
 
@@ -828,6 +856,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261217e"></script>
+  <script src="js/app.js?v=20261217f"></script>
 </body>
 </html>

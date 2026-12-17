@@ -1073,3 +1073,8 @@ details.tal-history summary { cursor: pointer; font-size: 13px; font-weight: 700
 .slide .tr.bad { color: #fda4af; }
 .rp-share { height: 12px; border-radius: 12px; background: #f9a8d4; overflow: hidden; }
 .rp-share i { display: block; height: 100%; background: #93c5fd; }
+
+/* ---------- Unduh laporan ---------- */
+.lap-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.lap-btns .btn { flex-direction: column; gap: 4px; padding: 14px 10px; font-size: 15px; }
+.lap-btns .btn small { font-size: 11px; font-weight: 600; opacity: 0.75; }

@@ -1,0 +1,36 @@
+// Unduh laporan: CSV (titik koma, BOM) dan PDF (dibuat di HP) per periode & per tahun.
+const {chromium}=require('playwright');const mk=require('./gasmock.js');const path=require('path');const fs=require('fs');
+(async()=>{const OUT=process.argv[2]||'/tmp';const gas=mk(path.join(__dirname,'..','apps-script','Code.gs'));
+let i=0;const add=(tgl,tipe,pos,kantong,desk,nom,oleh,tujuan)=>gas.call({action:'addTransaction',requestId:'lp-'+String(i++).padStart(5,'0'),payload:{tanggal:tgl,tipe,kantong,pos,deskripsi:desk,akunSumber:'BCA',akunTujuan:tujuan,nominal:nom,dicatatOleh:oleh}});
+add('2026-11-05','Pengeluaran','Belanja Dapur','Dapur & Rumah','pasar',400000,'Istri');
+add('2026-12-01','Pengeluaran','Belanja Dapur','Dapur & Rumah','pasar; sayur "segar"',500000,'Istri');
+add('2026-12-07','Pengeluaran','Jajan','Operasional & Jajan','bakso – Pak Kumis (enak)',250000,'Suami');
+for(let d=0;d<70;d++)add('2026-12-'+String(1+d%24).padStart(2,'0'),'Pengeluaran','Jajan','Operasional & Jajan','es teh '+d,3000,'Istri');
+const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844},acceptDownloads:true});const p=await ctx.newPage();
+await p.clock.setFixedTime(new Date('2026-12-17T09:00:00+07:00'));
+p.on('pageerror',e=>console.log('PAGEERR',e.message));
+await p.route('https://script.google.com/**',async r=>{const res=gas.call(JSON.parse(r.request().postData()));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});});
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(300);
+await p.evaluate(()=>{privacyOn=true;});
+await p.evaluate(()=>openLaporan());await p.waitForTimeout(150);
+console.log('pilihan periode:',await p.$$eval('#lapPeriode option',o=>o.map(x=>x.value).join(', ')),'| tahun:',await p.$$eval('#lapTahun option',o=>o.map(x=>x.value).join(', ')));
+let [dl]=await Promise.all([p.waitForEvent('download'),p.click('#btnLapCsv')]);
+const csvPath=OUT+'/'+dl.suggestedFilename();await dl.saveAs(csvPath);
+const csv=fs.readFileSync(csvPath,'utf8');const lines=csv.split('\r\n');
+console.log('CSV:',dl.suggestedFilename(),'| BOM:',csv.charCodeAt(0)===0xFEFF,'| baris:',lines.length-2);
+console.log('  kepala:',lines[0].slice(1));console.log('  baris kutip:',lines.find(l=>l.includes('segar')));
+[dl]=await Promise.all([p.waitForEvent('download'),p.click('#btnLapPdf')]);
+const pdfPath=OUT+'/'+dl.suggestedFilename();await dl.saveAs(pdfPath);console.log('PDF:',dl.suggestedFilename(),fs.statSync(pdfPath).size,'byte');
+await p.click('[data-lap="tahun"]');
+[dl]=await Promise.all([p.waitForEvent('download'),p.click('#btnLapPdf')]);
+const yPath=OUT+'/'+dl.suggestedFilename();await dl.saveAs(yPath);console.log('PDF tahun:',dl.suggestedFilename());
+await p.click('[data-lap="periode"]');await p.selectOption('#lapPeriode','Nov 2026');
+[dl]=await Promise.all([p.waitForEvent('download'),p.click('#btnLapCsv')]);
+console.log('CSV Nov:',dl.suggestedFilename(),'| periode tampil sekarang:',await p.evaluate(()=>selectedPeriode));
+await b.close();
+// Struktur PDF: setiap entri xref menunjuk tepat ke objeknya, ada trailer & %%EOF.
+for(const f of [pdfPath,yPath]){const t=fs.readFileSync(f,'latin1');const x=parseInt(t.match(/startxref\n(\d+)/)[1],10);
+ const offs=t.slice(x).split('\n').slice(3).filter(l=>/^\d{10} 00000 n $/.test(l)).map(l=>parseInt(l,10));
+ const okOffs=offs.every((o,k)=>t.startsWith((k+1)+' 0 obj',o));const pages=(t.match(/\/Type \/Page /g)||[]).length;
+ console.log('struktur',path.basename(f),': header',t.startsWith('%PDF-1.4'),'| xref benar',okOffs&&offs.length>0,'| halaman',pages,'| akhir',t.trimEnd().endsWith('%%EOF'),'| angka asli walau privasi:',t.includes('Rp960.000'));}})();

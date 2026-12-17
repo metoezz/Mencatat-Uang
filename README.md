@@ -90,6 +90,12 @@ Menu ⋮ → **Rapat bulanan berdua** (banner muncul di 10 hari pertama periode 
 Layar geser: janji bulan lalu, perasaan, tebak sisa anggaran, angka bulan ini, anggaran, kompak berdua & apresiasi,
 tiga janji bulan depan. Hasilnya disimpan di Script Property `RAPAT_JSON` (12 periode terakhir) dan bisa dikirim ke WA.
 
+### Unduh laporan
+Menu ⋮ → **Unduh laporan (CSV / PDF)**, per periode buku atau per tahun. CSV memakai titik koma (Excel Indonesia)
+dan BOM UTF-8. PDF dibuat langsung di HP (tanpa pustaka/layanan luar): ringkasan, pengeluaran per kantong,
+anggaran vs realisasi (per periode) atau per periode (tahunan), Suami & Istri, dan daftar transaksi. Angka di
+laporan selalu asli walau Mode Privasi menyala. Data terbatas pada 13 periode yang dimuat aplikasi.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:
