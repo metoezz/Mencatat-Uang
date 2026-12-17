@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218d" />
+  <link rel="stylesheet" href="css/app.css?v=20261218e" />
 </head>
 <body>
 
@@ -101,6 +101,7 @@
               <button id="btnLaporan" class="menu-item" type="button"><i data-icon="download"></i> Unduh laporan (CSV / PDF)</button>
               <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
+              <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
@@ -124,6 +125,8 @@
         <div id="recapBanner"></div>
         <div id="billBox"></div>
         <div class="trio" id="trioBox"></div>
+        <div id="rutinBox"></div>
+        <div id="amplopBox"></div>
         <div class="quick-wrap" id="quickBox"></div>
         <div id="jatahBox"></div>
         <div id="talBox"></div>
@@ -381,6 +384,10 @@
             <label class="fav-toggle"><input type="checkbox" id="txFav" /> Jadikan tombol <strong>Catat cepat</strong> di Beranda</label>
           </div>
 
+          <div class="form-group full" id="rutinGroup">
+            <label class="fav-toggle"><input type="checkbox" id="txRutin" /> Ulangi tiap bulan (transaksi rutin: SPP, langganan, arisan)</label>
+          </div>
+
           <div class="form-group full" id="talGroup">
             <label class="fav-toggle"><input type="checkbox" id="txTal" /> Ditalangi untuk orang lain (nanti diganti)</label>
             <div class="tal-fields hidden" id="talFields">
@@ -628,6 +635,18 @@
           <button type="submit" class="btn btn-primary">Bayar</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TRANSAKSI RUTIN -->
+  <div id="rutinModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Transaksi rutin</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('rutinModal')">✕</button>
+      </div>
+      <div id="rutinList"></div>
+      <p class="pay-note">Tambah dari form catat: centang <strong>Ulangi tiap bulan</strong>. Saat tanggalnya tiba, transaksi muncul di Beranda untuk dicatat dengan sekali ketuk.</p>
     </div>
   </div>
 
@@ -1020,6 +1039,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218d"></script>
+  <script src="js/app.js?v=20261218e"></script>
 </body>
 </html>

@@ -46,7 +46,8 @@ const CONFIG = {
   // Aksi yang mengubah data: dijalankan satu per satu (lock) dan dilindungi dari pengiriman ganda.
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
-    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang'],
+    'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang',
+    'saveBerulang', 'deleteBerulang', 'tandaiBerulang'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -317,6 +318,15 @@ function runWriteAction_(action, req) {
         break;
       case 'bayarUtang':
         result = bayarUtang(req.payload);
+        break;
+      case 'saveBerulang':
+        result = saveBerulang(req.payload);
+        break;
+      case 'deleteBerulang':
+        result = deleteBerulang(req.payload);
+        break;
+      case 'tandaiBerulang':
+        result = tandaiBerulang(req.payload);
         break;
     }
 
@@ -793,7 +803,8 @@ function getAppData(selectedPeriodeParam) {
       rapat: readRapat_(),
       aset: (function () { const v = readAset_(ss); perf_('baca_aset'); return v; })(),
       harga: readHarga_(),
-      utang: (function () { const v = readUtang_(ss); perf_('baca_utang'); return v; })()
+      utang: (function () { const v = readUtang_(ss); perf_('baca_utang'); return v; })(),
+      berulang: readBerulang_()
     };
   } catch (err) {
     return {
@@ -2206,5 +2217,61 @@ function bayarUtang(p) {
   sh.getRange(row, 8).setValue(Math.min(total, dibayar + nominal));
   SpreadsheetApp.flush();
   CacheService.getScriptCache().remove(UTANG_CACHE_);
+  return getAppData(p.selectedPeriode);
+}
+
+
+// =====================================================================
+// TRANSAKSI BERULANG (SPP, langganan, arisan, cicilan): templat bulanan.
+// Disimpan di Script Property BERULANG_JSON (maks 25). "terakhir" = bulan
+// (YYYY-MM) terakhir dicatat atau dilewati, supaya tidak muncul dua kali.
+// =====================================================================
+const BERULANG_KEY_ = 'BERULANG_JSON';
+const BERULANG_MAX_ = 25;
+
+function readBerulang_() {
+  try { const v = JSON.parse(props_().getProperty(BERULANG_KEY_) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function writeBerulang_(list) { props_().setProperty(BERULANG_KEY_, JSON.stringify(list)); }
+
+function saveBerulang(p) {
+  const id = String((p && p.id) || '').trim();
+  const t = (p && p.template) || {};
+  const hari = Math.round(toNumber_(p.hari));
+  const nominal = toNumber_(t.nominal);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID transaksi rutin tidak valid.');
+  if (['Pemasukan', 'Pengeluaran', 'Transfer'].indexOf(String(t.tipe || '')) === -1) throw new Error('Jenis transaksi tidak valid.');
+  if (!String(t.pos || '').trim()) throw new Error('Pilih pos anggaran.');
+  if (!(nominal > 0)) throw new Error('Nominal harus lebih dari 0.');
+  if (!(hari >= 1 && hari <= 31)) throw new Error('Tanggal rutin 1–31.');
+  const text = function (v, n) { return String(v || '').trim().slice(0, n || 120); };
+  const item = {
+    id: id, hari: hari, aktif: p.aktif !== false, terakhir: /^\d{4}-\d{2}$/.test(String(p.terakhir || '')) ? String(p.terakhir) : '',
+    template: { tipe: t.tipe, kantong: text(t.kantong), pos: text(t.pos), deskripsi: text(t.deskripsi), akunSumber: text(t.akunSumber),
+      akunTujuan: text(t.akunTujuan), nominal: nominal, dicatatOleh: text(t.dicatatOleh, 20) }
+  };
+  const list = readBerulang_().filter(function (x) { return x.id !== id; });
+  if (list.length >= BERULANG_MAX_) throw new Error('Maksimal ' + BERULANG_MAX_ + ' transaksi rutin.');
+  list.push(item);
+  list.sort(function (a, b) { return a.hari - b.hari; });
+  writeBerulang_(list);
+  return getAppData(p.selectedPeriode);
+}
+
+function deleteBerulang(p) {
+  const id = String((p && p.id) || '').trim();
+  writeBerulang_(readBerulang_().filter(function (x) { return x.id !== id; }));
+  return getAppData(p && p.selectedPeriode);
+}
+
+function tandaiBerulang(p) {
+  const id = String((p && p.id) || '').trim();
+  const bulan = String((p && p.bulan) || '');
+  if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan tidak valid.');
+  const list = readBerulang_();
+  const item = list.find(function (x) { return x.id === id; });
+  if (!item) throw staleError_('Transaksi rutin ini sudah dihapus dari perangkat lain.');
+  if (!item.terakhir || item.terakhir < bulan) item.terakhir = bulan;
+  writeBerulang_(list);
   return getAppData(p.selectedPeriode);
 }

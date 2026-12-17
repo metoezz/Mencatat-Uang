@@ -2218,6 +2218,8 @@ function renderData() {
   renderBackupNote();
   renderRecapBanner();
   renderStatus();
+  renderRutinBox();
+  renderAmplop();
   renderZakatBox();
   renderRapatBanner();
   renderUtangPage();
@@ -2304,7 +2306,8 @@ const OP_META = {
   del: { action: 'deleteTransaction', ok: 'Transaksi dihapus', fail: 'Gagal menghapus' },
   tal: { action: 'saveTalangan', ok: 'Talangan dicatat', fail: 'Gagal mencatat talangan' },
   talset: { action: 'settleTalangan', ok: 'Talangan ditandai lunas', fail: 'Gagal menandai lunas' },
-  taldel: { action: 'deleteTalangan', ok: 'Talangan dihapus', fail: 'Gagal menghapus talangan' }
+  taldel: { action: 'deleteTalangan', ok: 'Talangan dihapus', fail: 'Gagal menghapus talangan' },
+  rutin: { action: 'tandaiBerulang', ok: 'Transaksi rutin bulan ini beres', fail: 'Gagal menandai transaksi rutin' }
 };
 let syncOffline = false;
 let retryTimer = null;
@@ -2313,6 +2316,11 @@ let retryDelay = 0;
 function buildOp(d) {
   const meta = OP_META[d.kind];
   if (d.kind === 'tal' || d.kind === 'talset' || d.kind === 'taldel') return buildTalOp(d, meta);
+  if (d.kind === 'rutin') {
+    const p = d.body.payload;
+    return { data: d, action: meta.action, body: Object.assign({}, d.body, { requestId: d.requestId }), okMsg: meta.ok, failMsg: meta.fail, onFail: null,
+      apply: st => { const x = (st.berulang || []).find(y => y.id === p.id); if (x) x.terakhir = p.bulan; return st; } };
+  }
   const p = d.body.payload;
   let apply;
   if (d.kind === 'add') {
@@ -2505,6 +2513,7 @@ function fillTxForm(p) {
   document.getElementById('txFp').value = isEdit ? (p.fp || '') : '';
   document.getElementById('btnDeleteTx').classList.toggle('hidden', !isEdit);
   document.getElementById('btnShareTx').classList.add('hidden');
+  document.getElementById('rutinGroup').classList.toggle('hidden', isEdit);
   document.getElementById('txTanggal').value = p.tanggal;
   setMoney('txNominal', p.nominal);
   document.getElementById('txPos').value = p.pos;
@@ -2892,6 +2901,7 @@ function openTxModal(rowNum) {
     document.getElementById('txFp').value = tx.fp || '';
     document.getElementById('btnDeleteTx').classList.remove('hidden');
     document.getElementById('btnShareTx').classList.remove('hidden');
+    document.getElementById('rutinGroup').classList.add('hidden');
     document.getElementById('btnShareTx').onclick = () => openWa(waText(tx, false));
     document.getElementById('txTanggal').value = tx.tanggal;
     setMoney('txNominal', tx.nominal);
@@ -2908,6 +2918,7 @@ function openTxModal(rowNum) {
     document.getElementById('txFp').value = '';
     document.getElementById('btnDeleteTx').classList.add('hidden');
     document.getElementById('btnShareTx').classList.add('hidden');
+    document.getElementById('rutinGroup').classList.remove('hidden');
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -3162,6 +3173,7 @@ document.getElementById('txForm').addEventListener('submit', async (e) => {
     queueWrite({ kind: 'update', ref: { fp: payload.fp, rowNum: payload.rowNum }, body: { payload } });
   } else {
     queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
+    if (document.getElementById('txRutin').checked) saveRutinFrom(payload);
     offerShare(payload);
     if (talOn) {
       queueWrite({ kind: 'tal', body: { payload: {
@@ -4479,6 +4491,7 @@ const ATUR_ITEMS = [
   ['btnPayday', 'hand-coins', 'Catat gajian', 'Gaji + setoran tabungan sekali ketuk'],
   ['btnSyncPeriode', 'pin', 'Jadikan periode aktif di Sheet', ''],
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
+  ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
   ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
   ['btnRefresh', 'refresh-cw', 'Muat ulang data', ''],
   ['btnSettings', 'settings', 'Pengaturan URL API', ''],
@@ -5379,4 +5392,162 @@ function renderStrategy() {
   };
   el.addEventListener('input', () => { el.value = el.value.trim() === '' ? '' : formatMoneyInput(parseMoney(el.value)); run(); });
   run();
+}
+
+// =====================================================================
+// AMPLOP BELANJA MINGGUAN
+// Anggaran Dapur + Jajan periode ini dibagi per minggu (7 hari sejak tgl 26),
+// sebanding jumlah hari. Amplop minggu berjalan dihitung ulang dari sisa.
+// =====================================================================
+function amplopData() {
+  const range = periodeRange(selectedPeriode);
+  const today = startOfToday();
+  if (!appState || !range || today < range.start || today > range.end) return null;
+  const ks = ((appState.dashboard && appState.dashboard.kantongSummary) || []).filter(k => DAILY_KANTONG.indexOf(k.kantong) !== -1 && k.anggaran > 0);
+  const budget = ks.reduce((a, k) => a + k.anggaran, 0);
+  if (!(budget > 0)) return null;
+  const totalDays = Math.round((range.end - range.start) / DAY_MS) + 1;
+  const spentOn = (from, to) => (appState.transactions || [])
+    .filter(t => t.tipe === 'Pengeluaran' && DAILY_KANTONG.indexOf(t.kantong) !== -1 && t.tanggal && t.tanggal >= isoOf(from) && t.tanggal <= isoOf(to))
+    .reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+  const weeks = [];
+  for (let i = 0; i * 7 < totalDays; i++) {
+    const s = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate() + i * 7);
+    const e0 = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6);
+    const e = e0 > range.end ? range.end : e0;
+    const days = Math.round((e - s) / DAY_MS) + 1;
+    weeks.push({ n: i + 1, s, e, days, amplop: Math.round(budget * days / totalDays), spent: spentOn(s, e) });
+  }
+  const cur = weeks.find(w => today >= w.s && today <= w.e);
+  const before = weeks.filter(w => w.e < cur.s).reduce((a, w) => a + w.spent, 0);
+  const daysLeft = Math.round((range.end - cur.s) / DAY_MS) + 1;
+  const adjusted = Math.max(0, Math.round((budget - before) * cur.days / daysLeft));
+  return { budget, weeks, cur, adjusted };
+}
+
+function renderAmplop() {
+  const box = document.getElementById('amplopBox');
+  if (!box) return;
+  const A = amplopData();
+  if (!A) { box.innerHTML = ''; return; }
+  const c = A.cur;
+  const target = A.adjusted;
+  const sisa = target - c.spent;
+  const pct = target > 0 ? Math.min(100, c.spent / target * 100) : 100;
+  const col = sisa < 0 ? 'var(--rose)' : pct >= 80 ? 'var(--mustard)' : 'var(--primary)';
+  const left = Math.round((c.e - startOfToday()) / DAY_MS) + 1;
+  box.innerHTML = `
+    <div class="panel wide amplop">
+      <div class="panel-row"><div class="panel-title">✉️ Amplop belanja minggu ini</div><span class="amp-wk">Mg ${c.n} · ${fmtTgl(c.s)}–${fmtTgl(c.e)}</span></div>
+      <div class="amp-main">
+        <div><span>Isi amplop</span><b class="num">${formatRp(target)}</b></div>
+        <div><span>Terpakai</span><b class="num">${formatRp(c.spent)}</b></div>
+        <div><span>${sisa < 0 ? 'Lewat' : 'Sisa'}</span><b class="num" style="color:${col}">${formatRp(Math.abs(sisa))}</b></div>
+      </div>
+      <div class="k-track big"><div style="width:${pct}%;background:${col}"></div></div>
+      <div class="amp-note">${sisa < 0 ? `Amplop minggu ini sudah lewat. Rem dulu sampai ${fmtTgl(c.e)}.` : `Aman ${formatRpShort(Math.max(0, sisa) / left)}/hari untuk ${left} hari tersisa minggu ini.`}${target !== c.amplop ? ` Isinya disesuaikan dari sisa minggu sebelumnya (awalnya ${formatRpShort(c.amplop)}).` : ''}</div>
+      <div class="amp-weeks">${A.weeks.map(w => {
+        const done = w.e < c.s, now = w === c;
+        const st = done ? (w.spent <= w.amplop ? 'ok' : 'over') : now ? 'now' : '';
+        return `<div class="amp-w ${st}"><b>Mg ${w.n}</b><span class="num">${done || now ? formatRpShort(w.spent) : formatRpShort(w.amplop)}</span><small>${done ? (w.spent <= w.amplop ? 'hemat ✓' : 'lewat') : now ? 'berjalan' : 'amplop'}</small></div>`;
+      }).join('')}</div>
+    </div>`;
+}
+
+// =====================================================================
+// TRANSAKSI RUTIN (berulang tiap bulan)
+// =====================================================================
+function ymOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function rutinDueDay(item, ref) {
+  const last = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+  return new Date(ref.getFullYear(), ref.getMonth(), Math.min(item.hari, last));
+}
+function rutinStatus() {
+  const today = startOfToday();
+  const bulan = ymOf(today);
+  const list = ((appState && appState.berulang) || []).filter(x => x.aktif !== false);
+  const open = list.filter(x => !x.terakhir || x.terakhir < bulan);
+  return {
+    bulan,
+    due: open.filter(x => rutinDueDay(x, today) <= today),
+    soon: open.filter(x => { const d = rutinDueDay(x, today); return d > today && (d - today) / DAY_MS <= 3; })
+  };
+}
+
+function renderRutinBox() {
+  const box = document.getElementById('rutinBox');
+  if (!box) return;
+  const R = rutinStatus();
+  if (!R.due.length && !R.soon.length) { box.innerHTML = ''; return; }
+  const row = (x, due) => {
+    const t = x.template;
+    return `<div class="rutin-row">
+      ${catIcon(txStyle(t))}
+      <div class="mt-main"><div class="tx-name">${escapeHtml(t.deskripsi || t.pos)}</div>
+        <div class="tx-meta">tgl ${x.hari} · ${escapeHtml(t.akunSumber || '')}${due ? '' : ` · ${Math.round((rutinDueDay(x, startOfToday()) - startOfToday()) / DAY_MS)} hari lagi`}</div></div>
+      <div class="rutin-act"><b class="num">${formatRpShort(t.nominal)}</b>
+        ${due ? `<span><button type="button" class="btn btn-ghost btn-sm" onclick="rutinSkip('${x.id}')">Lewati</button><button type="button" class="btn btn-primary btn-sm" onclick="rutinRecord('${x.id}')">Catat</button></span>` : ''}</div>
+    </div>`;
+  };
+  box.innerHTML = `
+    <div class="panel wide rutin">
+      <div class="panel-row"><div class="panel-title">🔁 Transaksi rutin</div><button type="button" class="pill-link" onclick="openRutin()">Kelola</button></div>
+      ${R.due.map(x => row(x, true)).join('')}${R.soon.map(x => row(x, false)).join('')}
+    </div>`;
+}
+
+function rutinRecord(id) {
+  const x = ((appState && appState.berulang) || []).find(y => y.id === id);
+  if (!x) return;
+  const payload = Object.assign({}, x.template, { tanggal: isoOf(startOfToday()), selectedPeriode });
+  if (!confirmWarnings(payload, null)) return;
+  queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload } });
+  queueWrite({ kind: 'rutin', body: { payload: { id, bulan: ymOf(startOfToday()), selectedPeriode } } });
+  showToast(`Dicatat: ${x.template.deskripsi || x.template.pos} · ${formatRp(x.template.nominal)}`);
+}
+function rutinSkip(id) {
+  queueWrite({ kind: 'rutin', body: { payload: { id, bulan: ymOf(startOfToday()), selectedPeriode } } });
+}
+
+// Simpan di belakang layar setelah antrean selesai (tanpa layar "Memuat").
+async function bgWrite(action, payload, okMsg) {
+  try {
+    await waitForSyncIdle();
+    const res = await callApi(action, { payload: Object.assign({ selectedPeriode }, payload) });
+    if (res && res.ok) { setServerState(res); if (okMsg) showToast(okMsg); }
+    else showToast((res && res.message) || 'Gagal menyimpan.', true);
+  } catch (e) { showToast(e.message || String(e), true); }
+}
+
+function saveRutinFrom(p) {
+  const d = dateFromIso(p.tanggal);
+  const today = startOfToday();
+  const template = { tipe: p.tipe, kantong: p.kantong, pos: p.pos, deskripsi: p.deskripsi, akunSumber: p.akunSumber, akunTujuan: p.akunTujuan || '', nominal: p.nominal, dicatatOleh: p.dicatatOleh };
+  // Bulan transaksi ini sudah tercatat, jadi tandai supaya tidak muncul lagi bulan ini.
+  bgWrite('saveBerulang', { id: newRequestId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32), hari: d.getDate(), template, terakhir: ymOf(d <= today ? d : today) },
+    `Disimpan sebagai transaksi rutin tiap tgl ${d.getDate()}`);
+}
+
+function openRutin() {
+  document.getElementById('menuPanel').classList.add('hidden');
+  renderRutinList();
+  document.getElementById('rutinModal').classList.add('open');
+}
+function renderRutinList() {
+  const list = (appState && appState.berulang) || [];
+  const bulan = ymOf(startOfToday());
+  document.getElementById('rutinList').innerHTML = list.length ? `<div class="list-card">${list.map(x => `
+    <div class="mini-tx">
+      ${catIcon(txStyle(x.template))}
+      <div class="mt-main"><div class="tx-name">${escapeHtml(x.template.deskripsi || x.template.pos)}</div>
+        <div class="tx-meta">tiap tgl ${x.hari} · ${escapeHtml(x.template.pos)} · ${x.terakhir === bulan ? 'bulan ini sudah ✓' : 'bulan ini belum'}</div></div>
+      <div class="rutin-act"><b class="num">${formatRpShort(x.template.nominal)}</b>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="rutinDelete('${x.id}')">Hapus</button></div>
+    </div>`).join('')}</div>` : '<div class="quick-empty">Belum ada transaksi rutin.</div>';
+}
+async function rutinDelete(id) {
+  const x = ((appState && appState.berulang) || []).find(y => y.id === id);
+  if (!x || !confirm(`Hapus transaksi rutin "${x.template.deskripsi || x.template.pos}"? Transaksi yang sudah dicatat tidak ikut terhapus.`)) return;
+  await simpleWrite('deleteBerulang', { id }, 'Menghapus...', 'Transaksi rutin dihapus', null);
+  renderRutinList();
 }

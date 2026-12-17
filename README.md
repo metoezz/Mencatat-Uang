@@ -121,6 +121,12 @@ lunas, jatuh tempo, tombol Bayar cicilan yang juga membuka form catat), piutang 
 cicilan bunga flat vs efektif/anuitas (dengan setara bunga efektif dan jadwal cicilan), urutan melunasi bola salju vs
 longsoran, dan langkah melunasi. Utang disimpan di sheet `UTANG` (cache 10 menit) dan dikurangkan dari kekayaan bersih.
 
+### Amplop mingguan & transaksi rutin
+- **Amplop belanja** (Beranda): anggaran Dapur + Jajan dibagi per minggu sejak tgl 26, sebanding jumlah hari; amplop
+  minggu berjalan disesuaikan dari sisa minggu sebelumnya.
+- **Transaksi rutin**: centang *Ulangi tiap bulan* di form catat. Saat tanggalnya tiba muncul di Beranda (Catat /
+  Lewati). Disimpan di Script Property `BERULANG_JSON` (maks 25); kelola di Atur → Transaksi rutin.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:
