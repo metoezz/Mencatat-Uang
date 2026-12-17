@@ -1,0 +1,21 @@
+const mk=require('./gasmock.js');const g=mk(require('path').join(__dirname,'..','apps-script','Code.gs'));
+let ok=true;const check=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);ok=ok&&c;};
+let r=g.call({action:'getAppData'});check('getAppData tanpa sheet baru: targets=[] reminders={}',r.ok&&Array.isArray(r.targets)&&r.targets.length===0&&JSON.stringify(r.reminders)==='{}');
+r=g.call({action:'saveTarget',requestId:'t-000001',payload:{nama:'Dana Mudik',nominal:5000000,tenggat:'2027-03',rekening:'BCA'}});
+check('simpan target -> sheet dibuat & terbaca',r.ok&&r.targets.length===1&&r.targets[0].nama==='Dana Mudik'&&r.targets[0].tenggat==='2027-03'&&r.targets[0].row===2);
+r=g.call({action:'saveTarget',requestId:'t-000002',payload:{nama:'Laptop',nominal:8000000,tenggat:'',rekening:'GoPay'}});
+r=g.call({action:'saveTarget',requestId:'t-000003',payload:{row:2,nama:'Dana Mudik 2027',nominal:6000000,tenggat:'2027-03',rekening:'BCA'}});
+check('edit target baris 2',r.ok&&r.targets[0].nama==='Dana Mudik 2027'&&r.targets[0].nominal===6000000&&r.targets.length===2);
+r=g.call({action:'deleteTarget',requestId:'t-000004',payload:{row:2,nama:'Salah nama'}});check('hapus dengan nama tidak cocok ditolak (stale)',!r.ok&&r.stale);
+r=g.call({action:'deleteTarget',requestId:'t-000005',payload:{row:2,nama:'Dana Mudik 2027'}});check('hapus target',r.ok&&r.targets.length===1&&r.targets[0].nama==='Laptop'&&r.targets[0].row===2);
+r=g.call({action:'saveTarget',requestId:'t-000006',payload:{nama:'',nominal:1}});check('validasi nama kosong',!r.ok);
+r=g.call({action:'saveReminder',requestId:'r-000001',payload:{pos:'Internet',hari:5}});check('simpan pengingat',r.ok&&r.reminders.Internet===5);
+r=g.call({action:'saveReminder',requestId:'r-000002',payload:{pos:'Listrik & Air',hari:20}});
+r=g.call({action:'saveReminder',requestId:'r-000003',payload:{pos:'Internet',hari:7}});check('ubah pengingat',r.ok&&r.reminders.Internet===7&&r.reminders['Listrik & Air']===20);
+r=g.call({action:'saveReminder',requestId:'r-000004',payload:{pos:'Internet',hari:''}});check('hapus pengingat',r.ok&&!('Internet' in r.reminders)&&r.reminders['Listrik & Air']===20);
+r=g.call({action:'saveReminder',requestId:'r-000005',payload:{pos:'Internet',hari:40}});check('validasi tanggal 40',!r.ok);
+// PIN dikunci setelah 10 salah
+const raw=pin=>g.call({action:'getAppData',pin});
+let last;for(let i=0;i<10;i++)last=raw('0000');check('salah ke-10 memberi pesan dikunci',/dikunci/.test(last.message));
+last=raw('1234');check('PIN benar pun ditolak saat terkunci',!last.ok&&last.locked);
+process.exit(ok?0:1);

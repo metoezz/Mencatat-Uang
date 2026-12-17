@@ -1,0 +1,14 @@
+const mk=require('./gasmock.js');const g=mk(require('path').join(__dirname,'..','apps-script','Code.gs'));
+let ok=true;const check=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);ok=ok&&c;};
+let r=g.call({action:'getAppData'});check('talangan awal kosong',r.ok&&Array.isArray(r.talangan)&&r.talangan.length===0);
+r=g.call({action:'saveTalangan',requestId:'tl-000001',payload:{id:'tal-aaaaaaaa',tanggal:'2026-12-01',untuk:'Fano',keterangan:'titip sarapan',nominal:12000,dicatatOleh:'Istri'}});
+check('simpan talangan',r.ok&&r.talangan.length===1&&r.talangan[0].status==='Belum'&&r.talangan[0].tanggal==='2026-12-01'&&r.talangan[0].untuk==='Fano');
+r=g.call({action:'saveTalangan',requestId:'tl-000002',payload:{id:'tal-bbbbbbbb',tanggal:'2026-12-02',untuk:'Kakak',keterangan:'patungan RS',nominal:85000,dicatatOleh:'Istri'}});
+r=g.call({action:'saveTalangan',requestId:'tl-000003',payload:{id:'tal-aaaaaaaa',tanggal:'2026-12-01',untuk:'Fano',keterangan:'titip sarapan + kopi',nominal:15000,dicatatOleh:'Istri'}});
+check('ubah talangan berdasarkan ID',r.ok&&r.talangan.length===2&&r.talangan[0].nominal===15000&&r.talangan[0].keterangan==='titip sarapan + kopi');
+r=g.call({action:'settleTalangan',requestId:'tl-000004',payload:{id:'tal-bbbbbbbb',tanggal:'2026-12-05'}});
+check('tandai lunas',r.ok&&r.talangan[1].status==='Lunas'&&r.talangan[1].tanggalLunas==='2026-12-05');
+r=g.call({action:'deleteTalangan',requestId:'tl-000005',payload:{id:'tal-aaaaaaaa'}});check('hapus',r.ok&&r.talangan.length===1&&r.talangan[0].id==='tal-bbbbbbbb');
+r=g.call({action:'settleTalangan',requestId:'tl-000006',payload:{id:'tal-aaaaaaaa'}});check('lunasi yang sudah dihapus -> stale',!r.ok&&r.stale);
+r=g.call({action:'saveTalangan',requestId:'tl-000007',payload:{id:'x',untuk:'A',nominal:1,tanggal:'2026-12-01'}});check('validasi ID',!r.ok);
+process.exit(ok?0:1);

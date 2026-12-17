@@ -1,0 +1,22 @@
+const {chromium}=require('playwright');const mock=require('./mock.js');
+(async()=>{const S=process.argv[2];const b=await chromium.launch();let sent=[];
+async function open(scheme){const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,colorScheme:scheme});const p=await ctx.newPage();
+ await p.route('https://script.google.com/**',async r=>{const body=r.request().postData();if(body)sent.push(JSON.parse(body));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock)})});
+ p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text())});
+ await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1'));await p.reload();await p.waitForTimeout(1500);return p;}
+const tab=(p,t)=>p.evaluate(t=>[...document.querySelectorAll('[data-tab]')].find(e=>e.dataset.tab===t).click(),t);
+let p=await open('light');
+await tab(p,'anggaran');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-anggaran.png'});
+await tab(p,'rekening');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-rekening.png'});
+await p.click('.nav-fab');await p.waitForTimeout(400);
+await p.fill('#txNominal','');await p.type('#txNominal','150000');console.log('typed ->',await p.inputValue('#txNominal'));
+await p.click('.chip[data-add="50000"]');console.log('after +50rb ->',await p.inputValue('#txNominal'));
+await p.selectOption('#txAkunSumber',{index:1}).catch(()=>{});await p.fill('#txDeskripsi','Belanja tes');
+await p.screenshot({path:S+'/d-form.png'});
+await p.click('#txForm button[type=submit]');await p.waitForTimeout(800);
+const last=sent.filter(x=>x.action==='addTransaction').pop();console.log('sent nominal =',last&&last.payload.nominal, typeof (last&&last.payload.nominal));
+await tab(p,'anggaran');await p.click('.b-row');await p.waitForTimeout(300);console.log('budget edit alokasi26 ->',await p.inputValue('#budAlokasi26'));
+await p.click('#budgetForm button[type=submit]');await p.waitForTimeout(600);const bl=sent.filter(x=>x.action==='saveBudgetItem').pop();console.log('sent alokasi26 =',bl&&bl.payload.alokasi26);
+p=await open('dark');await p.screenshot({path:S+'/d-dark-dash.png'});await tab(p,'transaksi');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-dark-tx.png'});
+await tab(p,'rekening');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-dark-rek.png'});
+await b.close();})();

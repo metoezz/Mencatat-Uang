@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// Menjalankan semua uji. Pakai: node tests/run.js [backend|e2e|nama-file]
+// - backend-*.js : logika Apps Script (Code.gs) di atas spreadsheet tiruan.
+// - e2e-*.js     : tampilan di browser (Playwright) dengan Code.gs asli sebagai server tiruan.
+// Semua permintaan ke script.google.com dicegat; uji TIDAK pernah menyentuh data asli.
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const CODE = path.join(__dirname, '..', 'apps-script', 'Code.gs');
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'mencatat-uang-uji-'));
+
+const SUITES = [
+  { file: 'backend-inti.js', args: [CODE] },
+  { file: 'backend-target-tagihan-pin.js' },
+  { file: 'backend-jatah.js' },
+  { file: 'backend-jendela-data.js' },
+  { file: 'backend-talangan.js' },
+  { file: 'backend-akun-google.js' },
+  { file: 'backend-cadangan-r2.js' },
+  { file: 'backend-r2-signature.js' },
+  { file: 'backend-email.js', expect: [/pemicu: 1 .*"day":25,"hour":20/, /email ke: pemilik@contoh.id/, /setelah dihentikan, pemicu: 0/] },
+  { file: 'e2e-simpan-instan.js', expect: [/\[1\] setelah \d+ms: modal terbuka=false, badge=true/, /sheet : Beras:20000 \| Gas LPG:35000 \| Telur:25000 \| Kopi:15000/] },
+  { file: 'e2e-antrean-offline.js', expect: [/dibuka lagi -> sheet: Beras:20000 \| Telur:25000 \| antrean: 0/, /Gula:15000 \| antrean: 0/, /sinyal kembali .*Minyak:30000 \| antrean: 0/] },
+  { file: 'e2e-gajian-privasi.js', expect: [/Gaji Tgl 26 \/ Gaji tgl 26 \/ BCA \/ - \/ 7500000/, /Setor Tabungan Dana Darurat \/ BCA \/ GoPay \/ 1000000/, /privasi: hero = Rp•••••/] },
+  { file: 'e2e-tagihan-target.js', expect: [/Internet 5 Des · 2 hari lagi/, /sesuai jalur/, /setelah dihapus: Belum ada target/] },
+  { file: 'e2e-jatah.js', expect: [/Suami Sisa Rp650rb Istri Sisa Rp50rb/, /Belanja tambahan:200000/, /petunjuk saat edit 700rb: .*Rp550\.000/] },
+  { file: 'e2e-ketik-cek-talangan.js', expect: [/Rp8\.000 \| Jajan dan refreshing \| Cash Istri/, /Tahun salah: jagong mba ita/, /setelah lunas: Belum diganti Rp85\.000/] },
+  { file: 'e2e-akun-google.js', expect: [/pencatat: Istri \| rekening: Cash Istri/, /sesi tersisa di server: 0/, /dicatat oleh = Istri \| deskripsi = sarapan \+ kopi/] },
+  { file: 'e2e-catat-cepat-bandingkan.js', expect: [/terkirim: \[ 'addTransaction Kopi 45000' \]/, /▼ 18%/] },
+  { file: 'e2e-kalender.js', expect: [/tanggal form: 2026-12-10/, /lebar halaman = 390/] },
+  { file: 'e2e-kilas-balik.js', expect: [/jumlah slide: 7/, /kilas-balik-2026\.png/] },
+  { file: 'e2e-nominal-mode-gelap.js', expect: [/sent nominal = 200000 number/, /sent alokasi26 = 1000000/] }
+];
+
+const filter = process.argv[2] || '';
+const chosen = SUITES.filter(s => !filter || s.file.startsWith(filter) || s.file === filter);
+let failed = 0;
+for (const s of chosen) {
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [path.join(__dirname, s.file), ...(s.args || [OUT])], {
+    cwd: __dirname, encoding: 'utf8', timeout: 240000, env: Object.assign({}, process.env, { TZ: 'Asia/Jakarta' })
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  const problems = [];
+  if (r.status !== 0 || !out.trim()) problems.push('keluar dengan kode ' + r.status + (r.error ? ' (' + r.error.message + ')' : ''));
+  if (/^FAIL /m.test(out)) problems.push('ada pemeriksaan FAIL');
+  if (/PAGEERR/.test(out)) problems.push('ada error JavaScript di halaman');
+  if (!s.expect && !/^PASS /m.test(out)) problems.push('tidak ada pemeriksaan PASS sama sekali');
+  (s.expect || []).forEach(re => { if (!re.test(out)) problems.push('tidak menemukan: ' + re); });
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  if (problems.length) {
+    failed++;
+    console.log(`✗ ${s.file} (${secs} dtk)\n  - ${problems.join('\n  - ')}\n----- keluaran -----\n${out.trim()}\n--------------------`);
+  } else {
+    console.log(`✓ ${s.file} (${secs} dtk)`);
+  }
+}
+console.log(`\n${chosen.length - failed}/${chosen.length} lolos. Gambar uji: ${OUT}`);
+process.exit(failed ? 1 : 0);

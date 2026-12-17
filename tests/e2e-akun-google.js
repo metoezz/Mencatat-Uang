@@ -1,0 +1,44 @@
+const {chromium}=require('playwright');const gas=require('./realmock.js')();const ctxG=gas.ctx;
+const FAKE_GIS=`window.google={accounts:{id:{initialize(c){window.__g=c},disableAutoSelect(){window.__disabled=true},prompt(){},
+ renderButton(el){el.innerHTML='<button id="fakeG" style="display:flex;align-items:center;gap:10px;padding:10px 22px;border-radius:999px;border:none;background:#1a73e8;color:#fff;font:600 14px sans-serif"><span style="background:#fff;color:#1a73e8;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">G</span>Masuk dengan Google</button>';
+ el.querySelector('button').onclick=()=>window.__g.callback({credential:window.__tok||'tokIstri'});}}}};`;
+(async()=>{const S=process.argv[2];const b=await chromium.launch();
+async function newApp(){const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,timezoneId:'Asia/Jakarta'});const p=await ctx.newPage();
+ await p.clock.setFixedTime(new Date('2026-12-17T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('dialog',d=>d.accept());
+ await ctx.route('https://accounts.google.com/gsi/client',r=>r.fulfill({status:200,contentType:'text/javascript',body:FAKE_GIS}));
+ await ctx.route('https://script.google.com/**',async r=>{const res=gas.call?ctxG.handleApiRequest_(r.request().postData()):null;await new Promise(x=>setTimeout(x,100));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});});
+ return {ctx,p};}
+const vis=(p,sel)=>p.$eval(sel,e=>!e.classList.contains('hidden')&&e.offsetParent!==null).catch(()=>false);
+console.log('== Sebelum login Google diatur');
+let {ctx,p}=await newApp();await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.waitForTimeout(800);
+console.log('  form PIN tampil:',await vis(p,'#loginForm'),'| tombol Google tampil:',await vis(p,'#googleBox'));
+await p.fill('#pinInput','1234');await p.click('#loginForm button[type=submit]');await p.waitForSelector('#mainApp:not(.hidden)');console.log('  masuk dengan PIN: OK');await ctx.close();
+
+ctxG.props.GOOGLE_CLIENT_ID='cid.apps.googleusercontent.com';ctxG.props.AKUN='suami@gmail.com:Suami,istri@gmail.com:Istri';
+const exp=String(Math.floor(Date.now()/1000)+3600);
+for(const [t,e] of [['tokIstri','istri@gmail.com'],['tokSuami','suami@gmail.com'],['tokAsing','tetangga@gmail.com']])ctxG.tokens[t]={aud:'cid.apps.googleusercontent.com',email:e,email_verified:'true',exp};
+console.log('== Setelah login Google diatur');
+({ctx,p}=await newApp());await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.waitForSelector('#fakeG');
+console.log('  form PIN tampil:',await vis(p,'#loginForm'),'| tombol Google tampil:',await vis(p,'#googleBox'));
+await p.screenshot({path:S+'/t-login.png'});
+await p.evaluate(()=>window.__tok='tokAsing');await p.click('#fakeG');await p.waitForTimeout(600);console.log('  email asing:',await p.textContent('#toast'));
+await p.evaluate(()=>window.__tok='tokIstri');await p.click('#fakeG');await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(300);
+await p.click('#btnMenu');await p.waitForTimeout(150);console.log('  menu:',(await p.textContent('#menuMe')).trim(),'|',await p.textContent('#lblLogout'));
+await p.screenshot({path:S+'/t-menu.png'});await p.mouse.click(30,400);
+await p.click('.nav-fab');await p.waitForTimeout(200);console.log('  form: segmen Suami/Istri tampil:',await vis(p,'#olehSeg'),'| label:',(await p.textContent('#olehLabel')).trim());
+await p.fill('#txSmart','sarapan 15rb cash oleh suami');await p.press('#txSmart','Enter');console.log('  ketik "oleh suami" -> pencatat:',await p.inputValue('#txOleh'),'| rekening:',await p.inputValue('#txAkunSumber'));
+await p.screenshot({path:S+'/t-form.png'});
+await p.click('#txForm button[type=submit]');await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:10000});await p.waitForTimeout(300);
+const C=gas.sheets.CATATAN_HARIAN.cells;let last=6;while(C[(last+1)+',7'])last++;console.log('  di sheet: dicatat oleh =',C[last+',11'].v,'| deskripsi =',C[last+',7'].v);
+await p.reload();await p.waitForTimeout(1200);console.log('  setelah dimuat ulang langsung masuk:',await vis(p,'#mainApp'));
+await p.click('#btnMenu');await p.click('#btnLogout');await p.waitForTimeout(800);console.log('  keluar -> layar masuk:',await vis(p,'#authScreen'),'| sesi tersisa di server:',Object.keys(ctxG.props).filter(k=>k.startsWith('sess_')).length);
+await p.reload();await p.waitForTimeout(1000);console.log('  dimuat ulang setelah keluar -> tetap di layar masuk:',await vis(p,'#authScreen'));
+await ctx.close();
+console.log('== Suami mengedit transaksi Istri');
+({ctx,p}=await newApp());await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.waitForSelector('#fakeG');await p.evaluate(()=>window.__tok='tokSuami');await p.click('#fakeG');await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(300);
+const row=await p.evaluate(()=>appState.transactions.find(t=>t.deskripsi==='sarapan'&&t.tanggal==='2026-12-17').rowNum);await p.evaluate(r=>openTxModal(r),row);await p.waitForTimeout(200);
+console.log('  label saat edit:',(await p.textContent('#olehLabel')).trim());
+await p.fill('#txDeskripsi','sarapan + kopi');await p.click('#txForm button[type=submit]');await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:10000});await p.waitForTimeout(300);
+console.log('  di sheet: dicatat oleh =',C[last+',11'].v,'| deskripsi =',C[last+',7'].v);
+const L=gas.sheets.LOG_AKTIVITAS;const rows=[];for(let i=2;i<=L.getLastRow();i++)rows.push(L.cells[i+',3'].v+' '+L.cells[i+',4'].v);console.log('  LOG_AKTIVITAS:',rows.join(' | '));
+await b.close();})();

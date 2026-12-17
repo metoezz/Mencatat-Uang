@@ -25,6 +25,9 @@ const CONFIG = {
   },
   CATATAN_START_ROW: 6,
   CATATAN_MAX_ROW: 3000,
+  // Hanya periode sebanyak ini (dihitung mundur dari periode berjalan) yang dikirim ke aplikasi,
+  // supaya ukuran data tetap kecil walau catatan bertahun-tahun. Periode lama tetap bisa dipilih.
+  LOAD_PERIODS: 13,
   REKENING_START_ROW: 6,
   REKENING_END_ROW: 17,
   ANGGARAN_START_ROW: 7,
@@ -393,6 +396,16 @@ function periodeToDate_(periodeStr) {
   return new Date(yr, idx, 1);
 }
 
+// "Des 2026" -> 2026*12 + 11 (0 bila tidak dikenali); dipakai untuk menghitung jarak antarperiode.
+function periodeIndex_(periodeStr) {
+  const parts = String(periodeStr || '').trim().split(/\s+/);
+  if (parts.length !== 2) return 0;
+  const idx = CONFIG.MONTH_NAMES_ID.indexOf(parts[0]);
+  const yr = parseInt(parts[1], 10);
+  if (idx === -1 || isNaN(yr)) return 0;
+  return yr * 12 + idx;
+}
+
 function periodeSortKey_(periodeStr) {
   const parts = String(periodeStr || '').trim().split(/\s+/);
   if (parts.length !== 2) return 0;
@@ -643,6 +656,20 @@ function getAppData(selectedPeriodeParam) {
     const dashboard = computeDashboard_(selectedPeriode, transactions, budgetItems, totalAkumulasiTabungan, totalSeluruhRekening);
     const posOptions = buildPosOptions_(budgetItems);
 
+    // Kirim hanya jendela periode terbaru + periode yang dipilih + transaksi bertanggal aneh
+    // (supaya "Periksa data" tetap menemukannya). Sisanya tetap aman di sheet.
+    const nowIdx = periodeIndex_(currentCyclePeriode);
+    const thisYear = new Date().getFullYear();
+    const sentTransactions = transactions.filter(function (t) {
+      if (t.periode === selectedPeriode) return true;
+      const idx = periodeIndex_(t.periode);
+      if (!idx) return true;
+      const yr = Math.floor(idx / 12);
+      if (yr < 2000 || yr > thisYear + 1) return true;
+      return idx > nowIdx - CONFIG.LOAD_PERIODS && idx <= nowIdx + 1;
+    });
+    const capacity = CONFIG.CATATAN_MAX_ROW - CONFIG.CATATAN_START_ROW + 1;
+
     return {
       ok: true,
       spreadsheetName: ss.getName(),
@@ -656,7 +683,15 @@ function getAppData(selectedPeriodeParam) {
       posToKantongMap: posToKantongMap,
       kantongList: CONFIG.KANTONG_ORDER.slice(),
       posOptions: posOptions,
-      transactions: transactions,
+      transactions: sentTransactions,
+      transaksiInfo: {
+        total: transactions.length,
+        dikirim: sentTransactions.length,
+        periodeDimuat: CONFIG.LOAD_PERIODS,
+        kapasitas: capacity,
+        terpakai: transactions.length,
+        persenTerpakai: Math.round(transactions.length / capacity * 1000) / 10
+      },
       dashboard: dashboard,
       targets: readTargets_(ss),
       reminders: readReminders_(ss),

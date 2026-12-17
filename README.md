@@ -1,0 +1,125 @@
+# Mencatat Uang
+
+Aplikasi pencatatan keuangan rumah tangga untuk Suami & Istri, dengan siklus buku **tanggal 26 s/d 25**.
+
+- **Tampilan**: halaman statis (`index.html`, `css/`, `js/`) di GitHub Pages dan/atau Cloudflare Pages. Bisa dipasang di layar utama HP (PWA).
+- **Backend**: Google Apps Script (`apps-script/Code.gs`) sebagai Web App (`/exec`).
+- **Data**: Google Sheets "KITA KAYA RAYA MASUK SURGA AAMIIN" (bisa dibuka & diedit langsung).
+- **Cadangan**: ZIP mingguan ke Cloudflare R2.
+
+```
+HP / browser ──► GitHub Pages / Cloudflare Pages (index.html, css, js)
+      │
+      └─ fetch ──► Apps Script Web App (/exec) ──► Google Sheets
+                          │
+                          ├─ email ringkasan tiap tgl 25 (MailApp)
+                          └─ cadangan tiap Minggu 02.00 ──► Cloudflare R2
+```
+
+## Struktur repo
+
+| Path | Isi |
+|---|---|
+| `index.html` | Kerangka halaman (markup saja) |
+| `css/app.css` | Semua gaya tampilan |
+| `js/app.js` | Semua logika tampilan |
+| `apps-script/Code.gs` | Backend Apps Script |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Agar bisa dipasang di layar utama & tetap terbuka saat offline |
+| `_headers` | Header keamanan & cache untuk Cloudflare Pages |
+| `tests/` | Uji otomatis (lihat bagian **Uji**) |
+| `.github/workflows/` | `test.yml` (uji) dan `deploy-apps-script.yml` (deploy backend) |
+
+## Cara perubahan sampai ke aplikasi
+
+1. Perubahan dibuat di **cabang** (bukan langsung di `main`). GitHub menjalankan **semua uji** otomatis.
+2. Setelah digabung ke `main`:
+   - **GitHub Pages** dan **Cloudflare Pages** memperbarui tampilan dalam 1–2 menit.
+   - Bila `apps-script/**` berubah, workflow **Deploy Apps Script** menjalankan uji dulu; **hanya jika lolos**, `Code.gs` dikirim ke Apps Script dan deployment Web App diperbarui ke versi baru (**URL `/exec` tetap sama**).
+3. Setelah mengubah `css/app.css` atau `js/app.js`, **naikkan `?v=`** di `index.html` (mis. `20261217a` → `20261217b`) supaya HP tidak memakai file lama.
+
+> Jangan menambah file baru langsung di editor Apps Script: deploy otomatis menyamakan isi Apps Script dengan folder `apps-script/` dan akan **berhenti** (tidak menghapus) jika ada file yang tidak ada di repo.
+
+## Pengaturan
+
+### GitHub → Settings → Secrets and variables → Actions
+
+| Secret | Isi |
+|---|---|
+| `CLASPRC_JSON` | Isi `~/.clasprc.json` hasil `npx @google/clasp@3.4.1 login` |
+| `APPS_SCRIPT_ID` | Apps Script → Project Settings → Script ID |
+| `APPS_SCRIPT_DEPLOYMENT_ID` | ID deployment Web App (bagian `AKfycb…` dari URL `/exec`) |
+
+### Apps Script → Project Settings → Script Properties
+
+| Property | Wajib? | Fungsi |
+|---|---|---|
+| `APP_PIN` | ya (selama memakai PIN) | PIN keluarga |
+| `GOOGLE_CLIENT_ID` | opsional | OAuth Client ID (Web application, origin `https://metoezz.github.io` dan/atau alamat `*.pages.dev`) |
+| `AKUN` | opsional | `email1@gmail.com:Suami, email2@gmail.com:Istri`. Bila `GOOGLE_CLIENT_ID` & `AKUN` terisi, login Google aktif dan PIN dimatikan |
+| `PIN_CADANGAN` | opsional | `1` = PIN tetap boleh dipakai walau login Google aktif |
+| `EMAIL_RINGKASAN` | opsional | Penerima email bulanan (pisahkan koma). Default: email pemilik |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | opsional | Cadangan ke Cloudflare R2 (token "Object Read & Write" untuk 1 bucket) |
+| `CADANGAN_TERAKHIR`, `sess_…` | otomatis | Diisi aplikasi (info cadangan terakhir, sesi login). Jangan diubah manual |
+
+### Fungsi Apps Script yang dijalankan manual (Editor → pilih fungsi → Jalankan)
+
+| Fungsi | Kapan |
+|---|---|
+| `pasangRingkasanEmail` / `hentikanRingkasanEmail` | Mengaktifkan / mematikan email ringkasan tiap tgl 25 pukul 20.00 WIB |
+| `kirimRingkasanBulanan` | Mengirim ringkasan sekarang |
+| `izinkanLoginGoogle` | Sekali, untuk memberi izin verifikasi login Google |
+| `keluarkanSemuaPerangkat` | HP hilang / ganti PIN: semua perangkat harus masuk lagi |
+| `pasangCadanganMingguan` / `hentikanCadanganMingguan` | Mengaktifkan / mematikan cadangan R2 tiap Minggu 02.00 WIB (langsung membuat cadangan pertama) |
+| `cadangkanKeR2` | Membuat cadangan sekarang |
+
+### Sheet
+Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
+Dibuat otomatis oleh aplikasi saat pertama dipakai:
+
+| Sheet | Isi |
+|---|---|
+| `TARGET_TABUNGAN` | Nama, target, tenggat (YYYY-MM), rekening |
+| `PENGINGAT_TAGIHAN` | Pos, tanggal jatuh tempo |
+| `JATAH_POS` | Pos, jatah Suami, jatah Istri (berlaku tiap periode) |
+| `TALANGAN` | ID, tanggal, untuk siapa, keterangan, nominal, status, tanggal diganti |
+| `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian (setiap perubahan data) |
+
+## Batas & kuota (perlu diingat)
+
+| Hal | Batas | Pemakaian / catatan |
+|---|---|---|
+| Baris `CATATAN_HARIAN` | 2.995 baris (baris 6–3000) | ±170 transaksi/bulan → penuh sekitar **pertengahan 2028**. Aplikasi memperingatkan mulai 80% |
+| Data yang dikirim ke aplikasi | 13 periode terakhir (`LOAD_PERIODS`) | Periode lama tetap bisa dipilih |
+| Rekening / pos anggaran | 12 rekening (baris 6–17), ±21 pos (baris 7–27) | Mengikuti baris tetap di sheet |
+| Cloudflare R2 (gratis) | **10 GB penyimpanan/bulan**, 1 juta operasi tulis/bulan | Cadangan ±50 KB/minggu → ±2,6 MB/tahun |
+| Cloudflare Pages (gratis) | 500 build/bulan, lalu lintas statis tanpa batas | Satu build per penggabungan |
+| Apps Script (akun gratis) | ±30 proses bersamaan, email 100 penerima/hari, Script Properties 50.000 baca/hari | Jauh di bawah batas untuk 2 pengguna |
+
+## Uji
+
+```bash
+npm ci
+npx playwright install chromium
+npm test            # semua (±2 menit)
+npm run test:backend
+npm run test:e2e
+```
+
+- `tests/backend-*.js` menjalankan `Code.gs` asli di atas spreadsheet tiruan (`tests/gasmock.js`).
+- `tests/e2e-*.js` membuka `index.html` di Chromium; semua permintaan ke `script.google.com` dicegat dan dijawab `Code.gs` tiruan. **Uji tidak pernah menyentuh data atau Apps Script asli.**
+- Tambahkan uji baru di `tests/` lalu daftarkan di `tests/run.js`.
+
+## Pemulihan
+
+| Masalah | Langkah |
+|---|---|
+| Versi baru bermasalah | GitHub: *Revert* commit penggabungan di `main` (tampilan & backend ikut kembali). Darurat untuk backend: Apps Script → Terapkan → Kelola deployment → pilih versi sebelumnya |
+| Data terhapus/rusak | Google Sheets → File → Riwayat versi; atau unduh ZIP terbaru dari bucket R2 (`cadangan/<tahun>/…`): CSV per sheet + `rumus.json` (`[baris, kolom, rumus]`) |
+| Deploy Apps Script gagal | Lihat tab Actions. Bila karena login `clasp` kedaluwarsa: ulangi `clasp login`, perbarui secret `CLASPRC_JSON` |
+| Aplikasi tidak tersambung setelah deploy | Ada izin baru: jalankan fungsi yang disebut di catatan perubahan (mis. `izinkanLoginGoogle`) dari editor |
+| PIN terkunci | Otomatis terbuka setelah 15 menit (10× PIN salah) |
+| HP hilang | Hapus emailnya dari `AKUN`, atau jalankan `keluarkanSemuaPerangkat` |
+
+## Rencana yang belum dikerjakan
+- **Arsip tahunan** sebelum `CATATAN_HARIAN` penuh. Perlu hati-hati: rumus `SALDO_REKENING` menghitung saldo dari seluruh riwayat, jadi saldo awal harus disesuaikan saat baris lama dipindahkan.
+- Pembersihan otomatis cadangan R2 lama (belum perlu; ukurannya sangat kecil).

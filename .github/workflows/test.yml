@@ -1,0 +1,30 @@
+# Menjalankan semua uji (backend + tampilan di browser) dengan data tiruan.
+# Tidak pernah menyentuh spreadsheet atau Apps Script asli.
+name: Uji
+
+on:
+  push:
+    branches-ignore: [main]   # main diuji lewat workflow deploy di bawah
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pasang dependensi uji
+        run: npm ci
+      - name: Pasang browser Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Jalankan semua uji
+        run: npm test

@@ -1,0 +1,14 @@
+{
+  "name": "mencatat-uang",
+  "private": true,
+  "description": "Aplikasi pencatatan keuangan rumah tangga (GitHub/Cloudflare Pages + Google Apps Script + Google Sheets)",
+  "scripts": {
+    "test": "node tests/run.js",
+    "test:backend": "node tests/run.js backend",
+    "test:e2e": "node tests/run.js e2e"
+  },
+  "devDependencies": {
+    "aws4": "^1.13.2",
+    "playwright": "1.63.0"
+  }
+}
