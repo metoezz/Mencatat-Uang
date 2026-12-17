@@ -3,7 +3,7 @@
 // Strategi "jaringan dulu": selalu ambil versi terbaru dari GitHub Pages,
 // cadangan dari cache hanya dipakai saat offline. Data keuangan (Apps Script)
 // TIDAK pernah disimpan di cache.
-const CACHE = 'mencatat-uang-v12';
+const CACHE = 'mencatat-uang-v13';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -34,4 +34,24 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
+});
+
+// Notifikasi pengingat (dikirim Cloudflare Worker setiap pagi & malam).
+self.addEventListener('push', (event) => {
+  let m = {};
+  try { m = event.data ? event.data.json() : {}; } catch (e) { m = { title: 'Mencatat Uang', body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(m.title || 'Mencatat Uang', {
+    body: m.body || '', tag: m.tag || 'mencatat-uang', renotify: true,
+    icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: m.url || './' }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => c.url.startsWith(self.location.origin));
+    if (open) return open.focus();
+    return self.clients.openWindow(url);
+  }));
 });

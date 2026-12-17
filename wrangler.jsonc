@@ -1,14 +1,24 @@
-// Pengaturan Cloudflare Workers (situs statis). Dipakai saat repo ini dihubungkan lewat
+// Pengaturan Cloudflare Workers. Dipakai saat repo ini dihubungkan lewat
 // Workers & Pages -> Create application -> From Git repository.
-// Tidak ada kode server: Cloudflare hanya menyajikan file tampilan yang disalin ke dist/
-// (uji, kode Apps Script, dan file pengembangan TIDAK ikut tersaji).
+// - File tampilan disalin ke dist/ (uji, kode Apps Script, dan file pengembangan TIDAK ikut tersaji).
+// - worker/index.mjs hanya menangani /api/push/* dan jadwal notifikasi; selain itu file tampilan.
+// - Rahasia PUSH_TOKEN diisi di Cloudflare (Settings -> Variables and Secrets), bukan di sini.
 {
   "name": "mencatat-uang",
+  "main": "worker/index.mjs",
   "compatibility_date": "2026-12-01",
   "build": {
     "command": "node scripts/build-site.js"
   },
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "GAS_URL": "https://script.google.com/macros/s/AKfycbwcG-B4JP81vfo7X8aw1XOBZTodImZ1XD7BDflcz57nvCzWVAa6TP4LpQy-1-4wVW4iIw/exec"
+  },
+  // 06.30 WIB (23.30 UTC) dan 19.30 WIB (12.30 UTC)
+  "triggers": {
+    "crons": ["30 23 * * *", "30 12 * * *"]
   }
 }

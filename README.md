@@ -127,6 +127,16 @@ longsoran, dan langkah melunasi. Utang disimpan di sheet `UTANG` (cache 10 menit
 - **Transaksi rutin**: centang *Ulangi tiap bulan* di form catat. Saat tanggalnya tiba muncul di Beranda (Catat /
   Lewati). Disimpan di Script Property `BERULANG_JSON` (maks 25); kelola di Atur → Transaksi rutin.
 
+### Notifikasi pengingat (Web Push)
+`worker/index.mjs` (Cloudflare Worker di proyek yang sama) berjalan terjadwal 06.30 & 19.30 WIB: meminta daftar pengingat
+ke Apps Script (`pushJobs`, dengan token), lalu mengirim Web Push terenkripsi (aes128gcm + VAPID) ke HP terdaftar.
+Pagi: tagihan, cicilan, transaksi rutin & gajian hari ini. Malam: belum mencatat hari ini, jatuh tempo besok, haul zakat.
+Pemasangan sekali:
+1. Apps Script editor → jalankan `pasangNotifikasi` → salin token dari log eksekusi.
+2. Cloudflare → Workers & Pages → mencatat-uang → Settings → Variables and Secrets → Add → **Secret** `PUSH_TOKEN`.
+3. Di HP (alamat workers.dev): Atur → Notifikasi pengingat → Aktifkan → Kirim tes. iPhone: pasang ke Layar Utama dulu.
+Kunci VAPID dibuat otomatis dan disimpan di Script Property `PUSH_VAPID`; daftar HP di `PUSH_SUBS` (maks 10).
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

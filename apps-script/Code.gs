@@ -47,7 +47,7 @@ const CONFIG = {
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
     'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang',
-    'saveBerulang', 'deleteBerulang', 'tandaiBerulang'],
+    'saveBerulang', 'deleteBerulang', 'tandaiBerulang', 'savePushSub', 'deletePushSub'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -149,6 +149,8 @@ function handleApiRequestInner_(rawBody) {
     const earlyAction = String(req.action || '').trim();
     if (earlyAction === 'authConfig') return authConfig_();
     if (earlyAction === 'login') return loginGoogle_(req.idToken);
+    // Permintaan dari Cloudflare Worker (notifikasi): pakai token, bukan PIN.
+    if (PUSH_TOKEN_ACTIONS_.indexOf(earlyAction) !== -1) return handlePushToken_(earlyAction, req);
 
     // Sesi akun Google (Suami/Istri)
     let user = null;
@@ -327,6 +329,12 @@ function runWriteAction_(action, req) {
         break;
       case 'tandaiBerulang':
         result = tandaiBerulang(req.payload);
+        break;
+      case 'savePushSub':
+        result = savePushSub(req.payload, user);
+        break;
+      case 'deletePushSub':
+        result = deletePushSub(req.payload);
         break;
     }
 
@@ -2274,4 +2282,137 @@ function tandaiBerulang(p) {
   if (!item.terakhir || item.terakhir < bulan) item.terakhir = bulan;
   writeBerulang_(list);
   return getAppData(p.selectedPeriode);
+}
+
+
+// =====================================================================
+// NOTIFIKASI PENGINGAT (Web Push lewat Cloudflare Worker)
+// - Aplikasi mendaftarkan HP (savePushSub) → Script Property PUSH_SUBS.
+// - Worker terjadwal (06.30 & 19.30 WIB) memanggil pushJobs dengan PUSH_TOKEN,
+//   lalu mengirim pesan ke setiap HP. Kunci VAPID disimpan di PUSH_VAPID.
+// Jalankan pasangNotifikasi() sekali dari editor untuk membuat PUSH_TOKEN,
+// lalu salin token itu ke Cloudflare (Variables and Secrets → PUSH_TOKEN).
+// =====================================================================
+const PUSH_TOKEN_ACTIONS_ = ['pushJobs', 'pushVapid', 'pushVapidSave', 'pushPrune', 'pushSubs'];
+const PUSH_SUBS_MAX_ = 10;
+
+function pushSubs_() { try { const v = JSON.parse(props_().getProperty('PUSH_SUBS') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+
+function pasangNotifikasi() {
+  const pr = PropertiesService.getScriptProperties();
+  let token = pr.getProperty('PUSH_TOKEN');
+  if (!token) {
+    token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    pr.setProperty('PUSH_TOKEN', token);
+  }
+  Logger.log('Salin token ini ke Cloudflare → Workers & Pages → mencatat-uang → Settings → Variables and Secrets → Add → Secret, nama PUSH_TOKEN:\n' + token);
+  return token;
+}
+
+function handlePushToken_(action, req) {
+  const expected = PropertiesService.getScriptProperties().getProperty('PUSH_TOKEN') || '';
+  const given = String(req.token || '');
+  const digest = function (x) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, x)); };
+  if (expected.length < 24 || digest(given) !== digest(expected)) {
+    Utilities.sleep(500);
+    return { ok: false, unauthorized: true, message: 'Token notifikasi tidak cocok.' };
+  }
+  const pr = PropertiesService.getScriptProperties();
+  if (action === 'pushVapid') {
+    const v = pr.getProperty('PUSH_VAPID');
+    return { ok: true, vapid: v ? JSON.parse(v) : null };
+  }
+  if (action === 'pushVapidSave') {
+    const cur = pr.getProperty('PUSH_VAPID');
+    if (!cur) {
+      const k = req.vapid || {};
+      if (!/^[A-Za-z0-9_-]{80,100}$/.test(String(k.publicKey || '')) || !k.privateJwk || !k.privateJwk.d) throw new Error('Kunci VAPID tidak valid.');
+      pr.setProperty('PUSH_VAPID', JSON.stringify({ publicKey: k.publicKey, privateJwk: k.privateJwk }));
+    }
+    return { ok: true, vapid: JSON.parse(pr.getProperty('PUSH_VAPID')) };
+  }
+  if (action === 'pushPrune') {
+    const gone = Array.isArray(req.endpoints) ? req.endpoints.map(String) : [];
+    const subs = pushSubs_().filter(function (x) { return gone.indexOf(x.endpoint) === -1; });
+    pr.setProperty('PUSH_SUBS', JSON.stringify(subs));
+    return { ok: true, sisa: subs.length };
+  }
+  if (action === 'pushSubs') return { ok: true, subs: pushSubs_() };
+  const slot = req.slot === 'pagi' ? 'pagi' : 'malam';
+  return { ok: true, subs: pushSubs_(), messages: pushMessages_(slot, new Date()), url: CONFIG.APP_URL };
+}
+
+function savePushSub(p, user) {
+  const sub = (p && p.sub) || {};
+  const endpoint = String(sub.endpoint || '');
+  const keys = sub.keys || {};
+  if (!/^https:\/\/[A-Za-z0-9.-]+\//.test(endpoint) || endpoint.length > 600) throw new Error('Alamat notifikasi tidak valid.');
+  if (!/^[A-Za-z0-9_-]{80,100}$/.test(String(keys.p256dh || '')) || !/^[A-Za-z0-9_-]{16,30}$/.test(String(keys.auth || ''))) throw new Error('Kunci notifikasi tidak valid.');
+  const peran = user ? user.peran : String(p.peran || '').trim().slice(0, 20);
+  const subs = pushSubs_().filter(function (x) { return x.endpoint !== endpoint; });
+  subs.push({ endpoint: endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, peran: peran, dibuat: formatIsoDate_(new Date()) });
+  props_().setProperty('PUSH_SUBS', JSON.stringify(subs.slice(-PUSH_SUBS_MAX_)));
+  return { ok: true, terdaftar: subs.slice(-PUSH_SUBS_MAX_).length };
+}
+
+function deletePushSub(p) {
+  const endpoint = String((p && p.endpoint) || '');
+  const subs = pushSubs_().filter(function (x) { return x.endpoint !== endpoint; });
+  props_().setProperty('PUSH_SUBS', JSON.stringify(subs));
+  return { ok: true, terdaftar: subs.length };
+}
+
+function rpShort_(n) {
+  n = Math.round(Number(n) || 0);
+  if (n >= 1e6) return 'Rp' + (Math.round(n / 1e5) / 10).toString().replace('.', ',') + 'jt';
+  if (n >= 1e3) return 'Rp' + Math.round(n / 1e3) + 'rb';
+  return 'Rp' + n;
+}
+
+// Isi pengingat: pagi = yang jatuh tempo hari ini; malam = belum mencatat hari ini + besok.
+function pushMessages_(slot, now) {
+  const todayIso = formatIsoDate_(now);
+  const parts = todayIso.split('-').map(Number);
+  const today = new Date(parts[0], parts[1] - 1, parts[2]);
+  const target = slot === 'pagi' ? today : new Date(parts[0], parts[1] - 1, parts[2] + 1);
+  const when = slot === 'pagi' ? 'hari ini' : 'besok';
+  const lastDay = function (d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); };
+  const isDue = function (day) { return day && Math.min(day, lastDay(target)) === target.getDate(); };
+  const ym = target.getFullYear() + '-' + ('0' + (target.getMonth() + 1)).slice(-2);
+  const data = getAppData(computePeriodeBuku_(target));
+  const msgs = [];
+  if (!data || !data.ok) return msgs;
+
+  if (slot === 'malam' && !(data.transactions || []).some(function (t) { return t.tanggal === todayIso; })) {
+    msgs.push({ tag: 'catat', title: 'Belum ada catatan hari ini', body: 'Ada belanja atau pemasukan hari ini? Yuk dicatat sebelum lupa 🌻' });
+  }
+  const rem = data.reminders || {};
+  const bills = ((data.dashboard && data.dashboard.posSummary) || []).filter(function (b) { return rem[b.pos] && b.realisasi < b.anggaran && isDue(rem[b.pos]); });
+  if (bills.length) {
+    msgs.push({ tag: 'tagihan', title: 'Tagihan jatuh tempo ' + when, body: bills.slice(0, 4).map(function (b) { return b.pos + ' (' + rpShort_(b.anggaran - b.realisasi) + ')'; }).join(', ') });
+  }
+  const debts = (data.utang || []).filter(function (u) { return u.total > u.dibayar && isDue(u.hari); });
+  if (debts.length) {
+    msgs.push({ tag: 'cicilan', title: 'Cicilan jatuh tempo ' + when, body: debts.map(function (u) { return u.nama + (u.cicilan ? ' ' + rpShort_(u.cicilan) : ''); }).join(', ') });
+  }
+  const rutin = (data.berulang || []).filter(function (x) { return x.aktif !== false && (!x.terakhir || x.terakhir < ym) && isDue(x.hari); });
+  if (rutin.length) {
+    msgs.push({ tag: 'rutin', title: 'Transaksi rutin ' + when, body: rutin.map(function (x) { return (x.template.deskripsi || x.template.pos) + ' ' + rpShort_(x.template.nominal); }).join(', ') + '. Catat dengan sekali ketuk di Beranda.' });
+  }
+  const gaji = (data.posOptions || []).map(function (o) { return o.pos; });
+  const payday = (target.getDate() === 26 && gaji.indexOf('Gaji Tgl 26') !== -1) || (target.getDate() === 1 && gaji.indexOf('Gaji Tgl 1') !== -1);
+  if (payday) msgs.push({ tag: 'gajian', title: slot === 'pagi' ? 'Hari ini gajian! 🎉' : 'Besok gajian 🎉', body: 'Catat gaji dan langsung setor tabungan sebelum uangnya terpakai belanja.' });
+  if (slot === 'malam' && data.zakat && data.zakat.orang) {
+    ['Suami', 'Istri'].forEach(function (peran) {
+      const o = data.zakat.orang[peran];
+      if (!o || !o.haulMulai) return;
+      const hp = o.haulMulai.split('-').map(Number);
+      const jatuh = new Date(hp[0], hp[1] - 1, hp[2] + 354);
+      const days = Math.round((jatuh - today) / 86400000);
+      if (days >= 0 && days <= 3 && !(o.dibayar && o.dibayar >= formatIsoDate_(jatuh))) {
+        msgs.push({ tag: 'zakat-' + peran, title: 'Haul zakat maal ' + peran + (days ? ' ' + days + ' hari lagi' : ' hari ini'), body: 'Cek di tab Zakat apakah harta sudah mencapai nishab, lalu tunaikan zakatnya 🤲' });
+      }
+    });
+  }
+  return msgs.slice(0, 4);
 }

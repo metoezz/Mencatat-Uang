@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218e" />
+  <link rel="stylesheet" href="css/app.css?v=20261218f" />
 </head>
 <body>
 
@@ -101,6 +101,7 @@
               <button id="btnLaporan" class="menu-item" type="button"><i data-icon="download"></i> Unduh laporan (CSV / PDF)</button>
               <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
+              <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
@@ -650,6 +651,27 @@
     </div>
   </div>
 
+  <!-- MODAL: NOTIFIKASI PENGINGAT -->
+  <div id="notifModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Notifikasi pengingat</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('notifModal')">✕</button>
+      </div>
+      <div class="notif-what">
+        <div>🌅 <b>06.30</b> tagihan, cicilan, transaksi rutin &amp; gajian hari ini</div>
+        <div>🌙 <b>19.30</b> belum mencatat hari ini, jatuh tempo besok, haul zakat</div>
+      </div>
+      <div id="notifStatus" class="notif-status"></div>
+      <div class="modal-actions">
+        <button type="button" id="btnNotifOff" class="btn btn-ghost hidden">Matikan di HP ini</button>
+        <span class="spacer"></span>
+        <button type="button" id="btnNotifTest" class="btn btn-secondary hidden">Kirim tes</button>
+        <button type="button" id="btnNotifOn" class="btn btn-primary">Aktifkan di HP ini</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1039,6 +1061,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218e"></script>
+  <script src="js/app.js?v=20261218f"></script>
 </body>
 </html>

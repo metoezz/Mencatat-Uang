@@ -4491,6 +4491,7 @@ const ATUR_ITEMS = [
   ['btnPayday', 'hand-coins', 'Catat gajian', 'Gaji + setoran tabungan sekali ketuk'],
   ['btnSyncPeriode', 'pin', 'Jadikan periode aktif di Sheet', ''],
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
+  ['btnNotif', 'calendar', 'Notifikasi pengingat', 'Tagihan, gajian, catatan harian'],
   ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
   ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
   ['btnRefresh', 'refresh-cw', 'Muat ulang data', ''],
@@ -5551,3 +5552,96 @@ async function rutinDelete(id) {
   await simpleWrite('deleteBerulang', { id }, 'Menghapus...', 'Transaksi rutin dihapus', null);
   renderRutinList();
 }
+
+
+// =====================================================================
+// NOTIFIKASI PENGINGAT (Web Push lewat Cloudflare Worker di alamat utama)
+// =====================================================================
+function pushBase() { return window.__pushBase || ''; }
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+
+async function openNotif() {
+  document.getElementById('menuPanel').classList.add('hidden');
+  document.getElementById('notifModal').classList.add('open');
+  await renderNotifStatus();
+}
+
+async function renderNotifStatus(msg) {
+  const box = document.getElementById('notifStatus');
+  const on = document.getElementById('btnNotifOn'), off = document.getElementById('btnNotifOff'), test = document.getElementById('btnNotifTest');
+  let text, active = false;
+  if (!/workers\.dev$|^localhost$/.test(location.hostname) && !window.__pushBase) {
+    text = 'Notifikasi hanya bisa dari alamat utama: <b>mencatat-uang.rahmatisnaini55.workers.dev</b>. Buka aplikasi dari alamat itu.';
+  } else if (!pushSupported()) {
+    text = isIos() && !isStandalone()
+      ? 'Di iPhone: ketuk <b>Bagikan → Tambahkan ke Layar Utama</b>, buka aplikasi dari ikon itu, lalu aktifkan di sini (iOS 16.4 ke atas).'
+      : 'Browser ini belum mendukung notifikasi. Coba Chrome di Android.';
+  } else if (Notification.permission === 'denied') {
+    text = 'Izin notifikasi ditolak. Buka pengaturan browser/HP → Notifikasi → izinkan untuk aplikasi ini.';
+  } else {
+    let sub = null;
+    try { sub = await currentPushSub(); } catch (e) {}
+    active = Boolean(sub);
+    text = active ? '✅ Notifikasi aktif di HP ini.' : 'Notifikasi belum aktif di HP ini. Suami &amp; Istri perlu mengaktifkan di HP masing-masing.';
+  }
+  box.innerHTML = (msg ? `<div class="notif-msg">${msg}</div>` : '') + text;
+  on.classList.toggle('hidden', active);
+  off.classList.toggle('hidden', !active);
+  test.classList.toggle('hidden', !active);
+}
+
+async function enablePush() {
+  try {
+    if (!pushSupported()) { await renderNotifStatus(); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { await renderNotifStatus('Izin notifikasi belum diberikan.'); return; }
+    const key = await fetch(pushBase() + '/api/push/key').then(r => r.json());
+    if (!key || !key.ok) throw new Error((key && key.message) || 'Server notifikasi belum siap.');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.publicKey) });
+    const res = await callApi('savePushSub', { payload: { sub: sub.toJSON ? sub.toJSON() : sub, peran: (getMe() && getMe().peran) || '' } });
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal mendaftarkan HP.');
+    await renderNotifStatus('HP ini terdaftar. Coba <b>Kirim tes</b>.');
+  } catch (e) {
+    await renderNotifStatus('Gagal mengaktifkan: ' + escapeHtml(e.message || String(e)));
+  }
+}
+
+async function testPush() {
+  try {
+    const sub = await currentPushSub();
+    if (!sub) return renderNotifStatus();
+    const r = await fetch(pushBase() + '/api/push/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).then(x => x.json());
+    await renderNotifStatus(r && r.ok ? 'Notifikasi tes terkirim. Cek bilah notifikasi HP.' : 'Tes gagal: ' + escapeHtml((r && r.message) || 'tidak diketahui'));
+  } catch (e) { await renderNotifStatus('Tes gagal: ' + escapeHtml(e.message || String(e))); }
+}
+
+async function disablePush() {
+  try {
+    const sub = await currentPushSub();
+    if (sub) {
+      await callApi('deletePushSub', { payload: { endpoint: sub.endpoint } }).catch(() => {});
+      await sub.unsubscribe();
+    }
+    await renderNotifStatus('Notifikasi dimatikan di HP ini.');
+  } catch (e) { await renderNotifStatus('Gagal mematikan: ' + escapeHtml(e.message || String(e))); }
+}
+
+function urlB64ToUint8(b64) {
+  const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+
+document.getElementById('btnNotif').addEventListener('click', openNotif);
+document.getElementById('btnNotifOn').addEventListener('click', enablePush);
+document.getElementById('btnNotifTest').addEventListener('click', testPush);
+document.getElementById('btnNotifOff').addEventListener('click', disablePush);

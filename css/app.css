@@ -1418,3 +1418,8 @@ i.in { background: #2f6b4a; } i.out { background: #e0a12b; }
 .rutin-row + .rutin-row { border-top: 1px solid var(--border); }
 .rutin-act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .rutin-act b { font-size: 13.5px; } .rutin-act span { display: flex; gap: 4px; }
+
+/* ---------- Notifikasi ---------- */
+.notif-what { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 1.45; }
+.notif-status { margin-top: 12px; font-size: 13.5px; line-height: 1.5; }
+.notif-msg { padding: 10px 12px; border-radius: 12px; background: var(--mustard-soft); margin-bottom: 8px; }

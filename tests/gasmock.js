@@ -36,7 +36,7 @@ const ctx={SpreadsheetApp:{Direction:{UP:'UP',DOWN:'DOWN'},getActiveSpreadsheet:
  fetchLog:[],UrlFetchApp:{fetch:(url)=>{ctx.fetchLog.push(url);const tok=decodeURIComponent((url.split('id_token=')[1]||''));const info=ctx.tokens[tok];return {getResponseCode:()=>info?200:400,getContentText:()=>JSON.stringify(info||{error:'invalid'})};}},tokens:{},Logger:{log:()=>{}},
  CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>{cache[k]=v},remove:k=>{delete cache[k]}})},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
- Utilities:{sleep:()=>{},
+ Utilities:{sleep:()=>{},base64Encode:b=>Buffer.from((typeof b==='string'?Buffer.from(b):b.map(x=>(x+256)%256))).toString('base64'),
   zip:(blobs,name)=>({name,blobs,getBytes:()=>[...Buffer.from(JSON.stringify(blobs.map(b=>[b.name,b.text])))].map(x=>x>127?x-256:x)}),
   formatDate:(d,tz,pat)=>pat.indexOf("'T'")!==-1?d.toISOString().replace(/[-:]/g,'').slice(0,15)+'Z':'2026-12-21_0200',
   computeHmacSha256Signature:(v,k)=>[...require('crypto').createHmac('sha256',Buffer.from(k.map(b=>(b+256)%256))).update(Buffer.from(v.map(b=>(b+256)%256))).digest()].map(b=>b>127?b-256:b),getUuid:()=>require('crypto').randomUUID(),DigestAlgorithm:{SHA_256:'sha256',MD5:'md5'},Charset:{UTF_8:'utf8'},
