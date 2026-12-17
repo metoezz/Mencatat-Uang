@@ -5,7 +5,7 @@ const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:
 await p.clock.setFixedTime(new Date('2026-12-15T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));
 await p.route('https://script.google.com/**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock)}));
 await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1'));await p.reload();await p.waitForTimeout(1500);
-const card=await p.$('#dailyChartBox');await card.scrollIntoViewIfNeeded();await p.evaluate(()=>window.scrollBy(0,-90));await p.waitForTimeout(200);
+await p.evaluate(()=>goTab('transaksi'));await p.waitForTimeout(200);const card=await p.$('#dailyChartBox');await card.scrollIntoViewIfNeeded();await p.evaluate(()=>window.scrollBy(0,-90));await p.waitForTimeout(200);
 if(scheme==='light'){
  console.log('stats:',(await p.textContent('.cal-stats')).replace(/\s+/g,' '),'| sel:',await p.$$eval('.cal-cell[data-day]',e=>e.length),'| kosong awal:',await p.$$eval('.cal-cell.empty',e=>e.length));
  console.log('contoh sel:',await p.$$eval('.cal-cell[data-day]',e=>e.slice(0,8).map(x=>x.dataset.day.slice(5)+':'+x.className.replace('cal-cell ','')+':'+x.querySelector('.v').textContent)));

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261217f" />
+  <link rel="stylesheet" href="css/app.css?v=20261218a" />
 </head>
 <body>
 
@@ -118,17 +118,21 @@
       <section id="tab-dashboard">
         <div id="heroBox"></div>
         <div id="statusBox"></div>
+        <div id="paydayBox"></div>
         <div id="zakatBox"></div>
         <div id="rapatBanner"></div>
-        <div id="paydayBox"></div>
+        <div id="recapBanner"></div>
         <div id="billBox"></div>
+        <div class="trio" id="trioBox"></div>
+        <div class="quick-wrap" id="quickBox"></div>
         <div id="jatahBox"></div>
         <div id="talBox"></div>
         <div id="cekBox"></div>
-        <div id="recapBanner"></div>
         <div id="insightBox"></div>
-        <div class="quick-wrap" id="quickBox"></div>
-        <div class="stat-grid" id="kpiGrid"></div>
+        <div class="duo" id="incomeWalletBox"></div>
+        <div class="duo" id="chartsBox"></div>
+        <div id="recentBox"></div>
+        <div id="topSpendBox"></div>
 
         <div class="section-head">
           <div>
@@ -137,37 +141,19 @@
           </div>
         </div>
         <div class="list-card" id="kantongList"></div>
-
-        <div class="section-head" id="cmpHead">
-          <div>
-            <h2>Dibanding Bulan Lalu</h2>
-            <p id="cmpSub">-</p>
-          </div>
-        </div>
-        <div class="list-card cmp-card" id="cmpBox"></div>
-
-        <div class="analytics-grid">
-          <div class="card">
-            <div class="section-head" style="margin-bottom: 6px;">
-              <h2>Pengeluaran Suami vs Istri</h2>
-            </div>
-            <div id="suamiIstriBox"></div>
-          </div>
-
-          <div class="card">
-            <div class="section-head" style="margin-bottom: 6px;">
-              <div>
-                <h2>Kalender Pengeluaran</h2>
-                <p id="calSub">Ketuk tanggal untuk melihat transaksinya</p>
-              </div>
-            </div>
-            <div id="dailyChartBox"></div>
-          </div>
-        </div>
       </section>
 
       <!-- TAB 2: TRANSAKSI -->
       <section id="tab-transaksi" class="hidden">
+        <div class="card cal-card">
+          <div class="section-head" style="margin-bottom: 6px;">
+            <div>
+              <h2>Kalender Pengeluaran</h2>
+              <p id="calSub">Ketuk tanggal untuk melihat transaksinya</p>
+            </div>
+          </div>
+          <div id="dailyChartBox"></div>
+        </div>
         <div class="section-head">
           <div>
             <h2>Catatan Harian</h2>
@@ -235,14 +221,58 @@
         </div>
         <div id="targetList"></div>
       </section>
+
+      <!-- TAB: UTANG & PIUTANG -->
+      <section id="tab-utang" class="hidden">
+        <div class="page-head"><h1>Utang &amp; Piutang</h1><p>Uang yang dipinjam dan yang meminjam</p></div>
+        <div id="utangBox"></div>
+      </section>
+
+      <!-- TAB: LAPORAN -->
+      <section id="tab-laporan" class="hidden">
+        <div class="page-head"><h1>Laporan</h1><p>Ringkasan, perbandingan, dan berkas laporan</p></div>
+        <div class="hub-grid">
+          <button type="button" class="hub" onclick="openLaporan()"><span class="hub-ico" style="--c:#2f6b4a"><i data-icon="download"></i></span><b>Unduh laporan</b><small>CSV &amp; PDF</small></button>
+          <button type="button" class="hub" onclick="openRapat()"><span class="hub-ico" style="--c:#0e7490"><i data-icon="users"></i></span><b>Rapat bulanan</b><small>berdua, 5 menit</small></button>
+          <button type="button" class="hub" onclick="openRecap()"><span class="hub-ico" style="--c:#7c3aed"><i data-icon="sparkles"></i></span><b>Kilas Balik</b><small>setahun keuangan</small></button>
+          <button type="button" class="hub" onclick="openCek()"><span class="hub-ico" style="--c:#c2410c"><i data-icon="shield-check"></i></span><b>Periksa data</b><small>dobel &amp; salah tahun</small></button>
+        </div>
+        <div class="section-head" id="cmpHead">
+          <div>
+            <h2>Dibanding Bulan Lalu</h2>
+            <p id="cmpSub">-</p>
+          </div>
+        </div>
+        <div class="list-card cmp-card" id="cmpBox"></div>
+        <div class="card" style="margin-top:16px">
+          <div class="section-head" style="margin-bottom: 6px;"><h2>Pengeluaran Suami vs Istri</h2></div>
+          <div id="suamiIstriBox"></div>
+        </div>
+      </section>
+
+      <!-- TAB: ZAKAT -->
+      <section id="tab-zakat" class="hidden">
+        <div class="page-head"><h1>Zakat</h1><p>Zakat maal Suami &amp; Istri dihitung terpisah</p></div>
+        <div id="zakatPage"></div>
+      </section>
+
+      <!-- TAB: ATUR -->
+      <section id="tab-atur" class="hidden">
+        <div class="page-head"><h1>Atur</h1><p id="aturSub">Pengaturan aplikasi &amp; data</p></div>
+        <div class="list-card set-list" id="aturList"></div>
+      </section>
     </main>
 
+    <button class="nav-fab" type="button" onclick="openTxModal()" aria-label="Catat transaksi" title="Catat transaksi"><i data-icon="plus"></i></button>
     <nav class="bottom-nav">
       <button class="nav-tab active" data-tab="dashboard"><i data-icon="house"></i><span>Beranda</span></button>
       <button class="nav-tab" data-tab="transaksi"><i data-icon="list-ordered"></i><span>Transaksi</span></button>
-      <button class="nav-fab" type="button" onclick="openTxModal()" aria-label="Catat transaksi" title="Catat transaksi"><i data-icon="plus"></i></button>
       <button class="nav-tab" data-tab="anggaran"><i data-icon="target"></i><span>Anggaran</span></button>
-      <button class="nav-tab" data-tab="rekening"><i data-icon="credit-card"></i><span>Rekening</span></button>
+      <button class="nav-tab" data-tab="rekening"><i data-icon="piggy-bank"></i><span>Tabungan</span></button>
+      <button class="nav-tab" data-tab="utang"><i data-icon="handshake"></i><span>Utang</span></button>
+      <button class="nav-tab" data-tab="laporan"><i data-icon="bar-chart-3"></i><span>Laporan</span></button>
+      <button class="nav-tab" data-tab="zakat"><i data-icon="moon"></i><span>Zakat</span></button>
+      <button class="nav-tab" data-tab="atur"><i data-icon="settings"></i><span>Atur</span></button>
     </nav>
   </div>
 
@@ -856,6 +886,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261217f"></script>
+  <script src="js/app.js?v=20261218a"></script>
 </body>
 </html>

@@ -44,6 +44,10 @@ const ICONS = {
   'calculator': "<rect width='16' height='20' x='4' y='2' rx='2'/><line x1='8' x2='16' y1='6' y2='6'/><line x1='16' x2='16' y1='14' y2='18'/><path d='M16 10h.01'/><path d='M12 10h.01'/><path d='M8 10h.01'/><path d='M12 14h.01'/><path d='M8 14h.01'/><path d='M12 18h.01'/><path d='M8 18h.01'/>",
   'message-circle': "<path d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/>",
   'moon': "<path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/>",
+  'bar-chart-3': "<path d='M3 3v16a2 2 0 0 0 2 2h16'/><path d='M18 17V9'/><path d='M13 17V5'/><path d='M8 17v-3'/>",
+  'flame': "<path d='M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'/>",
+  'hourglass': "<path d='M5 22h14'/><path d='M5 2h14'/><path d='M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22'/><path d='M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2'/>",
+  'chevron-right': "<path d='m9 18 6-6-6-6'/>",
   'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
 };
 
@@ -2216,6 +2220,9 @@ function renderData() {
   renderStatus();
   renderZakatBox();
   renderRapatBanner();
+  renderUtangPage();
+  renderZakatPage();
+  renderAturPage();
   renderInsights();
   renderQuickAdd();
   renderCompare();
@@ -2589,33 +2596,7 @@ function renderDashboard() {
     ? Math.min(100, Math.round((kpi.tabunganPeriode / kpi.targetTabungan) * 100))
     : 0;
 
-  const sisa = kpi.sisaAlokasiGaji;
-  const pakaiPct = Math.max(0, Math.min(100, kpi.persenAlokasi || 0));
-  document.getElementById('heroBox').innerHTML = `
-    <div class="hero${sisa < 0 ? ' over' : ''}">
-      <button type="button" class="hero-eye" onclick="togglePrivacy()" aria-label="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}" title="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}">${icon(privacyOn ? 'eye-off' : 'eye')}</button>
-      <div class="hero-label">${sisa < 0 ? 'Melebihi anggaran' : 'Sisa anggaran'} · ${escapeHtml(selectedPeriode)}</div>
-      <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>
-      <div class="hero-track"><div class="hero-fill" style="width:${pakaiPct}%"></div></div>
-      <div class="hero-foot">
-        <span>Terpakai <strong class="num">${formatRp(kpi.totalRealisasiGaji)}</strong></span>
-        <span class="num">${kpi.persenAlokasi}% dari ${formatRpShort(kpi.totalAlokasiGaji)}</span>
-      </div>
-    </div>
-  `;
-
-  const stat = (ic, fg, bg, label, value, valueCls, foot) => `
-    <div class="stat">
-      <div class="stat-ico" style="color:${fg}; background:color-mix(in srgb, ${fg} 15%, transparent);">${icon(ic)}</div>
-      <div class="stat-label">${label}</div>
-      <div class="stat-value num ${valueCls || ''}">${value}</div>
-      <div class="stat-foot">${foot}</div>
-    </div>`;
-  document.getElementById('kpiGrid').innerHTML =
-    stat('trending-up', '#059669', '#d1fae5', 'Pemasukan', formatRp(kpi.pemasukanPeriode), 'text-emerald', `${kpi.jumlahTransaksi} transaksi`) +
-    stat('trending-down', '#e11d48', '#ffe4e6', 'Pengeluaran', formatRp(kpi.pengeluaranKonsumsi), 'text-rose', 'Belanja & tagihan') +
-    stat('piggy-bank', '#0f766e', '#ccfbf1', 'Ditabung', formatRp(kpi.tabunganPeriode), '', `${tabPct}% dari target ${formatRpShort(kpi.targetTabungan)}`) +
-    stat('landmark', '#2563eb', '#dbeafe', 'Semua Rekening', formatRp(kpi.totalSeluruhRekening), '', `Tabungan ${formatRpShort(kpi.totalAkumulasiTabungan)}`);
+  renderHome(d, kpi, tabPct);
 
   document.getElementById('lblPeriodeKantong').textContent = selectedPeriode;
   document.getElementById('kantongList').innerHTML = (d.kantongSummary || []).map(k => {
@@ -3077,9 +3058,10 @@ document.querySelectorAll('.nav-tab').forEach(tab => {
     document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
     const target = tab.dataset.tab;
-    ['dashboard', 'transaksi', 'anggaran', 'rekening'].forEach(id => {
-      document.getElementById('tab-' + id).classList.toggle('hidden', id !== target);
+    document.querySelectorAll('main > section[id^="tab-"]').forEach(sec => {
+      sec.classList.toggle('hidden', sec.id !== 'tab-' + target);
     });
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     window.scrollTo({ top: 0 });
   });
 });
@@ -4259,3 +4241,280 @@ document.getElementById('btnLaporan').addEventListener('click', openLaporan);
 document.querySelectorAll('[data-lap]').forEach(b => b.addEventListener('click', () => setLapMode(b.dataset.lap)));
 document.getElementById('btnLapCsv').addEventListener('click', () => downloadLaporan('csv'));
 document.getElementById('btnLapPdf').addEventListener('click', () => downloadLaporan('pdf'));
+
+
+// =====================================================================
+// TAMPILAN BARU (Tahap 1): Beranda, halaman Utang, Zakat, Atur
+// =====================================================================
+function greetWord() {
+  const h = new Date().getHours();
+  return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
+}
+
+// Hari berturut-turut ada catatan, dihitung mundur dari hari ini (atau kemarin bila hari ini belum).
+function recordStreak() {
+  const days = new Set(((serverState && serverState.transactions) || []).map(t => t.tanggal).filter(Boolean));
+  const d = startOfToday();
+  if (!days.has(isoOf(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(isoOf(d)) && n < 400) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+// Gajian berikutnya (tgl 26 / tgl 1, sesuai pos gaji yang ada).
+function nextPayday() {
+  const t = startOfToday();
+  const opts = (appState && appState.posOptions) || [];
+  const has26 = opts.some(o => o.pos === 'Gaji Tgl 26'), has1 = opts.some(o => o.pos === 'Gaji Tgl 1');
+  const days = (has26 || has1) ? [has26 && 26, has1 && 1].filter(Boolean) : [26];
+  let best = null;
+  for (let m = 0; m <= 2; m++) {
+    days.forEach(day => {
+      const c = new Date(t.getFullYear(), t.getMonth() + m, day);
+      if (c >= t && (!best || c < best)) best = c;
+    });
+  }
+  return best ? { date: best, days: Math.round((best - t) / DAY_MS) } : null;
+}
+
+// Sisa uang harian aman (Dapur + Jajan) sampai akhir periode berjalan.
+function dailySafe() {
+  const range = periodeRange(selectedPeriode);
+  const today = startOfToday();
+  if (!range || today < range.start || today > range.end) return null;
+  const ks = ((appState.dashboard && appState.dashboard.kantongSummary) || []).filter(k => DAILY_KANTONG.indexOf(k.kantong) !== -1 && k.anggaran > 0);
+  if (!ks.length) return null;
+  const left = Math.round((range.end - today) / DAY_MS) + 1;
+  const sisa = ks.reduce((a, k) => a + (k.anggaran - k.realisasi), 0);
+  return { perDay: sisa / left, sisa };
+}
+
+function gaugeSvg(pct, color) {
+  const p = Math.max(0, Math.min(100, pct)) / 100;
+  const r = 40, c = Math.PI * r;
+  return `<svg viewBox="0 0 100 56" class="gauge" aria-hidden="true">
+    <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="var(--track)" stroke-width="11" stroke-linecap="round"/>
+    <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}"/>
+  </svg>`;
+}
+
+function donutSvg(parts, size) {
+  const total = parts.reduce((a, x) => a + x.v, 0) || 1;
+  const r = 15.915, segs = [];
+  let off = 25;
+  parts.forEach(x => {
+    const len = x.v / total * 100;
+    segs.push(`<circle cx="21" cy="21" r="${r}" fill="none" stroke="${x.c}" stroke-width="6" stroke-dasharray="${len.toFixed(2)} ${(100 - len).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`);
+    off -= len;
+  });
+  return `<svg viewBox="0 0 42 42" width="${size}" height="${size}" class="donut" aria-hidden="true">
+    <circle cx="21" cy="21" r="${r}" fill="none" stroke="var(--track)" stroke-width="6"/>${segs.join('')}</svg>`;
+}
+
+const WALLET_COLORS = ['#1d4ed8', '#2f6b4a', '#0e7490', '#7c3aed', '#b45309', '#be123c', '#475569'];
+
+// Angka di kotak kecil: lengkap bila muat, disingkat (jt) bila terlalu panjang.
+function fmtMini(v) { const f = formatRp(v); return f.length > 12 ? formatRpShort(v) : f; }
+
+function renderHome(d, kpi) {
+  const me = getMe();
+  const sisa = kpi.sisaAlokasiGaji;
+  const pct = Math.max(0, kpi.persenAlokasi || 0);
+  const streak = recordStreak();
+  const pay = nextPayday();
+  document.getElementById('heroBox').innerHTML = `
+    <div class="hero home-hero${sisa < 0 ? ' over' : ''}">
+      <button type="button" class="hero-eye" onclick="togglePrivacy()" aria-label="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}" title="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}">${icon(privacyOn ? 'eye-off' : 'eye')}</button>
+      <div class="hero-greet">${greetWord()}${me && me.peran ? ', ' + escapeHtml(me.peran) : ''}! 🌻</div>
+      <div class="hero-label">${sisa < 0 ? 'LEWAT ANGGARAN' : 'SISA ANGGARAN'} · ${escapeHtml(selectedPeriode)}</div>
+      <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>
+      <div class="hero-badges">
+        <span class="hb">${icon('flame')} ${streak} hari nyatet</span>
+        <span class="hb">${icon('target')} ${Math.round(pct)}% anggaran</span>
+        ${pay ? `<span class="hb">${icon('hourglass')} ${pay.days === 0 ? 'gajian hari ini' : pay.days + ' hari gajian'}</span>` : ''}
+      </div>
+      <div class="hero-minis">
+        <div class="hm in"><span>Pemasukan</span><strong class="num">${fmtMini(kpi.pemasukanPeriode)}</strong></div>
+        <div class="hm out"><span>Pengeluaran</span><strong class="num">${fmtMini(kpi.pengeluaranKonsumsi)}</strong></div>
+        <div class="hm all"><span>Total saldo</span><strong class="num">${fmtMini(kpi.totalSeluruhRekening)}</strong></div>
+      </div>
+    </div>`;
+
+  // Tiga kartu: anggaran, gajian, tagihan
+  const gColor = pct >= 100 ? 'var(--rose)' : pct >= 85 ? 'var(--mustard)' : 'var(--primary)';
+  const safe = dailySafe();
+  const rem = appState.reminders || {};
+  const bills = ((d.posSummary) || []).filter(b => rem[b.pos]);
+  const unpaid = bills.filter(b => b.realisasi < b.anggaran);
+  const range = periodeRange(selectedPeriode);
+  const nextBill = range ? unpaid.map(b => ({ b, due: dueDateInPeriode(range, rem[b.pos]) })).sort((a, b) => a.due - b.due)[0] : null;
+  document.getElementById('trioBox').innerHTML = `
+    <button type="button" class="tri" onclick="goTab('anggaran')">
+      <div class="tri-head">${icon('target')} Anggaran</div>
+      <div class="gauge-wrap">${gaugeSvg(pct, gColor)}<div class="gauge-val num" style="color:${gColor}">${Math.round(pct)}%</div></div>
+      <div class="tri-foot"><span>${sisa < 0 ? 'Lewat' : 'Sisa'}</span><strong class="num">${formatRpShort(Math.abs(sisa))}</strong></div>
+    </button>
+    <button type="button" class="tri mustard" onclick="openPaydayModal()">
+      <div class="tri-head">${icon('hourglass')} Gajian</div>
+      <div class="tri-big num">${pay ? pay.days : '-'}</div>
+      <div class="tri-sub">${pay ? (pay.days === 0 ? 'hari ini' : 'hari lagi') + ' · ' + ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][pay.date.getDay()] + ', ' + fmtTgl(pay.date) : ''}</div>
+      <div class="tri-foot"><span>Aman/hari</span><strong class="num ${safe && safe.perDay < 0 ? 'text-rose' : ''}">${safe ? formatRpShort(safe.perDay) : '-'}</strong></div>
+    </button>
+    <button type="button" class="tri" onclick="goTab('anggaran')">
+      <div class="tri-head">${icon('receipt')} Tagihan</div>
+      ${!bills.length ? `<div class="tri-msg">Belum ada pengingat</div><div class="tri-sub">ketuk untuk mengatur</div>`
+        : !unpaid.length ? `<div class="tri-msg ok">Semua lunas ✓</div><div class="tri-sub">${bills.length} tagihan periode ini</div>`
+        : `<div class="tri-big num">${unpaid.length}</div><div class="tri-sub">belum dibayar${nextBill ? ' · terdekat ' + fmtTgl(nextBill.due) : ''}</div>`}
+    </button>`;
+
+  // Penghasilan & dompet
+  const txs = ((serverState && serverState.transactions) || []);
+  const inc = {};
+  txs.filter(t => t.periode === selectedPeriode && t.tipe === 'Pemasukan').forEach(t => { inc[t.pos] = (inc[t.pos] || 0) + (Number(t.nominal) || 0); });
+  const incList = Object.entries(inc).sort((a, b) => b[1] - a[1]);
+  const incTotal = incList.reduce((a, x) => a + x[1], 0);
+  const INC_COL = ['#2f6b4a', '#e0a12b', '#c2410c', '#7c3aed', '#0e7490'];
+  const accs = (appState.accounts || []).slice().sort((a, b) => (b.saldoAkhir || 0) - (a.saldoAkhir || 0));
+  document.getElementById('incomeWalletBox').innerHTML = `
+    <div class="panel">
+      <div class="panel-title">Penghasilan periode ini</div>
+      <div class="panel-big num text-emerald">${formatRp(incTotal)}</div>
+      ${incList.length ? `<div class="stackbar">${incList.map(([, v], i) => `<i style="width:${v / incTotal * 100}%;background:${INC_COL[i % INC_COL.length]}"></i>`).join('')}</div>
+        ${incList.slice(0, 4).map(([pos, v], i) => `<div class="inc-row"><span class="dot" style="background:${INC_COL[i % INC_COL.length]}"></span><span class="nm">${escapeHtml(pos)}</span><strong class="num">${formatRpShort(v)}</strong><em>${Math.round(v / incTotal * 100)}%</em></div>`).join('')}`
+        : `<div class="panel-empty">Belum ada pemasukan. Catat gajian saat masuk.</div>`}
+    </div>
+    <div class="panel" onclick="goTab('rekening')" role="button" tabindex="0">
+      <div class="panel-title">Uang siap pakai</div>
+      <div class="panel-big num">${formatRp(kpi.totalSeluruhRekening)}</div>
+      <div class="wallets">${accs.slice(0, 4).map((a, i) => `
+        <div class="wallet" style="--wc:${WALLET_COLORS[i % WALLET_COLORS.length]}">
+          <span class="wn">${escapeHtml(a.nama)}</span><strong class="num">${formatRpShort(a.saldoAkhir)}</strong>
+        </div>`).join('')}</div>
+      ${accs.length > 4 ? `<div class="panel-more">+${accs.length - 4} rekening lain ${icon('chevron-right')}</div>` : ''}
+    </div>`;
+
+  // Pola pengeluaran & masuk vs keluar 3 periode
+  const ks = (d.kantongSummary || []).filter(k => k.realisasi > 0).sort((a, b) => b.realisasi - a.realisasi);
+  const spentAll = ks.reduce((a, k) => a + k.realisasi, 0);
+  const per3 = [shiftPeriode(selectedPeriode, -2), shiftPeriode(selectedPeriode, -1), selectedPeriode];
+  const flows = per3.map(per => {
+    const list = txs.filter(t => t.periode === per);
+    return {
+      per, masuk: list.filter(t => t.tipe === 'Pemasukan').reduce((a, t) => a + (Number(t.nominal) || 0), 0),
+      keluar: list.filter(t => t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal').reduce((a, t) => a + (Number(t.nominal) || 0), 0)
+    };
+  });
+  const fmax = Math.max(1, ...flows.map(f => Math.max(f.masuk, f.keluar)));
+  document.getElementById('chartsBox').innerHTML = `
+    <div class="panel">
+      <div class="panel-title">Pola pengeluaran</div>
+      <div class="donut-wrap">${donutSvg(ks.map(k => ({ v: k.realisasi, c: kantongStyle(k.kantong).fg })), 118)}
+        <div class="donut-mid"><strong class="num">${formatRpShort(spentAll)}</strong><span>${kpi.pemasukanPeriode > 0 ? Math.round(spentAll / kpi.pemasukanPeriode * 100) + '% dari masuk' : 'terpakai'}</span></div></div>
+      ${ks.slice(0, 3).map(k => `<div class="inc-row"><span class="dot" style="background:${kantongStyle(k.kantong).fg}"></span><span class="nm">${escapeHtml(k.kantong)}</span><em>${Math.round(k.realisasi / (spentAll || 1) * 100)}%</em></div>`).join('')}
+    </div>
+    <div class="panel">
+      <div class="panel-title">Masuk vs keluar</div>
+      <div class="bars3">${flows.map(f => `
+        <div class="b3"><div class="b3-cols"><i class="in" style="height:${Math.round(f.masuk / fmax * 100)}%"></i><i class="out" style="height:${Math.round(f.keluar / fmax * 100)}%"></i></div>
+        <span>${f.per.split(' ')[0]}</span></div>`).join('')}</div>
+      <div class="legend"><span><i class="in"></i>Masuk</span><span><i class="out"></i>Keluar</span></div>
+    </div>`;
+
+  // Transaksi terakhir & pengeluaran terbesar
+  const recent = txs.filter(t => !t.pending).slice().sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.rowNum - a.rowNum).slice(0, 3);
+  document.getElementById('recentBox').innerHTML = !recent.length ? '' : `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">Transaksi terakhir</div><button type="button" class="pill-link" onclick="goTab('transaksi')">Lihat semua →</button></div>
+      ${recent.map(t => `
+        <div class="mini-tx" onclick="openTxModal(${t.rowNum})" role="button" tabindex="0">
+          ${catIcon(txStyle(t))}
+          <div class="mt-main"><div class="tx-name">${escapeHtml(t.deskripsi || t.pos)}</div>
+            <div class="tx-meta">${t.tanggal ? fmtTgl(dateFromIso(t.tanggal)) : ''} · ${escapeHtml(t.akunSumber || '')} · ${escapeHtml(t.dicatatOleh || '')}</div></div>
+          <div class="mt-amt num ${t.tipe === 'Pemasukan' ? 'text-emerald' : (t.tipe === 'Transfer' ? '' : 'text-rose')}">${t.tipe === 'Pemasukan' ? '+' : (t.tipe === 'Transfer' ? '' : '-')}${formatRp(t.nominal)}</div>
+        </div>`).join('')}
+    </div>`;
+  const top = (d.posSummary || []).filter(b => b.kantong !== 'Tabungan Awal' && b.realisasi > 0).sort((a, b) => b.realisasi - a.realisasi).slice(0, 3);
+  const medals = ['🥇', '🥈', '🥉'];
+  document.getElementById('topSpendBox').innerHTML = !top.length ? '' : `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">Pengeluaran terbesar</div><button type="button" class="pill-link" onclick="goTab('anggaran')">Lihat semua →</button></div>
+      ${top.map((b, i) => `
+        <div class="top-row">
+          <span class="medal">${medals[i]}</span>${catIcon(kantongStyle(b.kantong))}
+          <div class="mt-main"><div class="top-line"><span class="tx-name">${escapeHtml(b.pos)}</span><strong class="num">${formatRp(b.realisasi)}</strong></div>
+            <div class="k-track"><div style="width:${Math.round(b.realisasi / top[0].realisasi * 100)}%;background:${kantongStyle(b.kantong).fg}"></div></div>
+            <div class="tx-meta">${Math.round(b.realisasi / (spentAll || 1) * 100)}% dari pengeluaran</div></div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ---------- Halaman Utang & Piutang (piutang = talangan; cicilan menyusul) ----------
+function renderUtangPage() {
+  const box = document.getElementById('utangBox');
+  if (!box) return;
+  const groups = talGroups();
+  const total = groups.reduce((a, g) => a + g.total, 0);
+  const done = ((appState && appState.talangan) || []).filter(t => t.status === 'Lunas').length;
+  box.innerHTML = `
+    <div class="hero home-hero">
+      <div class="hero-label">PIUTANG BELUM KEMBALI</div>
+      <div class="hero-value num">${formatRp(total)}</div>
+      <div class="hero-badges"><span class="hb">${icon('users')} ${groups.length} orang</span><span class="hb">${icon('shield-check')} ${done} sudah diganti</span></div>
+    </div>
+    <div class="panel-row" style="margin:4px 2px 10px"><div class="panel-title">Talangan &amp; uang yang dipinjam orang</div>
+      <button type="button" class="pill-link" onclick="openTalangan()">Kelola →</button></div>
+    ${groups.length ? `<div class="list-card">${groups.map(g => `
+      <div class="mini-tx" onclick="openTalangan()" role="button" tabindex="0">
+        ${catIcon({ icon: 'handshake', fg: '#7c3aed' })}
+        <div class="mt-main"><div class="tx-name">${escapeHtml(g.untuk)}</div><div class="tx-meta">${g.items.length} catatan · sejak ${g.items[0].tanggal ? fmtTgl(dateFromIso(g.items[0].tanggal)) : '-'}</div></div>
+        <div class="mt-amt num">${formatRp(g.total)}</div>
+      </div>`).join('')}</div>`
+      : `<div class="quick-empty">Tidak ada piutang. Saat membayarkan sesuatu untuk orang lain, centang <strong>Talangan</strong> di form catat.</div>`}
+    <div class="soon">${icon('credit-card')}<div><b>Utang &amp; cicilan</b><span>Catatan cicilan, rasio utang, dan kalkulator bunga flat vs efektif menyusul di Tahap 4.</span></div></div>`;
+}
+
+// ---------- Halaman Zakat (ringkas; perhitungan lengkap di jendela Zakat maal) ----------
+function renderZakatPage() {
+  const box = document.getElementById('zakatPage');
+  if (!box) return;
+  const z = zakatSettings();
+  const nishab = ZAKAT_NISHAB_GRAM * (z.hargaEmas || 0);
+  box.innerHTML = `
+    <div class="hero home-hero">
+      <div class="hero-label">NISHAB ZAKAT MAAL</div>
+      <div class="hero-value num">${nishab ? formatRp(nishab) : 'Isi harga emas'}</div>
+      <div class="hero-badges"><span class="hb">${icon('moon')} 85 gr × ${z.hargaEmas ? formatRp(z.hargaEmas) + '/gr' : '-'}</span></div>
+    </div>
+    <div class="zk-cards">${ZAKAT_PERAN.map(p => {
+      const r = zakatFor(p, z);
+      const pctN = nishab ? Math.min(100, Math.round(r.bersih / nishab * 100)) : 0;
+      const st = !nishab ? 'Isi harga emas dulu' : !r.capai ? `Belum nishab · ${pctN}%` : r.wajib ? `Wajib zakat ${formatRpShort(r.zakat)}` : r.jatuh ? `Haul ${fmtTgl(dateFromIso(r.jatuh))} · ${formatRpShort(r.zakat)}` : 'Sudah nishab · isi awal haul';
+      return `<button type="button" class="zk-card ${r.wajib ? 'due' : r.capai ? 'ok' : ''}" onclick="openZakat('${p}')">
+        <span class="zk-who">${p}</span><strong class="num">${formatRpShort(r.bersih)}</strong>
+        <div class="k-track"><div style="width:${pctN}%"></div></div><small>${st}</small></button>`;
+    }).join('')}</div>
+    <button type="button" class="btn btn-primary w-full" style="margin-top:14px" onclick="openZakat()">${icon('moon')} Hitung &amp; atur zakat maal</button>
+    <p class="pay-note" style="margin-top:10px">Harta dihitung dari rekening milik masing-masing, bagian rekening Bersama, talangan, emas, dan harta lain dikurangi utang jatuh tempo.</p>`;
+}
+
+// ---------- Halaman Atur ----------
+const ATUR_ITEMS = [
+  ['btnPayday', 'hand-coins', 'Catat gajian', 'Gaji + setoran tabungan sekali ketuk'],
+  ['btnSyncPeriode', 'pin', 'Jadikan periode aktif di Sheet', ''],
+  ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
+  ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
+  ['btnRefresh', 'refresh-cw', 'Muat ulang data', ''],
+  ['btnSettings', 'settings', 'Pengaturan URL API', ''],
+  ['btnLogout', 'lock', 'Kunci aplikasi', '']
+];
+function renderAturPage() {
+  const box = document.getElementById('aturList');
+  if (!box) return;
+  const me = getMe();
+  document.getElementById('aturSub').textContent = me && me.peran ? `Masuk sebagai ${me.peran}` : 'Pengaturan aplikasi & data';
+  box.innerHTML = ATUR_ITEMS.map(([id, ic, label, sub]) => `
+    <button type="button" class="set-row${id === 'btnLogout' ? ' danger' : ''}" onclick="document.getElementById('${id}').click()">
+      ${catIcon({ icon: ic, fg: id === 'btnLogout' ? '#e11d48' : '#2f6b4a' })}
+      <span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevron-right')}
+    </button>`).join('') + `<div class="set-note">${document.getElementById('backupNote').innerHTML}</div>`;
+}

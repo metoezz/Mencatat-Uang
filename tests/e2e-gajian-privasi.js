@@ -20,7 +20,7 @@ console.log('sheet:\n  '+out.join('\n  '));
 console.log('kartu gajian setelah dicatat:',JSON.stringify((await p.textContent('#paydayBox')).trim()));
 // mode privasi
 await p.click('.hero-eye');await p.waitForTimeout(200);
-console.log('privasi: hero =',await p.textContent('.hero-value'),'| stat =',await p.textContent('.stat-value'));
+console.log('privasi: hero =',await p.textContent('.hero-value'),'| kotak =',await p.textContent('.hm strong'));
 await p.reload();await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
 console.log('setelah reload: hero =',await p.textContent('.hero-value'));
 await p.screenshot({path:S+'/m-privacy.png',clip:{x:0,y:0,width:390,height:520}});

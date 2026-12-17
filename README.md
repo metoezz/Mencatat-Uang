@@ -96,6 +96,12 @@ dan BOM UTF-8. PDF dibuat langsung di HP (tanpa pustaka/layanan luar): ringkasan
 anggaran vs realisasi (per periode) atau per periode (tahunan), Suami & Istri, dan daftar transaksi. Angka di
 laporan selalu asli walau Mode Privasi menyala. Data terbatas pada 13 periode yang dimuat aplikasi.
 
+### Tampilan
+Tema krem hangat dengan navigasi 8 tab: Beranda · Transaksi · Anggaran · Tabungan · Utang · Laporan · Zakat · Atur,
+dan tombol catat melayang. Beranda: kartu sapaan (sisa anggaran, hari beruntun mencatat, % anggaran, hari ke gajian),
+kartu anggaran/gajian/tagihan, penghasilan per sumber, uang siap pakai, pola pengeluaran, masuk vs keluar 3 periode,
+transaksi terakhir, dan pengeluaran terbesar. Menu ⋮ tetap ada; isinya juga ada di tab Atur.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:
