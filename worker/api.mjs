@@ -16,10 +16,13 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS antrean (id INTEGER PRIMARY KEY AUTOINCREMENT, aksi TEXT, isi TEXT, dibuat INTEGER, coba INTEGER DEFAULT 0, galat TEXT)`,
   `CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT, akun TEXT, peran TEXT, aksi TEXT, rincian TEXT, sebelumnya TEXT)`
 ];
+// Kolom tambahan untuk tabel yang sudah ada (ALTER gagal bila kolom sudah ada: diabaikan).
+const UPGRADES = ['ALTER TABLE transaksi ADD COLUMN periode_tetap TEXT'];
 let schemaReady = false;
 export async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map(s => db.prepare(s)));
+  for (const u of UPGRADES) { try { await db.prepare(u).run(); } catch (e) {} }
   schemaReady = true;
 }
 export function resetSchemaFlag() { schemaReady = false; }
@@ -99,7 +102,8 @@ function txView(r, B) {
   };
   t.tipe = r.tipe_rumus ? L.formulaTipe(t.pos, B.posAll) : (r.tipe || '');
   t.kantong = r.kantong_rumus ? L.formulaKantong(t.pos, B.posKantongAll) : (r.kantong || '');
-  t.periode = t.tanggal ? L.periodeBuku(t.tanggal) : '';
+  // Periode yang diisi manual di sheet (bukan rumus) dipakai apa adanya, sama seperti di sheet.
+  t.periode = r.periode_tetap || (t.tanggal ? L.periodeBuku(t.tanggal) : '');
   return t;
 }
 
@@ -217,7 +221,7 @@ const handlers = {
     const p = req.payload; L.validateTx(p);
     const found = await findTx(db, p.rowNum, p.fp);
     const c = txColumns(p, found.B);
-    await db.prepare(`UPDATE transaksi SET tanggal = ?, tanggal_raw = '', tipe = ?, tipe_rumus = ?, kantong = ?, kantong_rumus = ?, pos = ?, deskripsi = ?, akun_sumber = ?,
+    await db.prepare(`UPDATE transaksi SET tanggal = ?, tanggal_raw = '', periode_tetap = NULL, tipe = ?, tipe_rumus = ?, kantong = ?, kantong_rumus = ?, pos = ?, deskripsi = ?, akun_sumber = ?,
       akun_tujuan = ?, nominal = ?, dicatat_oleh = ?, diubah = ? WHERE id = ?`).bind(c.tanggal, c.tipe, c.tipe_rumus, c.kantong, c.kantong_rumus, c.pos, c.deskripsi,
       c.akun_sumber, c.akun_tujuan, c.nominal, c.dicatat_oleh, now(), found.row.id).run();
     ctx.log = { rincian: [p.tanggal, p.tipe, p.pos, p.deskripsi, L.rp(p.nominal), text(p.akunSumber) + (p.akunTujuan ? ' → ' + p.akunTujuan : ''), p.dicatatOleh].filter(String).join(' · '),
@@ -569,8 +573,8 @@ async function importFromSheet(env) {
 export async function importData(db, d) {
   const stmts = ['DELETE FROM transaksi', 'DELETE FROM rekening', 'DELETE FROM anggaran', 'DELETE FROM daftar', 'DELETE FROM antrean',
     "DELETE FROM kv WHERE kunci NOT IN ('pin_gagal')"].map(s => db.prepare(s));
-  (d.catatan || []).forEach(c => stmts.push(db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(c.baris, L.parseIso(c.tanggal), L.parseIso(c.tanggal) ? '' : text(c.tanggal), text(c.tipe), c.tipeRumus ? 1 : 0,
+  (d.catatan || []).forEach(c => stmts.push(db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, periode_tetap, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(c.baris, L.parseIso(c.tanggal), L.parseIso(c.tanggal) ? '' : text(c.tanggal), L.periodeSortKey(c.periodeTetap) ? c.periodeTetap : null, text(c.tipe), c.tipeRumus ? 1 : 0,
     text(c.kantong), c.kantongRumus ? 1 : 0, text(c.pos), text(c.deskripsi, 500), text(c.akunSumber), text(c.akunTujuan), L.toNumber(c.nominal), text(c.dicatatOleh, 40), now(), now())));
   (d.rekening || []).forEach(a => stmts.push(db.prepare('INSERT INTO rekening (baris, no, nama, kategori, pemilik, saldo_awal, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(a.baris, L.toNumber(a.no) || null, text(a.nama), text(a.kategori), text(a.pemilik), L.toNumber(a.saldoAwal), text(a.keterangan))));

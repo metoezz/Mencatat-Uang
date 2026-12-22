@@ -32,6 +32,11 @@ gas.call({ action: 'saveZakat', requestId: rid('s'), payload: { hargaEmas: 15000
 gas.call({ action: 'saveBerulang', requestId: rid('s'), payload: { id: 'sppKakak0001', hari: 10, template: Object.assign({ deskripsi: 'SPP', nominal: 450000 }, tpl) } });
 gas.call({ action: 'saveHarga', requestId: rid('s'), payload: { emas: { Antam: 2238000 }, kurs: { SAR: 4300 } } });
 
+// Seperti sheet asli: kolom Periode Buku berisi TANGGAL (tampil "Des 2026"), dan satu periode diisi manual beda dari tanggalnya.
+{ const C = gas.sheets.CATATAN_HARIAN; const descRow = d => +Object.keys(C.cells).find(k => k.endsWith(',7') && C.cells[k].v === d).split(',')[0];
+  C.cells[descRow('es teh kos') + ',3'] = { v: new Date(2026, 11, 1), f: '' };
+  C.cells[descRow('token listrik') + ',3'] = { v: new Date(2026, 11, 1), f: '' };
+  C.cells[descRow('nov') + ',3'] = { v: 'Des 2026', f: '' }; }
 // Rumus SALDO_REKENING (G masuk, H keluar, I akhir) dihitung ulang seperti Google Sheets.
 function recalcSaldo() {
   const C = gas.sheets.CATATAN_HARIAN, R = gas.sheets.SALDO_REKENING;
@@ -77,6 +82,7 @@ const W = (o, waits) => API.handleApi(Object.assign({ pin: '1234', izinkanNonakt
 // 1) impor
 const imp = await W({ action: 'imporDariSheet' });
 console.log('   impor:', JSON.stringify(imp.impor));
+check('periode berupa tanggal ikut terhitung di Des 2026 (dulu terlewat)', gas.call({ action: 'getAppData', selectedPeriode: 'Des 2026' }).transactions.filter(t => ['es teh kos', 'token listrik', 'nov'].includes(t.deskripsi)).every(t => t.periode === 'Des 2026'));
 check('impor berhasil', imp.ok && imp.impor.transaksi === gas.call({ action: 'getAppData' }).transaksiInfo.total && imp.impor.rekening === 6);
 recalcSaldo();
 const pers = gas.call({ action: 'getAppData' }).periodes;

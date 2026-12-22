@@ -716,7 +716,7 @@ function getAppData(selectedPeriodeParam) {
         if (!hasDate && !hasAmount && !hasDesc) continue;
 
         const parsedDate = parseDateValue_(r[1]);
-        const periode = String(r[2] || '').trim() || (parsedDate ? computePeriodeBuku_(parsedDate) : '');
+        const periode = periodeLabel_(r[2]) || (parsedDate ? computePeriodeBuku_(parsedDate) : '');
         if (periode) periodeSet[periode] = true;
 
         transactions.push({
@@ -2473,7 +2473,7 @@ function exportAll_() {
   const catatan = [];
   if (n > 0) {
     const vals = cat.getRange(CONFIG.CATATAN_START_ROW, 2, n, 10).getValues();
-    const forms = cat.getRange(CONFIG.CATATAN_START_ROW, 4, n, 2).getFormulas();
+    const forms = cat.getRange(CONFIG.CATATAN_START_ROW, 3, n, 3).getFormulas();
     vals.forEach(function (r, i) {
       const hasDate = r[0] !== '' && r[0] !== null;
       const hasAmount = r[8] !== '' && r[8] !== null && toNumber_(r[8]) !== 0;
@@ -2481,7 +2481,8 @@ function exportAll_() {
       if (!hasDate && !hasAmount && !hasDesc) return;
       const d = parseDateValue_(r[0]);
       catatan.push({ baris: CONFIG.CATATAN_START_ROW + i, tanggal: d ? formatIsoDate_(d) : String(r[0] || '').trim(),
-        tipe: String(r[2] || '').trim(), tipeRumus: Boolean(forms[i][0]), kantong: String(r[3] || '').trim(), kantongRumus: Boolean(forms[i][1]),
+        periodeTetap: forms[i][0] ? '' : periodeLabel_(r[1]),
+        tipe: String(r[2] || '').trim(), tipeRumus: Boolean(forms[i][1]), kantong: String(r[3] || '').trim(), kantongRumus: Boolean(forms[i][2]),
         pos: String(r[4] || '').trim(), deskripsi: String(r[5] || '').trim(), akunSumber: String(r[6] || '').trim(), akunTujuan: String(r[7] || '').trim(),
         nominal: toNumber_(r[8]), dicatatOleh: String(r[9] || '').trim() });
     });
@@ -2527,4 +2528,14 @@ function mirrorBatch_(jobs) {
     MIRROR_MODE_ = false;
   }
   return { ok: true, hasil: hasil, cadangan: backupInfo_() };
+}
+
+
+// Kolom "Periode Buku" biasanya rumus (teks "Des 2026"), tetapi bisa juga berisi TANGGAL yang
+// hanya tampil sebagai "Des 2026". Keduanya dibaca sebagai label periode yang sama.
+function periodeLabel_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+    return CONFIG.MONTH_NAMES_ID[v.getMonth()] + ' ' + v.getFullYear();
+  }
+  return String(v === null || v === undefined ? '' : v).trim();
 }
