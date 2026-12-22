@@ -2277,6 +2277,7 @@ function recomputeState() {
 
 function setServerState(res) {
   if (res && res.me) setMe(res.me);
+  if (res && res.ok && res.transactions && !res.fromCache) saveDataCache(res);
   serverState = res;
   selectedPeriode = res.selectedPeriode;
   if (res._sentAt) {
@@ -2556,6 +2557,8 @@ function fillTxForm(p) {
 }
 
 async function loadAppData(targetPeriode, loadingMsg) {
+  // Buka aplikasi: tampilkan data terakhir (terenkripsi PIN di HP ini) seketika, lalu perbarui di belakang.
+  if (!appState && !targetPeriode && await showCachedData()) return refreshAfterCache();
   setLoading(true, loadingMsg || 'Memuat data keuangan...');
   try {
     const res = await callApi('getAppData', {
@@ -6213,3 +6216,72 @@ document.getElementById('txNominal').addEventListener('input', updateSplitSum);
 document.getElementById('txPos').addEventListener('change', updateSplitSum);
 document.getElementById('txDeskripsi').addEventListener('input', renderTagSuggest);
 document.getElementById('txDeskripsi').addEventListener('focus', renderTagSuggest);
+
+
+// =====================================================================
+// BUKA CEPAT: salinan data terakhir di HP, terenkripsi AES-GCM dengan kunci dari PIN (PBKDF2).
+// Tanpa PIN yang benar salinan tidak bisa dibaca. Server tetap memeriksa PIN; bila ditolak, salinan dihapus.
+// =====================================================================
+const DATA_CACHE_KEY = 'mencatat_uang_data_v1';
+let cacheCrypto = null, cacheTimer = null;
+const b64e = u8 => btoa(String.fromCharCode.apply(null, u8));
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function cacheKey(pin, salt) {
+  const id = pin + '|' + b64e(salt);
+  if (cacheCrypto && cacheCrypto.id === id) return cacheCrypto.key;
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  cacheCrypto = { id, key };
+  return key;
+}
+function saveDataCache(res) {
+  const pin = sessionStorage.getItem(STORAGE_KEYS.PIN);
+  if (!pin || !(window.crypto && crypto.subtle)) return;
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(async () => {
+    try {
+      let old = null; try { old = JSON.parse(localStorage.getItem(DATA_CACHE_KEY) || 'null'); } catch (e) {}
+      const salt = old && old.s ? b64d(old.s) : crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const copy = Object.assign({}, res); delete copy._clientMs; delete copy._via;
+      const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cacheKey(pin, salt), new TextEncoder().encode(JSON.stringify(copy))));
+      localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({ s: b64e(salt), iv: b64e(iv), d: b64e(data), t: Date.now(), url: getApiUrl() }));
+    } catch (e) {}
+  }, 800);
+}
+async function showCachedData() {
+  const pin = sessionStorage.getItem(STORAGE_KEYS.PIN);
+  let c = null; try { c = JSON.parse(localStorage.getItem(DATA_CACHE_KEY) || 'null'); } catch (e) {}
+  if (!pin || !c || c.url !== getApiUrl() || !(window.crypto && crypto.subtle)) return false;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(c.iv) }, await cacheKey(pin, b64d(c.s)), b64d(c.d));
+    const res = JSON.parse(new TextDecoder().decode(plain));
+    res.fromCache = true; res._sentAt = 0;
+    showMainApp();
+    setServerState(res);
+    restorePending();
+    setRefreshing(true);
+    return true;
+  } catch (e) { return false; } // PIN berbeda dari saat disimpan: muat biasa dari server
+}
+async function refreshAfterCache() {
+  try {
+    const res = await callApi('getAppData', { selectedPeriode: selectedPeriode || null });
+    if (res && res.unauthorized) {
+      localStorage.removeItem(DATA_CACHE_KEY);
+      clearAuth(); appState = null; serverState = null;
+      showAuthScreen();
+      throw new Error(res.message || 'PIN tidak cocok.');
+    }
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal memperbarui data.');
+    await waitForSyncIdle();
+    setServerState(res);
+  } catch (err) {
+    showToast(err.message || String(err), true);
+  } finally { setRefreshing(false); }
+}
+function setRefreshing(on) {
+  let el = document.getElementById('refreshPill');
+  if (!el) { el = document.createElement('div'); el.id = 'refreshPill'; el.className = 'refresh-pill'; el.textContent = 'Memperbarui…'; document.body.appendChild(el); }
+  el.classList.toggle('show', on);
+}

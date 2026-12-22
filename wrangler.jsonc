@@ -7,6 +7,8 @@
   "name": "mencatat-uang",
   "main": "worker/index.mjs",
   "compatibility_date": "2026-12-01",
+  // Jalankan Worker dekat database D1 (lebih sedikit jeda tiap kueri). File tampilan tetap dari lokasi terdekat pengguna.
+  "placement": { "mode": "smart" },
   "build": {
     "command": "node scripts/build-site.js"
   },

@@ -107,8 +107,8 @@ function txView(r, B) {
   return t;
 }
 
-export async function getAppData(db, selectedParam, extra, nowMs) {
-  const state = await loadState(db);
+export async function getAppData(db, selectedParam, extra, nowMs, preState) {
+  const state = preState || await loadState(db);
   const B = budgetFrom(state);
   const all = state.tx.map(r => Object.assign({ _id: r.id }, txView(r, B)));
   // Saldo rekening: rumus SALDO_REKENING (masuk = pemasukan + transfer masuk; keluar = pengeluaran + transfer keluar).
@@ -541,8 +541,8 @@ const handlers = {
 };
 
 // ---------- PIN ----------
-async function checkPin(db, env, pin) {
-  const f = await kvGet(db, 'pin_gagal', { n: 0, sampai: 0 });
+async function checkPin(db, env, pin, known) {
+  const f = (known && known.pin_gagal) || (known ? { n: 0, sampai: 0 } : await kvGet(db, 'pin_gagal', { n: 0, sampai: 0 }));
   if (f.n >= 10 && Date.now() < f.sampai) return { ok: false, unauthorized: true, locked: true, message: 'Terlalu banyak PIN salah. Aplikasi dikunci sementara, coba lagi sekitar 15 menit lagi.' };
   if (!env.APP_PIN) return { ok: false, message: 'PIN aplikasi belum diatur di Cloudflare (Secret APP_PIN).' };
   if (String(pin || '').trim() !== String(env.APP_PIN).trim()) {
@@ -621,23 +621,45 @@ export async function importData(db, d) {
 let SETELAH_TULIS = null;
 export function setSetelahTulis(fn) { SETELAH_TULIS = fn; }
 
+// Tabel dibuat/ditambah kolom hanya bila memang belum ada (bukan di setiap permintaan): hemat 3 kali bolak-balik ke D1.
 export async function handleApi(req, env, ctx) {
+  const action = String(req.action || '').trim();
+  if (action === 'authConfig') return { ok: true, google: false, clientId: '', pinAllowed: true, backend: 'cloudflare' };
+  // Kolom baru setelah pembaruan dipasang di belakang layar sekali per isolate (tidak menunda jawaban).
+  if (!schemaReady && ctx && ctx.waitUntil) ctx.waitUntil(ensureSchema(env.DB).catch(() => {}));
+  let out;
+  try { out = await handleApiInner(req, env, ctx, action); }
+  catch (e) { out = { ok: false, message: e && e.message ? e.message : String(e) }; }
+  // Database baru (tabel belum ada) → buat lalu ulangi. Kolom hilang hanya diulang untuk permintaan baca, supaya tulis tidak dobel.
+  const msg = (out && out.ok === false && out.message) || '';
+  if (/no such table/i.test(msg) || (/no such column|has no column/i.test(msg) && WRITE_ACTIONS.indexOf(action) === -1)) {
+    resetSchemaFlag();
+    await ensureSchema(env.DB);
+    out = await handleApiInner(req, env, ctx, action);
+  }
+  return out;
+}
+async function handleApiInner(req, env, ctx, action) {
   const started = Date.now();
   const db = env.DB;
-  await ensureSchema(db);
-  const action = String(req.action || '').trim();
   const reqCtx = {};
   try {
-    if (action === 'authConfig') return { ok: true, google: false, clientId: '', pinAllowed: true, backend: 'cloudflare' };
-    const denied = await checkPin(db, env, req.pin);
+    // Buka aplikasi: satu kali baca D1 (data + PIN salah + status aktif sekaligus).
+    let state = null, known;
+    if (action === 'getAppData') { state = await loadState(db); known = state.kv; }
+    else {
+      const rows = (await db.prepare("SELECT kunci, nilai FROM kv WHERE kunci IN ('pin_gagal', 'aktif')").all()).results || [];
+      known = {}; rows.forEach(x => { try { known[x.kunci] = JSON.parse(x.nilai); } catch (e) {} });
+    }
+    const denied = await checkPin(db, env, req.pin, known);
     if (denied) return denied;
     // Belum/tidak lagi dialihkan: HP yang masih memakai alamat Cloudflare diarahkan kembali ke Google Sheet,
     // supaya data tidak bercabang. (izinkanNonaktif dipakai layar pindah untuk mengecek angka.)
     const guarded = action === 'getAppData' || WRITE_ACTIONS.indexOf(action) !== -1;
-    if (guarded && !req.izinkanNonaktif && !(await kvGet(db, 'aktif', false))) {
+    if (guarded && !req.izinkanNonaktif && !known.aktif) {
       return { ok: false, kembali: true, message: 'Aplikasi sedang memakai Google Sheet.' };
     }
-    if (action === 'getAppData') return await getAppData(db, req.selectedPeriode || null, { serverMs: Date.now() - started });
+    if (action === 'getAppData') return await getAppData(db, req.selectedPeriode || null, { serverMs: Date.now() - started }, undefined, state);
     if (action === 'statusCloudflare') {
       const q = await db.prepare('SELECT COUNT(*) AS n, MIN(dibuat) AS lama FROM antrean').first();
       return { ok: true, aktif: Boolean(await kvGet(db, 'aktif', false)), diimpor: await kvGet(db, 'diimpor', ''), antrean: q ? q.n : 0, antreanSejak: q ? q.lama : null };

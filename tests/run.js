@@ -55,6 +55,8 @@ const SUITES = [
   { file: 'e2e-d1-fitur.js', expect: [/\[alat D1 tampil\] true/, /\[cari es teh\] 6 transaksi · keluar Rp19\.000 \| periode: 3/, /\[cari es teh oleh Suami\] 1 transaksi · keluar Rp3\.000 es teh kos/, /\[riwayat\] .*✏️ Diubah .*Sebelum: .*cimol, es jeruk · Rp10\.000 .*Sesudah: .*cimol, es jeruk · Rp12\.000/, /\[dihapus\] di daftar: false \| di sheet: false/, /\[tempat sampah\] cimol, es jeruk .*Kembalikan/, /\[dikembalikan\] di daftar: true \| kembali ke sheet: true \| tempat sampah: Tidak ada transaksi terhapus/, /\[tahunan\] .*Pengeluaran 2026 Rp308rb ▲ 1039% vs 2025/, /\[tahunan 2025\] .*Pengeluaran 2025 Rp27rb/] },
   { file: 'backend-notif-pintar.mjs' },
   { file: 'e2e-pecah-tag.js', expect: [/\[pecah\] Sisa untuk Belanja dapur & makan harian: Rp220\.000 dari total Rp350\.000/, /\[sheet\] Belanja dapur & makan harian 220000 \| Belanja bulanan \(rumah, skincare\) 90000 \| Jajan dan refreshing 40000/, /\[realisasi naik\] Belanja \+220000, Belanja \+90000, Jajan \+40000/, /\[label tag\] 3 × #akhirtahun/, /\[saran tag\] #akhirtahun/, /\[edit tanpa pecah\] true/, /\[ringkasan tag\] 🏷️ TAG #akhirtahun 3 catatan .*Rp350\.000/] },
+  { file: 'backend-buka-cepat.mjs' },
+  { file: 'e2e-buka-cepat.js', expect: [/\[salinan terenkripsi\] true \| tidak terbaca polos: true/, /\[buka dengan server lambat\] tampil dalam < 1,5 dtk \| pil memperbarui: true/, /\[setelah diperbarui\] data server: true/, /\[PIN salah\] aplikasi terbuka: false/, /\[PIN diganti\] kembali ke layar PIN: true \| salinan dihapus: true/] },
   { file: 'e2e-nominal-mode-gelap.js', expect: [/sent nominal = 200000 number/, /sent alokasi26 = 1000000/] }
 ];
 

@@ -1494,3 +1494,6 @@ i.cur { background: var(--primary); } i.prev { background: #e8d8ad; }
 .np-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .np-row .select { width: auto; min-width: 104px; }
 .split-add { border: 1.5px dashed var(--border); width: 100%; justify-content: center; }
+.refresh-pill { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 70px); left: 50%; transform: translate(-50%, -12px); opacity: 0; pointer-events: none;
+  padding: 6px 14px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.15); transition: .25s; z-index: 70; }
+.refresh-pill.show { opacity: 1; transform: translate(-50%, 0); }
