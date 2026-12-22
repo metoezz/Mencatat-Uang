@@ -30,7 +30,7 @@ export function resetSchemaFlag() { schemaReady = false; }
 const WRITE_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
   'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah', 'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat',
   'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang', 'saveBerulang', 'deleteBerulang', 'tandaiBerulang',
-  'savePushSub', 'deletePushSub', 'pulihkanTransaksi'];
+  'savePushSub', 'deletePushSub', 'pulihkanTransaksi', 'simpanPrefNotif'];
 const LEAN_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
 // Aksi yang disalin ke Google Sheet (sisanya hanya pengaturan aplikasi).
 const MIRROR_ACTIONS = WRITE_ACTIONS.slice();
@@ -41,12 +41,12 @@ const text = (v, n) => String(v === undefined || v === null ? '' : v).trim().sli
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 // ---------- Penyimpanan ----------
-async function kvGet(db, k, fallback) {
+export async function kvGet(db, k, fallback) {
   const r = await db.prepare('SELECT nilai FROM kv WHERE kunci = ?').bind(k).first();
   if (!r) return fallback;
   try { return JSON.parse(r.nilai); } catch (e) { return fallback; }
 }
-function kvSet(db, k, v) { return db.prepare('INSERT INTO kv (kunci, nilai) VALUES (?, ?) ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai').bind(k, JSON.stringify(v)); }
+export function kvSet(db, k, v) { return db.prepare('INSERT INTO kv (kunci, nilai) VALUES (?, ?) ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai').bind(k, JSON.stringify(v)); }
 async function listGet(db, jenis) {
   const r = await db.prepare('SELECT kunci, urut, data FROM daftar WHERE jenis = ? ORDER BY urut, kunci').bind(jenis).all();
   return (r.results || []).map(x => Object.assign(JSON.parse(x.data), { _kunci: x.kunci, _urut: x.urut }));
@@ -107,7 +107,7 @@ function txView(r, B) {
   return t;
 }
 
-export async function getAppData(db, selectedParam, extra) {
+export async function getAppData(db, selectedParam, extra, nowMs) {
   const state = await loadState(db);
   const B = budgetFrom(state);
   const all = state.tx.map(r => Object.assign({ _id: r.id }, txView(r, B)));
@@ -134,7 +134,7 @@ export async function getAppData(db, selectedParam, extra) {
       saldoAwal: a.saldo_awal || 0, mutasiMasuk: mm, mutasiKeluar: mk, saldoAkhir, keterangan: a.keterangan || '' });
   }
 
-  const today = L.todayIso();
+  const today = L.todayIso(nowMs);
   const currentCycle = L.periodeBuku(today);
   const active = state.kv.periode_aktif || currentCycle;
   const periodeSet = { [active]: true, [currentCycle]: true };
@@ -525,6 +525,12 @@ const handlers = {
     ctx.reply = { ok: true, terdaftar: subs.slice(-10).length };
     ctx.mirror = { action: 'savePushSub', payload: p };
   },
+  async simpanPrefNotif(db, req, ctx) {
+    const p = req.payload || {};
+    const pref = { besar: Math.max(0, Math.min(100000000, Math.round(Number(p.besar) || 0))), amplop: p.amplop !== false, rekap: p.rekap !== false };
+    await kvSet(db, 'notif_pref', pref).run();
+    ctx.reply = { ok: true, pref };
+  },
   async deletePushSub(db, req, ctx) {
     const p = req.payload || {};
     const subs = (await kvGet(db, 'push_subs', [])).filter(x => x.endpoint !== String(p.endpoint || ''));
@@ -611,6 +617,10 @@ export async function importData(db, d) {
 }
 
 // ---------- Pintu masuk API ----------
+// Dipasang index.mjs: notifikasi pintar setelah transaksi dicatat (pengeluaran besar, amplop 80%).
+let SETELAH_TULIS = null;
+export function setSetelahTulis(fn) { SETELAH_TULIS = fn; }
+
 export async function handleApi(req, env, ctx) {
   const started = Date.now();
   const db = env.DB;
@@ -633,6 +643,8 @@ export async function handleApi(req, env, ctx) {
       return { ok: true, aktif: Boolean(await kvGet(db, 'aktif', false)), diimpor: await kvGet(db, 'diimpor', ''), antrean: q ? q.n : 0, antreanSejak: q ? q.lama : null };
     }
     if (action === 'tempatSampah') return await trash(db);
+    if (action === 'ringkasanTag') return await tagSummary(db);
+    if (action === 'prefNotif') return { ok: true, pref: Object.assign({ besar: 500000, amplop: true, rekap: true }, await kvGet(db, 'notif_pref', {})) };
     if (action === 'riwayatTransaksi') return await txHistory(db, req.payload || {});
     if (action === 'cariTransaksi') return await searchTx(db, req.payload || {});
     if (action === 'laporanTahunan') return await yearly(db, req.payload || {});
@@ -670,6 +682,7 @@ export async function handleApi(req, env, ctx) {
     }
     await db.batch(stmts);
     if (reqCtx.mirror && ctx && ctx.waitUntil) ctx.waitUntil(flushMirror(env).catch(() => {}));
+    if (SETELAH_TULIS && action === 'addTransaction' && ctx && ctx.waitUntil) ctx.waitUntil(SETELAH_TULIS(env, req.payload).catch(() => {}));
     const out = reqCtx.reply || await reply(per);
     out.serverMs = Date.now() - started;
     return out;
@@ -774,4 +787,22 @@ async function yearly(db, p) {
     kas[m + ' ' + y] = awal + dated.filter(t => t.tanggal <= end).reduce((x, t) => x + eff(t), 0);
   }));
   return { ok: true, tahun: years, periode: byPer, posPerTahun: byPosYear, kantongPerTahun: byKantongYear, kasAkhir: kas, hariIni: L.todayIso() };
+}
+
+async function tagSummary(db) {
+  const state = await loadState(db);
+  const B = budgetFrom(state);
+  const m = {};
+  state.tx.forEach(r => {
+    const t = txView(r, B);
+    const tags = Array.from(new Set((String(t.deskripsi || '').match(/#[A-Za-z0-9_\-]{2,30}/g) || []).map(x => x.toLowerCase())));
+    tags.forEach(g => {
+      const o = m[g] = m[g] || { tag: g, keluar: 0, masuk: 0, n: 0, dari: t.tanggal, sampai: t.tanggal };
+      if (t.tipe === 'Pemasukan') o.masuk += t.nominal || 0; else if (t.tipe === 'Pengeluaran') o.keluar += t.nominal || 0;
+      o.n++;
+      if (t.tanggal && (!o.dari || t.tanggal < o.dari)) o.dari = t.tanggal;
+      if (t.tanggal && (!o.sampai || t.tanggal > o.sampai)) o.sampai = t.tanggal;
+    });
+  });
+  return { ok: true, items: Object.values(m).sort((a, b) => (b.sampai || '').localeCompare(a.sampai || '')) };
 }

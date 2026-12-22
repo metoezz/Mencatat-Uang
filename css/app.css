@@ -1478,3 +1478,19 @@ i.in { background: #2f6b4a; } i.out { background: #e0a12b; }
 .yr-bars span { font-size: 9px; color: var(--text-muted); font-weight: 700; }
 i.cur { background: var(--primary); } i.prev { background: #e8d8ad; }
 .inc-row em.text-rose { color: var(--rose); } .inc-row em.text-emerald { color: var(--emerald); }
+
+/* ---------- Tag & pecah struk ---------- */
+.tag { display: inline-block; padding: 0 7px; margin: 0 1px; border-radius: 999px; background: var(--mustard-soft); color: #8a5a00; font-size: .86em; font-weight: 700; cursor: pointer; }
+.tag-suggest { margin-top: 6px; gap: 6px; }
+.chip.tag-chip { padding: 4px 10px; font-size: 12px; color: #8a5a00; }
+.tag-list { display: flex; flex-direction: column; margin-top: 6px; }
+.tag-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 10px 0; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tag-row:first-child { border-top: 0; }
+.tag-row .tx-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split-row { display: grid; grid-template-columns: 1fr 130px auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.amount-wrap.sm { padding: 6px 10px; } .amount-wrap.sm input { font-size: 15px; }
+.split-sum { font-size: 12.5px; margin: 2px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.notif-pintar { margin: 12px 0; padding: 12px; border-radius: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.np-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.np-row .select { width: auto; min-width: 104px; }
+.split-add { border: 1.5px dashed var(--border); width: 100%; justify-content: center; }

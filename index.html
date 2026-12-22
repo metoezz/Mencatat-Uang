@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261222c" />
+  <link rel="stylesheet" href="css/app.css?v=20261222e" />
 </head>
 <body>
 
@@ -258,6 +258,7 @@
         <div id="lapBudget"></div>
         <div id="lapRekap"></div>
         <div id="lapTahunan"></div>
+        <div id="lapTag"></div>
         <button type="button" class="btn btn-primary w-full lap-share" onclick="openShareReport()"><i data-icon="share-2"></i> Bagikan laporan bulanan (gambar)</button>
         <div class="hub-grid">
           <button type="button" class="hub" onclick="openLaporan()"><span class="hub-ico" style="--c:#2f6b4a"><i data-icon="download"></i></span><b>Unduh laporan</b><small>CSV &amp; PDF</small></button>
@@ -388,6 +389,12 @@
           <div class="form-group full">
             <label for="txDeskripsi">Deskripsi / Catatan</label>
             <input type="text" id="txDeskripsi" class="input" placeholder="Contoh: Belanja sayur & lauk mingguan" />
+            <div class="chips tag-suggest" id="txTagSuggest"></div>
+          </div>
+
+          <div class="form-group full" id="splitGroup">
+            <div id="splitRows"></div>
+            <button type="button" id="btnSplit" class="btn btn-ghost btn-sm split-add">✂️ Pecah struk ke beberapa pos</button>
           </div>
 
           <div class="form-group full">
@@ -671,6 +678,13 @@
       <div class="notif-what">
         <div>🌅 <b>06.30</b> tagihan, cicilan, transaksi rutin &amp; gajian hari ini</div>
         <div>🌙 <b>19.30</b> belum mencatat hari ini, jatuh tempo besok, haul zakat</div>
+      </div>
+      <div id="notifPintar" class="notif-pintar hidden">
+        <div class="harga-sec">Notifikasi pintar</div>
+        <label class="np-row"><span>💸 Kabari HP pasangan bila pengeluaran ≥</span>
+          <select id="npBesar" class="select"><option value="0">Mati</option><option value="200000">Rp200rb</option><option value="500000">Rp500rb</option><option value="1000000">Rp1 jt</option><option value="2000000">Rp2 jt</option></select></label>
+        <label class="fav-toggle"><input type="checkbox" id="npAmplop" /> ✉️ Amplop belanja minggu ini sudah 80% / habis</label>
+        <label class="fav-toggle"><input type="checkbox" id="npRekap" /> 📊 Rekap mingguan tiap Minggu 19.30</label>
       </div>
       <div id="notifStatus" class="notif-status"></div>
       <div class="modal-actions">
@@ -1172,6 +1186,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261222c"></script>
+  <script src="js/app.js?v=20261222e"></script>
 </body>
 </html>

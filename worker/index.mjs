@@ -2,11 +2,12 @@
 // - Menyajikan file tampilan (dist/) seperti biasa lewat ASSETS.
 // - /api/push/key  : kunci publik VAPID untuk mendaftarkan notifikasi di HP.
 // - /api/push/test : kirim notifikasi uji ke HP yang sudah terdaftar.
-// - Terjadwal 06.30 & 19.30 WIB: minta daftar pengingat ke Apps Script, lalu kirim Web Push.
+// - Terjadwal 06.30 & 19.30 WIB: pengingat dihitung dari D1 (atau Apps Script bila belum pindah), lalu kirim Web Push.
 // Rahasia di Cloudflare: PUSH_TOKEN (sama dengan Script Property PUSH_TOKEN di Apps Script).
 // Kunci VAPID dibuat otomatis sekali dan disimpan di Apps Script (Script Property PUSH_VAPID).
 
-import { handleApi, flushMirror } from './api.mjs';
+import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema } from './api.mjs';
+import { pesanSetelahCatat, pesanTerjadwal } from './pintar.mjs';
 
 const enc = new TextEncoder();
 const SUBJECT = 'https://mencatat-uang.rahmatisnaini55.workers.dev';
@@ -99,7 +100,47 @@ export async function getVapid(env) {
   return saved.vapid;
 }
 
-export async function runReminders(env, slot) {
+// Kirim pesan ke daftar HP; HP yang sudah tidak berlaku (404/410) dibuang dari D1 & sheet.
+export async function kirimKe(env, subs, msgs) {
+  if (!subs.length || !msgs.length) return { sent: 0, removed: 0 };
+  const vapid = await getVapid(env);
+  const gone = new Set();
+  let sent = 0;
+  for (const m of msgs) for (const sub of subs) {
+    if (gone.has(sub.endpoint)) continue;
+    try {
+      const status = await sendPush(sub, Object.assign({ url: SUBJECT + '/' }, m), vapid);
+      if (status === 404 || status === 410) gone.add(sub.endpoint); else if (status < 300) sent++;
+    } catch (e) {}
+  }
+  if (gone.size) {
+    if (env.DB) await kvSet(env.DB, 'push_subs', (await kvGet(env.DB, 'push_subs', [])).filter(x => !gone.has(x.endpoint))).run();
+    await gas(env, { action: 'pushPrune', endpoints: [...gone] }).catch(() => {});
+  }
+  return { sent, removed: gone.size };
+}
+async function d1Aktif(env) {
+  if (!env.DB) return false;
+  try { await ensureSchema(env.DB); return Boolean(await kvGet(env.DB, 'aktif', false)); } catch (e) { return false; }
+}
+
+// Setelah transaksi dicatat (D1): pengeluaran besar → HP pasangan, amplop 80%/habis → semua HP.
+setSetelahTulis(async (env, tx) => {
+  if (!env.PUSH_TOKEN || !env.DB) return;
+  const subs = await kvGet(env.DB, 'push_subs', []);
+  if (!subs.length) return;
+  for (const e of await pesanSetelahCatat(env.DB, tx)) {
+    await kirimKe(env, subs.filter(s => !e.untuk || s.peran === e.untuk), [e.pesan]);
+  }
+});
+
+export async function runReminders(env, slot, nowMs) {
+  if (await d1Aktif(env)) {
+    const messages = await pesanTerjadwal(env.DB, slot, nowMs);
+    const subs = await kvGet(env.DB, 'push_subs', []);
+    const r = await kirimKe(env, subs, messages);
+    return Object.assign({ sumber: 'd1', messages: messages.length, subs: subs.length }, r);
+  }
   const job = await gas(env, { action: 'pushJobs', slot });
   if (!job.messages.length || !job.subs.length) return { sent: 0, messages: job.messages.length, subs: job.subs.length };
   const vapid = await getVapid(env);
@@ -158,7 +199,7 @@ export default {
       if (!env.PUSH_TOKEN) return json({ ok: false, message: 'Notifikasi belum dipasang.' }, 503);
       try {
         const { endpoint } = await request.json();
-        const { subs } = await gas(env, { action: 'pushSubs' });
+        const subs = (await d1Aktif(env)) ? await kvGet(env.DB, 'push_subs', []) : (await gas(env, { action: 'pushSubs' })).subs;
         const sub = subs.find(s => s.endpoint === endpoint);
         if (!sub) return json({ ok: false, message: 'HP ini belum terdaftar.' }, 404);
         const status = await sendPush(sub, { tag: 'tes', title: 'Notifikasi aktif ✓', body: 'Pengingat tagihan, gajian, dan catatan harian akan muncul di sini.', url: SUBJECT }, await getVapid(env));

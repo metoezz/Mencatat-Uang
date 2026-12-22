@@ -160,6 +160,15 @@ luar anggaran). Kartu dana darurat: saldo, cukup berapa bulan, terpakai belum te
 - **Riwayat** (tombol di form edit): dicatat / diubah (sebelum → sesudah) / dihapus / dikembalikan.
 - **Laporan tahunan** (tab Laporan): per bulan vs tahun lalu, pos terbesar & perubahannya, saldo akhir tiap periode.
 
+### Pecah struk, tag & notifikasi pintar
+- **Pecah struk**: di form catat pengeluaran baru → *Pecah struk ke beberapa pos*; tiap pos menjadi satu baris
+  di sheet (deskripsi sama), pos utama mendapat sisanya.
+- **Tag**: tulis `#nama` di deskripsi (mis. `#mudik2026`). Tampil sebagai label, ada saran tag, ringkasan di tab
+  Laporan (semua tahun saat memakai Cloudflare), dan bisa dicari.
+- **Notifikasi pintar** (saat memakai Cloudflare, dihitung langsung dari D1 di `worker/pintar.mjs`):
+  pengeluaran besar → HP pasangan (batas diatur di Notifikasi, bawaan Rp500rb), amplop belanja minggu ini 80% / habis,
+  rekap mingguan Minggu 19.30. Pengingat 06.30/19.30 juga dihitung dari D1 (Apps Script dipakai bila belum pindah).
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

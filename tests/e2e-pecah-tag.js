@@ -1,0 +1,37 @@
+// Pecah struk ke beberapa pos (jadi beberapa baris di sheet) + #tag: label, saran, ringkasan, notifikasi pintar.
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const OUT=process.argv[2]||'/tmp';const gas=require('./realmock.js')();
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+await p.clock.setFixedTime(new Date('2026-12-22T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('dialog',d=>d.accept());
+await p.route('https://script.google.com/**',async r=>{const res=gas.call(JSON.parse(r.request().postData()));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});});
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
+const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
+const real=()=>p.evaluate(()=>Object.fromEntries(appState.dashboard.posSummary.map(x=>[x.pos,x.realisasi])));
+const r0=await real();
+await p.evaluate(()=>openTxModal());await p.waitForTimeout(200);
+await p.selectOption('#txTipe','Pengeluaran');await p.selectOption('#txPos','Belanja dapur & makan harian');
+await p.fill('#txNominal','350000');await p.fill('#txDeskripsi','struk superindo #akhirtahun');
+await p.click('#btnSplit');await p.selectOption('#splitRows [data-si="0"]','Belanja bulanan (rumah, skincare)');await p.fill('#splitRows [data-sn="0"]','90000');
+await p.click('#btnSplit');await p.selectOption('#splitRows [data-si="1"]','Jajan dan refreshing');await p.fill('#splitRows [data-sn="1"]','40000');
+console.log('[pecah]',await txt('#splitRows .split-sum'));
+await p.screenshot({path:OUT+'/pecah.png'});
+await p.click('#txForm button[type=submit]');
+await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:15000});await p.waitForTimeout(1500);
+const C=gas.sheets.CATATAN_HARIAN.cells;
+const rows=Object.keys(C).filter(k=>k.endsWith(',7')&&C[k].v==='struk superindo #akhirtahun').map(k=>+k.split(',')[0]).sort((a,b)=>a-b);
+console.log('[sheet]',rows.map(r=>C[r+',6'].v+' '+C[r+',10'].v).join(' | '));
+const r1=await real();
+console.log('[realisasi naik]',['Belanja dapur & makan harian','Belanja bulanan (rumah, skincare)','Jajan dan refreshing'].map(k=>k.split(' ')[0]+' +'+((r1[k]||0)-(r0[k]||0))).join(', '));
+// tag tampil sebagai label & saran tag
+await p.evaluate(()=>goTab('transaksi'));await p.waitForTimeout(200);
+console.log('[label tag]',await p.$$eval('#txList .tag',e=>e.length+' × '+e[0].textContent));
+await p.evaluate(()=>openTxModal());await p.waitForTimeout(200);await p.focus('#txDeskripsi');await p.waitForTimeout(100);
+console.log('[saran tag]',await txt('#txTagSuggest'));
+await p.click('#txTagSuggest [data-tag="#akhirtahun"]');console.log('[isi deskripsi]',await p.inputValue('#txDeskripsi'));
+console.log('[edit tanpa pecah]',await p.evaluate(()=>{closeModal('txModal');const t=appState.transactions.find(x=>x.deskripsi==='struk superindo #akhirtahun');openTxModal(t.rowNum);return document.getElementById('splitGroup').classList.contains('hidden');}));
+await p.evaluate(()=>closeModal('txModal'));
+await p.evaluate(()=>goTab('laporan'));await p.waitForTimeout(400);
+console.log('[ringkasan tag]',await txt('#lapTag'));
+await (await p.$('#lapTag')).screenshot({path:OUT+'/tag.png'});
+await b.close();})();
