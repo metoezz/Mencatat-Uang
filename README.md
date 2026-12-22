@@ -154,6 +154,12 @@ kantong `Dana Darurat` → saldo berkurang, tetapi **tidak** masuk hitungan angg
 status tetap normal). Rencana isi ulang dicicil menjadi transaksi rutin `Isi Ulang Dana Darurat` (Transfer, juga di
 luar anggaran). Kartu dana darurat: saldo, cukup berapa bulan, terpakai belum terisi, perkiraan pulih, riwayat.
 
+### Fitur D1 (saat memakai Cloudflare)
+- **Cari semua riwayat** (tab Transaksi): kata kunci + filter tanggal, rekening, pos, jenis, pencatat; total & grafik per periode.
+- **Terhapus**: transaksi yang dihapus 30 hari terakhir bisa dikembalikan (ditambahkan lagi ke Google Sheet).
+- **Riwayat** (tombol di form edit): dicatat / diubah (sebelum → sesudah) / dihapus / dikembalikan.
+- **Laporan tahunan** (tab Laporan): per bulan vs tahun lalu, pos terbesar & perubahannya, saldo akhir tiap periode.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

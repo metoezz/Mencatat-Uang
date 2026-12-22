@@ -17,7 +17,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT, akun TEXT, peran TEXT, aksi TEXT, rincian TEXT, sebelumnya TEXT)`
 ];
 // Kolom tambahan untuk tabel yang sudah ada (ALTER gagal bila kolom sudah ada: diabaikan).
-const UPGRADES = ['ALTER TABLE transaksi ADD COLUMN periode_tetap TEXT'];
+const UPGRADES = ['ALTER TABLE transaksi ADD COLUMN periode_tetap TEXT', 'ALTER TABLE log ADD COLUMN tx_id INTEGER'];
 let schemaReady = false;
 export async function ensureSchema(db) {
   if (schemaReady) return;
@@ -30,7 +30,7 @@ export function resetSchemaFlag() { schemaReady = false; }
 const WRITE_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
   'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah', 'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat',
   'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang', 'saveBerulang', 'deleteBerulang', 'tandaiBerulang',
-  'savePushSub', 'deletePushSub'];
+  'savePushSub', 'deletePushSub', 'pulihkanTransaksi'];
 const LEAN_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
 // Aksi yang disalin ke Google Sheet (sisanya hanya pengaturan aplikasi).
 const MIRROR_ACTIONS = WRITE_ACTIONS.slice();
@@ -210,9 +210,10 @@ const handlers = {
     const B = budgetFrom(await loadState(db));
     const c = txColumns(p, B);
     const max = await db.prepare('SELECT COALESCE(MAX(urut), 0) AS m FROM transaksi').first();
-    await db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
+    const ins = await db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
       VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind((max ? max.m : 0) + 1, c.tanggal, c.tipe, c.tipe_rumus, c.kantong, c.kantong_rumus, c.pos, c.deskripsi,
       c.akun_sumber, c.akun_tujuan, c.nominal, c.dicatat_oleh, now(), now()).run();
+    ctx.txId = ins && ins.meta ? ins.meta.last_row_id : null;
     ctx.log = { rincian: [p.tanggal, p.tipe, p.pos, p.deskripsi, L.rp(p.nominal), text(p.akunSumber) + (p.akunTujuan ? ' → ' + p.akunTujuan : ''), p.dicatatOleh].filter(String).join(' · ') };
     ctx.mirror = { action: 'addTransaction', payload: p };
     return p.selectedPeriode || L.periodeBuku(c.tanggal);
@@ -224,6 +225,7 @@ const handlers = {
     await db.prepare(`UPDATE transaksi SET tanggal = ?, tanggal_raw = '', periode_tetap = NULL, tipe = ?, tipe_rumus = ?, kantong = ?, kantong_rumus = ?, pos = ?, deskripsi = ?, akun_sumber = ?,
       akun_tujuan = ?, nominal = ?, dicatat_oleh = ?, diubah = ? WHERE id = ?`).bind(c.tanggal, c.tipe, c.tipe_rumus, c.kantong, c.kantong_rumus, c.pos, c.deskripsi,
       c.akun_sumber, c.akun_tujuan, c.nominal, c.dicatat_oleh, now(), found.row.id).run();
+    ctx.txId = found.row.id;
     ctx.log = { rincian: [p.tanggal, p.tipe, p.pos, p.deskripsi, L.rp(p.nominal), text(p.akunSumber) + (p.akunTujuan ? ' → ' + p.akunTujuan : ''), p.dicatatOleh].filter(String).join(' · '),
       sebelumnya: txLogText(found.view) };
     ctx.mirror = { action: 'updateTransaction', payload: Object.assign({}, p, { rowNum: 0, fp: L.fingerprint(found.view) }) };
@@ -232,9 +234,24 @@ const handlers = {
   async deleteTransaction(db, req, ctx) {
     const found = await findTx(db, req.rowNum, req.fp);
     await db.prepare('UPDATE transaksi SET dihapus = 1, diubah = ? WHERE id = ?').bind(now(), found.row.id).run();
+    ctx.txId = found.row.id;
     ctx.log = { rincian: 'dihapus', sebelumnya: txLogText(found.view) };
     ctx.mirror = { action: 'deleteTransaction', rowNum: 0, fp: L.fingerprint(found.view), selectedPeriode: req.selectedPeriode };
     return req.selectedPeriode;
+  },
+  // Kembalikan transaksi dari tempat sampah (juga dikembalikan ke Google Sheet).
+  async pulihkanTransaksi(db, req, ctx) {
+    const id = parseInt(req.payload && req.payload.id, 10);
+    const r = await db.prepare('SELECT * FROM transaksi WHERE id = ? AND dihapus = 1').bind(id).first();
+    if (!r) throw staleError('Transaksi ini sudah dikembalikan atau tidak ada lagi.');
+    await db.prepare('UPDATE transaksi SET dihapus = 0, diubah = ? WHERE id = ?').bind(now(), id).run();
+    const B = budgetFrom(await loadState(db));
+    const v = txView(r, B);
+    ctx.txId = id;
+    ctx.log = { rincian: 'dikembalikan: ' + txLogText(v) };
+    ctx.mirror = { action: 'addTransaction', payload: { tanggal: v.tanggal, tipe: v.tipe, kantong: v.kantong, pos: v.pos, deskripsi: v.deskripsi,
+      akunSumber: v.akunSumber, akunTujuan: v.akunTujuan, nominal: v.nominal, dicatatOleh: v.dicatatOleh } };
+    return (req.payload && req.payload.selectedPeriode) || v.periode;
   },
   async saveAccount(db, req, ctx) {
     const p = req.payload;
@@ -615,6 +632,10 @@ export async function handleApi(req, env, ctx) {
       const q = await db.prepare('SELECT COUNT(*) AS n, MIN(dibuat) AS lama FROM antrean').first();
       return { ok: true, aktif: Boolean(await kvGet(db, 'aktif', false)), diimpor: await kvGet(db, 'diimpor', ''), antrean: q ? q.n : 0, antreanSejak: q ? q.lama : null };
     }
+    if (action === 'tempatSampah') return await trash(db);
+    if (action === 'riwayatTransaksi') return await txHistory(db, req.payload || {});
+    if (action === 'cariTransaksi') return await searchTx(db, req.payload || {});
+    if (action === 'laporanTahunan') return await yearly(db, req.payload || {});
     if (action === 'imporDariSheet') {
       if ((await kvGet(db, 'aktif', false)) && !(req.payload && req.payload.paksa)) throw new Error('Aplikasi sudah memakai Cloudflare. Impor ulang akan menimpa data yang lebih baru.');
       const info = await importFromSheet(env);
@@ -641,10 +662,10 @@ export async function handleApi(req, env, ctx) {
     const stmts = [];
     if (rid.length >= 8) stmts.push(db.prepare('INSERT OR IGNORE INTO permintaan (id, waktu) VALUES (?, ?)').bind(rid, Date.now()));
     stmts.push(db.prepare('DELETE FROM permintaan WHERE waktu < ?').bind(Date.now() - 6 * 3600 * 1000));
-    stmts.push(db.prepare('INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(now(), '(PIN keluarga)', '-', action, (reqCtx.log && reqCtx.log.rincian) || summarize(req), (reqCtx.log && reqCtx.log.sebelumnya) || ''));
+    stmts.push(db.prepare('INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya, tx_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(now(), '(PIN keluarga)', '-', action, (reqCtx.log && reqCtx.log.rincian) || summarize(req), (reqCtx.log && reqCtx.log.sebelumnya) || '', reqCtx.txId || null));
     if (reqCtx.mirror && MIRROR_ACTIONS.indexOf(action) !== -1) {
-      stmts.push(db.prepare('INSERT INTO antrean (aksi, isi, dibuat) VALUES (?, ?, ?)').bind(action,
+      stmts.push(db.prepare('INSERT INTO antrean (aksi, isi, dibuat) VALUES (?, ?, ?)').bind(reqCtx.mirror.action || action,
         JSON.stringify(Object.assign({ requestId: 'mj' + (rid || Date.now().toString(36)) }, reqCtx.mirror, { action: undefined })), Date.now()));
     }
     await db.batch(stmts);
@@ -662,4 +683,95 @@ function summarize(req) {
   const p = req.payload || {};
   if (p && Object.keys(p).length) return [p.nama || p.pos || p.untuk || '', p.nominal ? L.rp(p.nominal) : '', p.id || ''].filter(String).join(' · ');
   return req.periode || '';
+}
+
+
+// ---------- Fitur D1: tempat sampah, riwayat, pencarian, laporan tahunan ----------
+function viewOut(r, B) {
+  const v = txView(r, B);
+  return { id: r.id, tanggal: v.tanggal, tanggalDisplay: v.tanggal ? L.displayDate(v.tanggal) : v.tanggalRaw, periode: v.periode, tipe: v.tipe, kantong: v.kantong,
+    pos: v.pos, deskripsi: v.deskripsi, akunSumber: v.akunSumber, akunTujuan: v.akunTujuan, nominal: v.nominal, dicatatOleh: v.dicatatOleh, diubah: r.diubah, dibuat: r.dibuat };
+}
+async function trash(db) {
+  const B = budgetFrom(await loadState(db));
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const rows = (await db.prepare('SELECT * FROM transaksi WHERE dihapus = 1 AND diubah >= ? ORDER BY diubah DESC LIMIT 100').bind(since).all()).results || [];
+  return { ok: true, items: rows.map(r => viewOut(r, B)) };
+}
+async function txHistory(db, p) {
+  const id = parseInt(p.id, 10);
+  const r = await db.prepare('SELECT * FROM transaksi WHERE id = ?').bind(id).first();
+  if (!r) return { ok: false, message: 'Transaksi tidak ditemukan.' };
+  const logs = (await db.prepare('SELECT waktu, aksi, rincian, sebelumnya FROM log WHERE tx_id = ? ORDER BY id').bind(id).all()).results || [];
+  return { ok: true, dibuat: r.dibuat, diubah: r.diubah, dihapus: Boolean(r.dihapus), diimpor: !logs.some(l => l.aksi === 'addTransaction'), log: logs };
+}
+async function searchTx(db, p) {
+  const state = await loadState(db);
+  const B = budgetFrom(state);
+  const q = String(p.q || '').trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const dari = L.parseIso(p.dari), sampai = L.parseIso(p.sampai);
+  let rows = state.tx.map(r => Object.assign(viewOut(r, B), { _v: txView(r, B) }));
+  rows = rows.filter(t => {
+    if (dari && (!t.tanggal || t.tanggal < dari)) return false;
+    if (sampai && (!t.tanggal || t.tanggal > sampai)) return false;
+    if (p.akun && t.akunSumber !== p.akun && t.akunTujuan !== p.akun) return false;
+    if (p.pos && t.pos !== p.pos) return false;
+    if (p.oleh && t.dicatatOleh !== p.oleh) return false;
+    if (p.tipe && t.tipe !== p.tipe) return false;
+    if (words.length) {
+      const hay = [t.deskripsi, t.pos, t.kantong, t.akunSumber, t.akunTujuan].join(' ').toLowerCase();
+      if (!words.every(w => hay.indexOf(w) !== -1)) return false;
+    }
+    return true;
+  });
+  rows.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.id - a.id);
+  const sum = tipe => rows.filter(t => t.tipe === tipe).reduce((x, t) => x + (t.nominal || 0), 0);
+  const perPeriode = {};
+  rows.forEach(t => { if (t.periode && t.tipe === 'Pengeluaran') perPeriode[t.periode] = (perPeriode[t.periode] || 0) + (t.nominal || 0); });
+  const items = rows.slice(0, 200).map(t => { const o = Object.assign({ rowNum: t.id, fp: L.fingerprint(t._v) }, t); delete o._v; return o; });
+  return { ok: true, jumlah: rows.length, items, total: { pengeluaran: sum('Pengeluaran'), pemasukan: sum('Pemasukan'), transfer: sum('Transfer') },
+    perPeriode: Object.keys(perPeriode).sort((a, b) => L.periodeIndex(a) - L.periodeIndex(b)).map(k => ({ periode: k, total: perPeriode[k] })) };
+}
+async function yearly(db, p) {
+  const state = await loadState(db);
+  const B = budgetFrom(state);
+  const all = state.tx.map(r => txView(r, B)).filter(t => t.periode && L.periodeIndex(t.periode));
+  const years = Array.from(new Set(all.map(t => +t.periode.split(' ')[1]))).filter(y => y >= 2000).sort((a, b) => b - a);
+  const isTab = t => t.kantong === 'Tabungan Awal' || t.pos === 'Isi Ulang Dana Darurat';
+  const bucket = () => ({ masuk: 0, keluar: 0, tabung: 0, darurat: 0, n: 0 });
+  const byPer = {}, byPosYear = {}, byKantongYear = {};
+  all.forEach(t => {
+    const b = byPer[t.periode] = byPer[t.periode] || bucket();
+    const y = t.periode.split(' ')[1];
+    const n = t.nominal || 0;
+    b.n++;
+    if (t.tipe === 'Pemasukan') b.masuk += n;
+    else if (isTab(t)) b.tabung += n;
+    else if (t.tipe === 'Pengeluaran') {
+      b.keluar += n;
+      if (t.pos === 'Pakai Dana Darurat') b.darurat += n;
+      else {
+        (byPosYear[y] = byPosYear[y] || {})[t.pos] = (byPosYear[y][t.pos] || 0) + n;
+        (byKantongYear[y] = byKantongYear[y] || {})[t.kantong || 'Lainnya'] = (byKantongYear[y][t.kantong || 'Lainnya'] || 0) + n;
+      }
+    }
+  });
+  // Saldo semua rekening di akhir tiap periode (akurat: saldo awal + semua arus sampai tanggal itu).
+  const names = new Set(state.rek.filter(a => String(a.nama || '').trim()).map(a => String(a.nama).trim()));
+  const awal = state.rek.reduce((x, a) => x + (String(a.nama || '').trim() ? (a.saldo_awal || 0) : 0), 0);
+  const eff = t => {
+    const n = t.nominal || 0;
+    if (t.tipe === 'Pemasukan') return names.has(t.akunSumber) ? n : 0;
+    if (t.tipe === 'Pengeluaran') return names.has(t.akunSumber) ? -n : 0;
+    if (t.tipe === 'Transfer') return (names.has(t.akunTujuan) ? n : 0) - (names.has(t.akunSumber) ? n : 0);
+    return 0;
+  };
+  const dated = all.filter(t => t.tanggal).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  const kas = {};
+  years.forEach(y => L.MONTHS.forEach((m, i) => {
+    const end = L.isoOf(y, i + 1, 25);
+    kas[m + ' ' + y] = awal + dated.filter(t => t.tanggal <= end).reduce((x, t) => x + eff(t), 0);
+  }));
+  return { ok: true, tahun: years, periode: byPer, posPerTahun: byPosYear, kantongPerTahun: byKantongYear, kasAkhir: kas, hariIni: L.todayIso() };
 }

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261222b" />
+  <link rel="stylesheet" href="css/app.css?v=20261222c" />
 </head>
 <body>
 
@@ -189,6 +189,10 @@
           </select>
         </div>
 
+        <div class="d1-tools" id="d1Tools">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openCari()"><i data-icon="search"></i> Cari semua riwayat</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openSampah()"><i data-icon="trash-2"></i> Terhapus</button>
+        </div>
         <div class="tx-list" id="txList"></div>
       </section>
 
@@ -253,6 +257,7 @@
         <div id="lapTarget"></div>
         <div id="lapBudget"></div>
         <div id="lapRekap"></div>
+        <div id="lapTahunan"></div>
         <button type="button" class="btn btn-primary w-full lap-share" onclick="openShareReport()"><i data-icon="share-2"></i> Bagikan laporan bulanan (gambar)</button>
         <div class="hub-grid">
           <button type="button" class="hub" onclick="openLaporan()"><span class="hub-ico" style="--c:#2f6b4a"><i data-icon="download"></i></span><b>Unduh laporan</b><small>CSV &amp; PDF</small></button>
@@ -405,6 +410,7 @@
 
         <div class="modal-actions">
           <button type="button" id="btnDeleteTx" class="btn btn-danger hidden"><i data-icon="trash-2"></i> Hapus</button>
+          <button type="button" id="btnRiwayatTx" class="btn btn-ghost hidden" title="Riwayat perubahan">Riwayat</button>
           <button type="button" id="btnShareTx" class="btn btn-wa hidden" title="Kirim ke WhatsApp pasangan"><i data-icon="message-circle"></i> WA</button>
           <span class="spacer"></span>
           <button type="button" class="btn btn-secondary" onclick="closeModal('txModal')">Batal</button>
@@ -726,6 +732,54 @@
           <button type="submit" class="btn btn-primary">Catat</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CARI SEMUA RIWAYAT -->
+  <div id="cariModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🔎 Cari semua riwayat</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('cariModal')">✕</button>
+      </div>
+      <form id="cariForm">
+        <div class="search-box"><i data-icon="search"></i><input type="search" id="cariQ" class="input" placeholder="Contoh: bensin, gofood, sekolah" /></div>
+        <details class="zk-more"><summary>Filter</summary>
+          <div class="form-grid" style="margin-top:8px">
+            <div class="form-group"><label for="cariDari">Dari</label><input type="date" id="cariDari" class="input" /></div>
+            <div class="form-group"><label for="cariSampai">Sampai</label><input type="date" id="cariSampai" class="input" /></div>
+            <div class="form-group"><label for="cariAkun">Rekening</label><select id="cariAkun" class="select"></select></div>
+            <div class="form-group"><label for="cariPos">Pos</label><select id="cariPos" class="select"></select></div>
+            <div class="form-group"><label for="cariTipe">Jenis</label><select id="cariTipe" class="select"><option value="">Semua</option><option>Pengeluaran</option><option>Pemasukan</option><option>Transfer</option></select></div>
+            <div class="form-group"><label for="cariOleh">Dicatat oleh</label><select id="cariOleh" class="select"><option value="">Semua</option><option>Suami</option><option>Istri</option></select></div>
+          </div>
+        </details>
+        <button type="submit" class="btn btn-primary w-full" style="margin-top:10px">Cari</button>
+      </form>
+      <div id="cariHasil"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: TEMPAT SAMPAH -->
+  <div id="sampahModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🗑️ Transaksi terhapus</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('sampahModal')">✕</button>
+      </div>
+      <p class="pay-note">Transaksi yang dihapus 30 hari terakhir. Mengembalikan juga menambahkannya lagi ke Google Sheet.</p>
+      <div id="sampahList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: RIWAYAT TRANSAKSI -->
+  <div id="riwayatModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Riwayat transaksi</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('riwayatModal')">✕</button>
+      </div>
+      <div id="riwayatList"></div>
     </div>
   </div>
 
@@ -1118,6 +1172,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261222b"></script>
+  <script src="js/app.js?v=20261222c"></script>
 </body>
 </html>

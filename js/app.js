@@ -2248,6 +2248,8 @@ function renderData() {
   renderLaporanPage();
   renderTabunganPage();
   renderDarurat();
+  document.getElementById('d1Tools').classList.toggle('hidden', !onCloudflare());
+  renderTahunan();
   renderZakatPage();
   renderAturPage();
   renderInsights();
@@ -2925,6 +2927,8 @@ function openTxModal(rowNum) {
     document.getElementById('btnDeleteTx').classList.remove('hidden');
     document.getElementById('btnShareTx').classList.remove('hidden');
     document.getElementById('rutinGroup').classList.add('hidden');
+    document.getElementById('btnRiwayatTx').classList.toggle('hidden', !onCloudflare() || tx.rowNum < 0);
+    document.getElementById('btnRiwayatTx').onclick = () => openRiwayat(tx.rowNum, tx.deskripsi || tx.pos);
     document.getElementById('btnShareTx').onclick = () => openWa(waText(tx, false));
     document.getElementById('txTanggal').value = tx.tanggal;
     setMoney('txNominal', tx.nominal);
@@ -2942,6 +2946,7 @@ function openTxModal(rowNum) {
     document.getElementById('btnDeleteTx').classList.add('hidden');
     document.getElementById('btnShareTx').classList.add('hidden');
     document.getElementById('rutinGroup').classList.remove('hidden');
+    document.getElementById('btnRiwayatTx').classList.add('hidden');
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -5948,3 +5953,120 @@ document.getElementById('daruratForm').addEventListener('submit', daruratSubmit)
 document.querySelectorAll('[data-drr]').forEach(b => b.addEventListener('click', () => setDrRencana(b.dataset.drr)));
 document.querySelectorAll('[data-dro]').forEach(b => b.addEventListener('click', () => selectDrOleh(b.dataset.dro)));
 ['drNominal', 'drBulan'].forEach(id => document.getElementById(id).addEventListener('input', updateDrPreview));
+
+
+// =====================================================================
+// FITUR D1 (hanya saat memakai Cloudflare): cari semua riwayat, tempat sampah,
+// riwayat perubahan per transaksi, laporan antar tahun.
+// =====================================================================
+function txLine(t, right) {
+  return `<div class="mini-tx">
+    ${catIcon(txStyle(t))}
+    <div class="mt-main"><div class="tx-name">${escapeHtml(t.deskripsi || t.pos)}</div>
+      <div class="tx-meta">${escapeHtml(t.tanggalDisplay || '')} · ${escapeHtml(t.pos)} · ${escapeHtml(t.akunSumber || '')}${t.akunTujuan ? ' → ' + escapeHtml(t.akunTujuan) : ''} · ${escapeHtml(t.dicatatOleh || '')}</div></div>
+    ${right || `<div class="mt-amt num ${t.tipe === 'Pemasukan' ? 'text-emerald' : (t.tipe === 'Transfer' ? '' : 'text-rose')}">${t.tipe === 'Pemasukan' ? '+' : (t.tipe === 'Transfer' ? '' : '-')}${formatRp(t.nominal)}</div>`}
+  </div>`;
+}
+
+function openCari() {
+  const opt = (list, label) => `<option value="">${label}</option>` + list.map(x => `<option>${escapeHtml(x)}</option>`).join('');
+  document.getElementById('cariAkun').innerHTML = opt((appState.accounts || []).map(a => a.nama), 'Semua');
+  document.getElementById('cariPos').innerHTML = opt(Array.from(new Set((appState.posOptions || []).map(o => o.pos))), 'Semua');
+  document.getElementById('cariModal').classList.add('open');
+  setTimeout(() => document.getElementById('cariQ').focus(), 50);
+}
+async function cariRun(e) {
+  if (e) e.preventDefault();
+  const box = document.getElementById('cariHasil');
+  box.innerHTML = '<div class="pay-note">Mencari…</div>';
+  const v = id => document.getElementById(id).value;
+  try {
+    const r = await callApi('cariTransaksi', { payload: { q: v('cariQ'), dari: v('cariDari'), sampai: v('cariSampai'), akun: v('cariAkun'), pos: v('cariPos'), tipe: v('cariTipe'), oleh: v('cariOleh') } });
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal mencari.');
+    const max = Math.max(1, ...r.perPeriode.map(x => x.total));
+    box.innerHTML = !r.jumlah ? '<div class="quick-empty">Tidak ada transaksi yang cocok.</div>' : `
+      <div class="cari-sum"><b class="num">${r.jumlah}</b> transaksi${r.total.pengeluaran ? ` · keluar <b class="num text-rose">${formatRp(r.total.pengeluaran)}</b>` : ''}${r.total.pemasukan ? ` · masuk <b class="num text-emerald">${formatRp(r.total.pemasukan)}</b>` : ''}${r.total.transfer ? ` · transfer <b class="num">${formatRp(r.total.transfer)}</b>` : ''}</div>
+      ${r.perPeriode.length > 1 ? `<div class="cari-bars">${r.perPeriode.slice(-12).map(x => `<div title="${x.periode}: ${formatRp(x.total)}"><i style="height:${Math.max(4, Math.round(x.total / max * 100))}%"></i><span>${x.periode.replace(' 20', '<br>')}</span></div>`).join('')}</div>` : ''}
+      <div class="list-card">${r.items.map(t => txLine(t)).join('')}</div>
+      ${r.jumlah > r.items.length ? `<p class="pay-note">Menampilkan ${r.items.length} terbaru dari ${r.jumlah}. Persempit dengan filter.</p>` : ''}`;
+  } catch (err) { box.innerHTML = `<div class="notif-msg">${escapeHtml(err.message || String(err))}</div>`; }
+}
+
+async function openSampah() {
+  document.getElementById('sampahModal').classList.add('open');
+  const box = document.getElementById('sampahList');
+  box.innerHTML = '<div class="pay-note">Memuat…</div>';
+  try {
+    await waitForSyncIdle();
+    const r = await callApi('tempatSampah', {});
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal memuat.');
+    box.innerHTML = !r.items.length ? '<div class="quick-empty">Tidak ada transaksi terhapus dalam 30 hari terakhir.</div>'
+      : `<div class="list-card">${r.items.map(t => txLine(t, `<div class="sampah-act"><b class="num">${formatRp(t.nominal)}</b><small>dihapus ${new Date(t.diubah).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}</small><button type="button" class="btn btn-primary btn-sm" onclick="pulihkan(${t.id})">Kembalikan</button></div>`)).join('')}</div>`;
+  } catch (err) { box.innerHTML = `<div class="notif-msg">${escapeHtml(err.message || String(err))}</div>`; }
+}
+async function pulihkan(id) {
+  const ok = await simpleWrite('pulihkanTransaksi', { id }, 'Mengembalikan...', 'Transaksi dikembalikan', null);
+  if (ok) openSampah();
+}
+
+async function openRiwayat(id, nama) {
+  document.getElementById('riwayatModal').classList.add('open');
+  const box = document.getElementById('riwayatList');
+  box.innerHTML = '<div class="pay-note">Memuat…</div>';
+  try {
+    const r = await callApi('riwayatTransaksi', { payload: { id } });
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal memuat.');
+    const fmt = w => new Date(w).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    const label = { addTransaction: '➕ Dicatat', updateTransaction: '✏️ Diubah', deleteTransaction: '🗑️ Dihapus', pulihkanTransaksi: '♻️ Dikembalikan' };
+    box.innerHTML = `<div class="tx-name" style="margin-bottom:8px">${escapeHtml(nama || '')}</div><div class="timeline">
+      ${r.diimpor ? `<div class="tl"><b>📥 Disalin dari Google Sheet</b><span>${r.dibuat ? fmt(r.dibuat) : ''}</span></div>` : ''}
+      ${r.log.map(l => `<div class="tl"><b>${label[l.aksi] || l.aksi}</b><span>${fmt(l.waktu)}</span>
+        ${l.aksi === 'updateTransaction' ? `<div class="tl-diff"><em>Sebelum:</em> ${escapeHtml(l.sebelumnya)}<br><em>Sesudah:</em> ${escapeHtml(l.rincian)}</div>` : `<div class="tl-diff">${escapeHtml(l.aksi === 'deleteTransaction' ? l.sebelumnya : l.rincian)}</div>`}</div>`).join('')}
+    </div>`;
+  } catch (err) { box.innerHTML = `<div class="notif-msg">${escapeHtml(err.message || String(err))}</div>`; }
+}
+
+// ---------- Laporan antar tahun ----------
+let tahunanData = null, tahunanKey = '', tahunPilih = null;
+async function renderTahunan() {
+  const box = document.getElementById('lapTahunan');
+  if (!box) return;
+  if (!onCloudflare()) { box.innerHTML = ''; return; }
+  const key = (serverState && serverState.transaksiInfo && serverState.transaksiInfo.total) + '|' + ((serverState && serverState._sentAt) || '');
+  if (key !== tahunanKey) {
+    tahunanKey = key;
+    try { const r = await callApi('laporanTahunan', {}); if (r && r.ok) tahunanData = r; } catch (e) {}
+  }
+  const d = tahunanData;
+  if (!d || !d.tahun.length) { box.innerHTML = ''; return; }
+  if (!tahunPilih || d.tahun.indexOf(tahunPilih) === -1) tahunPilih = d.tahun[0];
+  const y = tahunPilih, py = y - 1;
+  const per = (yy, m) => d.periode[MONTHS_ID[m] + ' ' + yy] || { masuk: 0, keluar: 0, tabung: 0, darurat: 0, n: 0 };
+  const tot = yy => MONTHS_ID.reduce((a, _, m) => { const p = per(yy, m); a.masuk += p.masuk; a.keluar += p.keluar; a.tabung += p.tabung; a.darurat += p.darurat; if (p.n) a.bulan++; return a; }, { masuk: 0, keluar: 0, tabung: 0, darurat: 0, bulan: 0 });
+  const T = tot(y), P = tot(py);
+  const max = Math.max(1, ...MONTHS_ID.map((_, m) => Math.max(per(y, m).keluar, per(py, m).keluar)));
+  const chg = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+  const posY = d.posPerTahun[y] || {}, posP = d.posPerTahun[py] || {};
+  const top = Object.entries(posY).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const kas = MONTHS_ID.map(m => d.kasAkhir[m + ' ' + y]).filter(v => v !== undefined);
+  const kmax = Math.max(1, ...kas.map(v => Math.abs(v)));
+  box.innerHTML = `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">📅 Laporan tahunan</div>
+        <div class="yr-chips">${d.tahun.slice(0, 4).map(t => `<button type="button" class="chip${t === y ? ' on' : ''}" onclick="tahunPilih=${t};renderTahunan()">${t}</button>`).join('')}</div></div>
+      <div class="yr-tot">
+        <div><span>Pemasukan ${y}</span><b class="num text-emerald">${formatRpShort(T.masuk)}</b>${chg(T.masuk, P.masuk) !== null ? `<small class="vs ${T.masuk >= P.masuk ? 'good' : 'bad'}">${T.masuk >= P.masuk ? '▲' : '▼'} ${Math.abs(chg(T.masuk, P.masuk))}% vs ${py}</small>` : ''}</div>
+        <div><span>Pengeluaran ${y}</span><b class="num text-rose">${formatRpShort(T.keluar)}</b>${chg(T.keluar, P.keluar) !== null ? `<small class="vs ${T.keluar <= P.keluar ? 'good' : 'bad'}">${T.keluar >= P.keluar ? '▲' : '▼'} ${Math.abs(chg(T.keluar, P.keluar))}% vs ${py}</small>` : ''}</div>
+        <div><span>Ditabung ${y}</span><b class="num">${formatRpShort(T.tabung)}</b><small class="vs">rata-rata ${formatRpShort(T.bulan ? T.keluar / T.bulan : 0)}/bln keluar</small></div>
+      </div>
+      <div class="yr-bars">${MONTHS_ID.map((m, i) => `<div><div class="yr-cols"><i class="prev" style="height:${Math.round(per(py, i).keluar / max * 100)}%"></i><i class="cur" style="height:${Math.round(per(y, i).keluar / max * 100)}%"></i></div><span>${m}</span></div>`).join('')}</div>
+      <div class="legend"><span><i class="cur"></i>Pengeluaran ${y}</span><span><i class="prev"></i>${py}</span></div>
+      ${T.darurat ? `<p class="pay-note">🛟 Termasuk ${formatRp(T.darurat)} dari dana darurat sepanjang ${y}.</p>` : ''}
+      ${top.length ? `<div class="harga-sec" style="margin-top:12px">Pos terbesar ${y}</div>
+        ${top.map(([pos, v]) => { const c = chg(v, posP[pos] || 0); return `<div class="inc-row"><span class="nm">${escapeHtml(pos)}</span><strong class="num">${formatRpShort(v)}</strong>${c !== null ? `<em class="${c > 0 ? 'text-rose' : 'text-emerald'}">${c > 0 ? '▲' : '▼'}${Math.abs(c)}%</em>` : '<em>baru</em>'}</div>`; }).join('')}` : ''}
+      ${kas.length ? `<div class="harga-sec" style="margin-top:12px">Saldo semua rekening di akhir periode · terakhir <b class="num">${formatRp(kas[kas.length - 1])}</b></div>
+        <div class="nw-bars">${MONTHS_ID.map(m => { const v = d.kasAkhir[m + ' ' + y]; return `<div class="nw-b"><i style="height:${v === undefined ? 0 : Math.max(3, Math.round(Math.max(0, v) / kmax * 100))}%"></i><span>${m}</span></div>`; }).join('')}</div>` : ''}
+    </div>`;
+}
+
+document.getElementById('cariForm').addEventListener('submit', cariRun);
