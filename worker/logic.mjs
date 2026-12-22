@@ -39,7 +39,9 @@ export function isoOf(y, m, d) {
 export function isoParts(iso) { const [y, m, d] = iso.split('-').map(Number); return { y, m, d }; }
 export function displayDate(iso) { const { y, m, d } = isoParts(iso); return String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + y; }
 // Hari ini di WIB (Asia/Jakarta, UTC+7).
-export function todayIso(now) { const t = new Date((now || Date.now()) + 7 * 3600 * 1000); return isoOf(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); }
+// Jam bisa disetel di tes (jam.now) supaya hasil tidak bergantung tanggal hari ini.
+export const jam = { now: () => Date.now() };
+export function todayIso(now) { const t = new Date((now || jam.now()) + 7 * 3600 * 1000); return isoOf(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); }
 
 export function periodeBuku(iso) {
   if (!iso) return '';
@@ -185,4 +187,48 @@ export function buildPosOptions(budgetItems) {
 export function rp(n) {
   const v = Math.round(Number(n) || 0);
   return (v < 0 ? '-' : '') + 'Rp' + Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+// =====================================================================
+// RENCANA ANGGARAN PER PERIODE
+// Rencana { periode, status: draf|disepakati|arsip|ditutup, pos:[{pos,kantong,a26,a1}], setuju:{Suami,Istri},
+//           geser:[{waktu,dari,ke,nominal,alasan,oleh}], evaluasi:{ditutup,oleh,pilihan:[{pos,sisa,tujuan}]} }
+// Anggaran efektif = rencana + sisa yang dibawa dari periode lalu + geseran.
+// =====================================================================
+export const PLAN_BERLAKU = ['disepakati', 'arsip', 'ditutup'];
+export function shiftPeriode(label, delta) {
+  const [m, y] = String(label || '').split(' ');
+  const i = MONTHS.indexOf(m);
+  if (i < 0 || !+y) return '';
+  const t = +y * 12 + i + delta;
+  return MONTHS[((t % 12) + 12) % 12] + ' ' + Math.floor(t / 12);
+}
+export function periodeRangeIso(label) {
+  const [m, y] = String(label || '').split(' ');
+  const i = MONTHS.indexOf(m);
+  if (i < 0 || !+y) return null;
+  return { start: isoOf(+y, i, 26), end: isoOf(+y, i + 1, 25) };
+}
+export function planDelta(plan, prev) {
+  const d = {};
+  const add = (pos, n) => { d[pos] = (d[pos] || 0) + n; };
+  if (prev && prev.evaluasi && prev.status === 'ditutup') (prev.evaluasi.pilihan || []).forEach(x => { if (x.tujuan === 'bawa' && x.sisa > 0) add(x.pos, x.sisa); });
+  (plan.geser || []).forEach(g => { add(g.dari, -g.nominal); add(g.ke, g.nominal); });
+  return d;
+}
+export function bawaDari(prev) {
+  const b = {};
+  if (prev && prev.status === 'ditutup' && prev.evaluasi) (prev.evaluasi.pilihan || []).forEach(x => { if (x.tujuan === 'bawa' && x.sisa > 0) b[x.pos] = (b[x.pos] || 0) + x.sisa; });
+  return b;
+}
+// Pos efektif: geseran & sisa dibawa masuk ke alokasi gaji tgl 1 (atau tgl 26 bila pos itu hanya dari tgl 26).
+export function planItems(plan, prev) {
+  const delta = planDelta(plan, prev);
+  return (plan.pos || []).map(p => {
+    let a26 = toNumber(p.a26), a1 = toNumber(p.a1);
+    const n = delta[p.pos] || 0;
+    if (n >= 0) { if (a1 > 0 || a26 === 0) a1 += n; else a26 += n; }
+    else { let k = -n; const t1 = Math.min(a1, k); a1 -= t1; k -= t1; a26 = Math.max(0, a26 - k); }
+    return { pos: p.pos, kantong: p.kantong, alokasi26: a26, alokasi1: a1, anggaran: a26 + a1, rencana: toNumber(p.a26) + toNumber(p.a1), ubah: n };
+  });
 }

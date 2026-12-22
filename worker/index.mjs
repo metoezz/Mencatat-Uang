@@ -6,7 +6,7 @@
 // Rahasia di Cloudflare: PUSH_TOKEN (sama dengan Script Property PUSH_TOKEN di Apps Script).
 // Kunci VAPID dibuat otomatis sekali dan disimpan di Apps Script (Script Property PUSH_VAPID).
 
-import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema } from './api.mjs';
+import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema, terapkanRencanaTerjadwal } from './api.mjs';
 import { pesanSetelahCatat, pesanTerjadwal } from './pintar.mjs';
 
 const enc = new TextEncoder();
@@ -125,11 +125,12 @@ async function d1Aktif(env) {
 }
 
 // Setelah transaksi dicatat (D1): pengeluaran besar → HP pasangan, amplop 80%/habis → semua HP.
-setSetelahTulis(async (env, tx) => {
+setSetelahTulis(async (env, action, payload, notif) => {
   if (!env.PUSH_TOKEN || !env.DB) return;
   const subs = await kvGet(env.DB, 'push_subs', []);
   if (!subs.length) return;
-  for (const e of await pesanSetelahCatat(env.DB, tx)) {
+  const list = (notif || []).concat(action === 'addTransaction' ? await pesanSetelahCatat(env.DB, payload) : []);
+  for (const e of list) {
     await kirimKe(env, subs.filter(s => !e.untuk || s.peran === e.untuk), [e.pesan]);
   }
 });
@@ -211,7 +212,8 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.PUSH_TOKEN) return;
     // Salinan ke Google Sheet yang tertunda (mis. Apps Script sempat sibuk) dicoba lagi.
-    if (env.DB) ctx.waitUntil(flushMirror(env).catch(() => {}));
+    // Rencana anggaran yang disepakati diterapkan begitu periodenya dimulai (tgl 26), lalu disalin ke sheet.
+    if (env.DB) ctx.waitUntil(terapkanRencanaTerjadwal(env).catch(() => {}).then(() => flushMirror(env)).catch(() => {}));
     if (event.cron !== '30 23 * * *' && event.cron !== '30 12 * * *') return;
     const slot = event.cron === '30 23 * * *' ? 'pagi' : 'malam';
     ctx.waitUntil(runReminders(env, slot).catch(() => {}));

@@ -47,7 +47,7 @@ const CONFIG = {
   WRITE_ACTIONS: ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
     'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah',
     'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat', 'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang',
-    'saveBerulang', 'deleteBerulang', 'tandaiBerulang', 'savePushSub', 'deletePushSub'],
+    'saveBerulang', 'deleteBerulang', 'tandaiBerulang', 'savePushSub', 'deletePushSub', 'catatRencana'],
   // Batas percobaan PIN salah (untuk semua perangkat sekaligus).
   PIN_MAX_FAILS: 10,
   PIN_LOCK_SECONDS: 15 * 60,
@@ -313,6 +313,9 @@ function runWriteAction_(action, req) {
         break;
       case 'saveRapat':
         result = saveRapat(req.payload);
+        break;
+      case 'catatRencana':
+        result = catatRencana_(req.payload);
         break;
       case 'saveAset':
         result = saveAset(req.payload);
@@ -2541,4 +2544,22 @@ function periodeLabel_(v) {
     return CONFIG.MONTH_NAMES_ID[v.getMonth()] + ' ' + v.getFullYear();
   }
   return String(v === null || v === undefined ? '' : v).trim();
+}
+
+
+// =====================================================================
+// RENCANA ANGGARAN (dari aplikasi Cloudflare): riwayat disusun / disetujui / geser / ditutup
+// dicatat di sheet RENCANA_ANGGARAN sebagai cadangan. Sheet baru: rumus lain tidak disentuh.
+// =====================================================================
+function catatRencana_(p) {
+  const ss = getSpreadsheet_();
+  let sh = ss.getSheetByName('RENCANA_ANGGARAN');
+  if (!sh) {
+    sh = ss.insertSheet('RENCANA_ANGGARAN');
+    sh.getRange(1, 1, 1, 5).setValues([['Waktu', 'Periode', 'Aksi', 'Oleh', 'Rincian']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const t = function (v, n) { return String(v || '').trim().slice(0, n); };
+  sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd/MM/yyyy HH:mm'), t(p && p.periode, 20), t(p && p.aksi, 60), t(p && p.oleh, 10), t(p && p.rincian, 500)]);
+  return { ok: true };
 }

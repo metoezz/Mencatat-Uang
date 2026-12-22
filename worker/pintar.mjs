@@ -107,6 +107,20 @@ export async function pesanTerjadwal(db, slot, nowMs) {
       if (days >= 0 && days <= 3 && !(o.dibayar && o.dibayar >= jatuh)) msgs.push({ tag: 'zakat-' + peran, title: 'Haul zakat maal ' + peran + (days ? ' ' + days + ' hari lagi' : ' hari ini'), body: 'Cek di tab Zakat apakah harta sudah mencapai nishab, lalu tunaikan zakatnya 🤲' });
     });
   }
+  // Rencana anggaran: susun sebelum gajian, evaluasi periode yang baru selesai.
+  const R = data.rencana;
+  if (slot === 'pagi' && R) {
+    const day = +today.slice(8, 10);
+    const next = R.data[R.berikut];
+    if ((day === 21 || day === 25) && !(next && next.status === 'disepakati')) {
+      msgs.push({ tag: 'rencana', title: day === 21 ? 'Waktunya susun anggaran ' + R.berikut + ' 📋' : 'Besok gajian, rencana ' + R.berikut + ' belum disepakati',
+        body: next ? 'Draf sudah ada, tinggal dicek & disetujui berdua di tab Anggaran.' : 'Tetapkan target tiap pos sebelum gajian di tab Anggaran → Susun rencana.' });
+    }
+    const lalu = R.data[R.lalu];
+    if (day >= 26 && day <= 28 && lalu && ['disepakati', 'arsip'].indexOf(lalu.status) !== -1) {
+      msgs.push({ tag: 'evaluasi', title: 'Evaluasi anggaran ' + R.lalu, body: 'Lihat rencana vs realisasi, lalu pilih sisa tiap pos: dibawa ke bulan ini atau ditabung.' });
+    }
+  }
   // Rekap mingguan: Minggu malam (WIB).
   const pref = await prefNotif(db);
   if (slot === 'malam' && pref.rekap && new Date(ms(today)).getUTCDay() === 0) {

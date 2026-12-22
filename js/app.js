@@ -2785,6 +2785,7 @@ function renderTransactions() {
 }
 
 function renderBudgets() {
+  renderRencana();
   const posSummary = (appState.dashboard && appState.dashboard.posSummary) || [];
   const items = appState.budgetItems || [];
   const sum26 = items.reduce((a, b) => a + (b.alokasi26 || 0), 0);
@@ -2999,6 +3000,8 @@ function openAccountModal(rowNum) {
 }
 
 function openBudgetModal(rowNum) {
+  const lock = rencanaKunci();
+  if (lock) { showToast(lock, true); if (rencanaBerlaku(rencanaR().kini)) openGeser(); return; }
   document.getElementById('budgetForm').reset();
   populateFormOptions();
   if (rowNum) {
@@ -6285,3 +6288,276 @@ function setRefreshing(on) {
   if (!el) { el = document.createElement('div'); el.id = 'refreshPill'; el.className = 'refresh-pill'; el.textContent = 'Memperbarui…'; document.body.appendChild(el); }
   el.classList.toggle('show', on);
 }
+
+
+// =====================================================================
+// RENCANA ANGGARAN PER PERIODE: susun sebelum gajian → setuju berdua → terkunci (geser beralasan) → evaluasi.
+// Data: serverState.rencana (Cloudflare). Pos: {pos, kantong, a26, a1}.
+// =====================================================================
+const RC_BERLAKU = ['disepakati', 'arsip', 'ditutup'];
+const RC_KANTONG = ['Pemasukan Rutin'].concat(['Tabungan Awal', 'Tagihan Tetap', 'Dapur & Rumah', 'Operasional & Jajan', 'Keluarga & Sosial', 'Sinking Fund']);
+function rencanaR() { return (serverState && serverState.rencana) || null; }
+function rencanaBerlaku(per) { const R = rencanaR(); const p = R && R.data[per]; return p && RC_BERLAKU.indexOf(p.status) !== -1 ? p : null; }
+function rencanaKunci() {
+  const R = rencanaR();
+  if (!onCloudflare() || !R || !rencanaBerlaku(R.kini)) return '';
+  return `Anggaran ${R.kini} terkunci sesuai rencana. Untuk memindah anggaran pakai Geser anggaran; pos baru ditambahkan di rencana ${R.berikut}.`;
+}
+function siapaSaya() { return (getMe() && getMe().peran) || localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Istri'; }
+function rcItems(plan, prev) {
+  const d = {};
+  const add = (p, n) => { d[p] = (d[p] || 0) + n; };
+  if (prev && prev.status === 'ditutup' && prev.evaluasi) (prev.evaluasi.pilihan || []).forEach(x => { if (x.tujuan === 'bawa' && x.sisa > 0) add(x.pos, x.sisa); });
+  (plan.geser || []).forEach(g => { add(g.dari, -g.nominal); add(g.ke, g.nominal); });
+  return (plan.pos || []).map(p => {
+    let a26 = p.a26 || 0, a1 = p.a1 || 0; const n = d[p.pos] || 0;
+    if (n >= 0) { if (a1 > 0 || a26 === 0) a1 += n; else a26 += n; } else { let k = -n; const t = Math.min(a1, k); a1 -= t; k -= t; a26 = Math.max(0, a26 - k); }
+    return { pos: p.pos, kantong: p.kantong, a26, a1, anggaran: a26 + a1, rencana: (p.a26 || 0) + (p.a1 || 0), ubah: n };
+  });
+}
+function rcReal(per) {
+  const m = {};
+  ((appState && appState.transactions) || []).forEach(t => { if (t.periode === per && t.tipe !== 'Pemasukan') m[t.pos] = (m[t.pos] || 0) + (Number(t.nominal) || 0); });
+  return m;
+}
+function rcStatus(plan) {
+  if (!plan) return '<span class="rc-chip">Belum disusun</span>';
+  if (plan.status === 'draf') return `<span class="rc-chip draf">Draf · ${['Suami', 'Istri'].map(x => (plan.setuju && plan.setuju[x] ? '✓ ' : '○ ') + x).join(' · ')}</span>`;
+  if (plan.status === 'disepakati') return '<span class="rc-chip ok">Disepakati berdua ✓</span>';
+  if (plan.status === 'arsip') return '<span class="rc-chip ok">Dibekukan</span>';
+  return '<span class="rc-chip">Ditutup</span>';
+}
+
+function renderRencana() {
+  const box = document.getElementById('rencanaBox');
+  if (!box) return;
+  const R = rencanaR();
+  if (!onCloudflare() || !R) { box.innerHTML = ''; return; }
+  const kini = R.data[R.kini], next = R.data[R.berikut], lalu = R.data[R.lalu];
+  const range = periodeRange(R.berikut);
+  const me = siapaSaya();
+  const nGeser = kini && kini.geser ? kini.geser.length : 0;
+  const evalBtn = lalu && (lalu.status === 'disepakati' || lalu.status === 'arsip')
+    ? `<button type="button" class="rc-eval" onclick="openEvaluasi('${R.lalu}')"><b>📋 Evaluasi ${R.lalu}</b><span>Lihat rencana vs realisasi & tentukan sisa tiap pos</span><i>›</i></button>` : '';
+  box.innerHTML = `
+    <div class="panel wide rencana">
+      <div class="panel-title">📋 Rencana anggaran</div>
+      ${evalBtn}
+      <div class="rc-row">
+        <div><div class="rc-per">${R.kini} <small>periode ini</small></div>
+          ${rencanaBerlaku(R.kini) ? `${rcStatus(kini)} <span class="rc-lock">🔒 terkunci${nGeser ? ' · ' + nGeser + ' geseran' : ''}</span>` : '<span class="rc-chip">Tanpa rencana · anggaran bebas diubah</span>'}</div>
+        ${rencanaBerlaku(R.kini) && kini.status !== 'ditutup' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="openGeser()">🔀 Geser</button>' : ''}
+      </div>
+      <div class="rc-row">
+        <div><div class="rc-per">${R.berikut} <small>mulai ${range ? fmtTgl(range.start) : '26'}</small></div>${rcStatus(next)}</div>
+        <div class="rc-acts">
+          ${next && next.status === 'draf' && !(next.setuju && next.setuju[me]) ? `<button type="button" class="btn btn-primary btn-sm" onclick="openRencana('${R.berikut}', true)">Cek & setuju</button>` : ''}
+          <button type="button" class="btn ${next ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="openRencana('${R.berikut}')">${next ? (next.status === 'draf' ? 'Ubah' : 'Lihat / ubah') : 'Susun rencana'}</button>
+        </div>
+      </div>
+      ${!next ? `<p class="pay-note" style="margin:6px 0 0">Tetapkan target tiap pos sebelum gajian, sepakati berdua, lalu anggaran terkunci selama periode berjalan.</p>` : ''}
+    </div>`;
+}
+
+// ---------- Susun rencana ----------
+let rc = null;
+function openRencana(per) {
+  const R = rencanaR();
+  const plan = R.data[per];
+  const base = rencanaBerlaku(R.kini) ? rcItems(R.data[R.kini], R.data[R.lalu]).map(x => ({ pos: x.pos, kantong: x.kantong, a26: x.a26, a1: x.a1 }))
+    : (appState.budgetItems || []).map(b => ({ pos: b.pos, kantong: b.kantong, a26: b.alokasi26 || 0, a1: b.alokasi1 || 0 }));
+  rc = { per, plan, base, pos: JSON.parse(JSON.stringify(plan ? plan.pos : base)), me: siapaSaya() };
+  document.getElementById('rcTitle').textContent = 'Rencana ' + per;
+  const range = periodeRange(per);
+  document.getElementById('rcNote').innerHTML = plan && plan.status === 'disepakati'
+    ? 'Rencana ini sudah disepakati. Kalau diubah, perlu disetujui ulang berdua.'
+    : `Berlaku ${fmtTgl(range.start)}–${fmtTgl(range.end)}. Isi alokasi tiap pos dari gaji tgl 26 & tgl 1 sampai semua uang punya tugas.`;
+  document.getElementById('rcNewKantong').innerHTML = RC_KANTONG.map(k => `<option>${escapeHtml(k)}</option>`).join('');
+  document.querySelectorAll('[data-rcme]').forEach(b => b.classList.toggle('active', b.dataset.rcme === rc.me));
+  renderRcList();
+  document.getElementById('rencanaModal').classList.add('open');
+}
+function rcHint(pos) {
+  const R = rencanaR();
+  const cur = (appState.budgetItems || []).find(b => b.pos === pos);
+  const real = rcReal(R.kini)[pos] || 0;
+  const avg = [1, 2, 3].map(i => rcReal(shiftPeriode(R.kini, -i))[pos] || 0);
+  const n = avg.filter(Boolean).length;
+  return `${R.kini.split(' ')[0]}: ${cur ? formatRpShort(cur.anggaran) : '—'} · terpakai ${formatRpShort(real)}${n ? ` · rata² ${formatRpShort(avg.reduce((a, b) => a + b, 0) / 3)}` : ''}`;
+}
+function rcSums() {
+  const inc = { a26: 0, a1: 0 }, out = { a26: 0, a1: 0 };
+  rc.pos.forEach(p => { const t = p.kantong === 'Pemasukan Rutin' ? inc : out; t.a26 += p.a26 || 0; t.a1 += p.a1 || 0; });
+  return { inc, out };
+}
+function renderRcMeter() {
+  const S = rcSums();
+  const one = (lbl, i, o) => { const d = i - o; return `<div class="rc-m ${d === 0 ? 'ok' : d > 0 ? 'left' : 'over'}"><span>${lbl}</span><b class="num">${formatRpShort(i)}</b><small>${d === 0 ? 'semua punya tugas ✓' : d > 0 ? 'belum dialokasikan ' + formatRpShort(d) : 'lebih ' + formatRpShort(-d)}</small></div>`; };
+  document.getElementById('rcMeter').innerHTML = one('Gaji tgl 26', S.inc.a26, S.out.a26) + one('Gaji tgl 1', S.inc.a1, S.out.a1);
+  const baseBy = {}; rc.base.forEach(b => { baseBy[b.pos] = b; });
+  const now = {}; rc.pos.forEach(p => { now[p.pos] = p; });
+  const ch = [];
+  rc.pos.forEach(p => { const b = baseBy[p.pos], t = (p.a26 || 0) + (p.a1 || 0); if (!b) ch.push(`<li class="up">${escapeHtml(p.pos)} <b>baru</b> ${formatRpShort(t)}</li>`); else { const d = t - (b.a26 || 0) - (b.a1 || 0); if (d) ch.push(`<li class="${d > 0 ? 'up' : 'down'}">${escapeHtml(p.pos)} ${formatRpShort(b.a26 + b.a1)} → <b>${formatRpShort(t)}</b> (${d > 0 ? '+' : '−'}${formatRpShort(Math.abs(d))})</li>`); } });
+  rc.base.forEach(b => { if (!now[b.pos] && (b.a26 || b.a1)) ch.push(`<li class="down">${escapeHtml(b.pos)} <b>dihapus</b></li>`); });
+  document.getElementById('rcDiff').innerHTML = `<div class="harga-sec">Perubahan dari ${escapeHtml(rencanaR().kini)}</div>` + (ch.length ? `<ul class="rc-diff">${ch.join('')}</ul>` : '<p class="pay-note">Sama persis dengan periode ini.</p>');
+}
+function renderRcList() {
+  const groups = RC_KANTONG.map(k => ({ k, rows: rc.pos.map((p, i) => Object.assign({ i }, p)).filter(p => p.kantong === k) })).filter(g => g.rows.length);
+  const fmt = n => n ? Number(n).toLocaleString('id-ID') : '';
+  document.getElementById('rcList').innerHTML = groups.map(g => `<div class="rc-group"><div class="harga-sec">${escapeHtml(g.k)}</div>
+    ${g.rows.map(p => `<div class="rc-item">
+      <div class="rc-name"><b>${escapeHtml(p.pos)}</b><button type="button" class="btn btn-ghost btn-sm" data-rcx="${p.i}" title="Hapus pos">✕</button></div>
+      <div class="rc-inputs"><label><span>tgl 26</span><input type="text" class="num money-input" inputmode="numeric" data-rci="${p.i}" data-f="a26" value="${fmt(p.a26)}" placeholder="0" /></label>
+        <label><span>tgl 1</span><input type="text" class="num money-input" inputmode="numeric" data-rci="${p.i}" data-f="a1" value="${fmt(p.a1)}" placeholder="0" /></label></div>
+      ${g.k !== 'Pemasukan Rutin' ? `<div class="rc-hint">${rcHint(p.pos)}</div>` : ''}
+    </div>`).join('')}</div>`).join('');
+  document.querySelectorAll('[data-rci]').forEach(el => el.addEventListener('input', () => {
+    const n = parseInt(el.value.replace(/\D/g, ''), 10) || 0;
+    rc.pos[+el.dataset.rci][el.dataset.f] = n; el.value = fmt(n); renderRcMeter();
+  }));
+  document.querySelectorAll('[data-rcx]').forEach(el => el.addEventListener('click', () => {
+    const p = rc.pos[+el.dataset.rcx];
+    if (confirm(`Hapus pos "${p.pos}" dari rencana ${rc.per}?`)) { rc.pos.splice(+el.dataset.rcx, 1); renderRcList(); }
+  }));
+  renderRcMeter();
+}
+async function rcSimpan(setuju) {
+  const S = rcSums();
+  if (setuju && (S.inc.a26 !== S.out.a26 || S.inc.a1 !== S.out.a1) &&
+    !confirm('Alokasi belum pas dengan gaji (masih ada yang belum dialokasikan atau lebih). Tetap setujui?')) return;
+  localStorage.setItem(STORAGE_KEYS.LAST_OLEH, rc.me);
+  setLoading(true, 'Menyimpan rencana...');
+  try {
+    await waitForSyncIdle();
+    const unchanged = rc.plan && rc.plan.status === 'draf' && JSON.stringify(rc.plan.pos) === JSON.stringify(rc.pos);
+    let res = null;
+    if (!unchanged) {
+      res = await callApi('simpanRencana', { payload: { periode: rc.per, pos: rc.pos, oleh: rc.me, selectedPeriode } });
+      if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menyimpan rencana.');
+      setServerState(res);
+    }
+    if (setuju) {
+      const plan = rencanaR().data[rc.per];
+      res = await callApi('setujuiRencana', { payload: { periode: rc.per, peran: rc.me, diubah: plan && plan.diubah, selectedPeriode } });
+      if (!res || !res.ok) { if (res && res.data) setServerState(res.data); throw new Error((res && res.message) || 'Gagal menyetujui.'); }
+      setServerState(res);
+    }
+    closeModal('rencanaModal');
+    const st = rencanaR().data[rc.per];
+    showToast(st.status === 'disepakati' ? `✅ Rencana ${rc.per} disepakati berdua` : setuju ? `Disetujui ${rc.me}. Menunggu pasangan.` : 'Draf rencana tersimpan');
+  } catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+}
+document.getElementById('btnRcDraft').addEventListener('click', () => rcSimpan(false));
+document.getElementById('btnRcSetuju').addEventListener('click', () => rcSimpan(true));
+document.querySelectorAll('[data-rcme]').forEach(b => b.addEventListener('click', () => { rc.me = b.dataset.rcme; document.querySelectorAll('[data-rcme]').forEach(x => x.classList.toggle('active', x === b)); }));
+document.getElementById('btnRcAdd').addEventListener('click', () => {
+  const nm = document.getElementById('rcNewPos').value.trim(), k = document.getElementById('rcNewKantong').value;
+  if (!nm) { showToast('Tulis nama pos baru.', true); return; }
+  if (rc.pos.some(p => p.pos.toLowerCase() === nm.toLowerCase())) { showToast('Pos itu sudah ada.', true); return; }
+  rc.pos.push({ pos: nm, kantong: k, a26: 0, a1: 0 });
+  document.getElementById('rcNewPos').value = '';
+  renderRcList();
+  const inp = document.querySelectorAll(`[data-rci="${rc.pos.length - 1}"]`); if (inp.length) inp[inp.length - 1].focus();
+});
+
+// ---------- Geser anggaran ----------
+let gsOleh = 'Istri';
+function gsItems() {
+  const R = rencanaR(); const real = rcReal(R.kini);
+  return rcItems(R.data[R.kini], R.data[R.lalu]).filter(x => x.kantong !== 'Pemasukan Rutin').map(x => Object.assign(x, { sisa: x.anggaran - (real[x.pos] || 0) }));
+}
+function openGeser() {
+  const R = rencanaR();
+  if (!rencanaBerlaku(R.kini)) { showToast('Periode ini belum punya rencana yang disepakati.', true); return; }
+  const items = gsItems();
+  const opt = x => `<option value="${escapeHtml(x.pos)}">${escapeHtml(x.pos)} (sisa ${formatRpShort(x.sisa)})</option>`;
+  const byS = items.slice().sort((a, b) => b.sisa - a.sisa);
+  document.getElementById('gsDari').innerHTML = byS.map(opt).join('');
+  document.getElementById('gsKe').innerHTML = items.slice().sort((a, b) => a.sisa - b.sisa).map(opt).join('');
+  document.getElementById('gsAlasan').value = ''; setMoney('gsNominal', 0);
+  gsOleh = siapaSaya(); document.querySelectorAll('[data-gso]').forEach(b => b.classList.toggle('active', b.dataset.gso === gsOleh));
+  const g = (R.data[R.kini].geser || []).slice().reverse();
+  document.getElementById('gsRiwayat').innerHTML = g.length ? `<div class="harga-sec" style="margin-top:14px">Riwayat geser ${R.kini}</div>` + g.map(x => `<div class="gs-row"><b class="num">${formatRp(x.nominal)}</b> ${escapeHtml(x.dari)} → ${escapeHtml(x.ke)}<div class="tx-meta">${escapeHtml(x.alasan)} · ${escapeHtml(x.oleh || '')} · ${new Date(x.waktu).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}</div></div>`).join('') : '';
+  gsPreview();
+  document.getElementById('geserModal').classList.add('open');
+}
+function gsPreview() {
+  const items = gsItems(), n = getMoney('gsNominal');
+  const a = items.find(x => x.pos === document.getElementById('gsDari').value), b = items.find(x => x.pos === document.getElementById('gsKe').value);
+  document.getElementById('gsPreview').innerHTML = a && b && n ? `<div>${escapeHtml(a.pos)}: sisa ${formatRp(a.sisa)} → <b class="${a.sisa - n < 0 ? 'text-rose' : ''}">${formatRp(a.sisa - n)}</b></div><div>${escapeHtml(b.pos)}: sisa ${formatRp(b.sisa)} → <b>${formatRp(b.sisa + n)}</b></div>` : '';
+}
+['gsDari', 'gsKe'].forEach(id => document.getElementById(id).addEventListener('change', gsPreview));
+document.getElementById('gsNominal').addEventListener('input', gsPreview);
+document.querySelectorAll('[data-gso]').forEach(b => b.addEventListener('click', () => { gsOleh = b.dataset.gso; document.querySelectorAll('[data-gso]').forEach(x => x.classList.toggle('active', x === b)); }));
+document.getElementById('geserForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const R = rencanaR();
+  const payload = { periode: R.kini, dari: document.getElementById('gsDari').value, ke: document.getElementById('gsKe').value, nominal: getMoney('gsNominal'), alasan: document.getElementById('gsAlasan').value.trim(), oleh: gsOleh, selectedPeriode };
+  if (payload.dari === payload.ke) { showToast('Pilih pos asal dan tujuan yang berbeda.', true); return; }
+  if (!(payload.nominal > 0)) { showToast('Isi nominal yang digeser.', true); return; }
+  if (payload.alasan.length < 3) { showToast('Tulis alasannya dulu.', true); return; }
+  const a = gsItems().find(x => x.pos === payload.dari);
+  if (a && payload.nominal > a.sisa && !confirm(`Sisa ${payload.dari} hanya ${formatRp(a.sisa)}. Pos itu jadi minus. Tetap geser?`)) return;
+  setLoading(true, 'Menggeser anggaran...');
+  try {
+    await waitForSyncIdle();
+    const res = await callApi('geserAnggaran', { payload });
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menggeser.');
+    setServerState(res); closeModal('geserModal');
+    showToast(`🔀 ${formatRp(payload.nominal)} digeser ke ${payload.ke}`);
+  } catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+});
+
+// ---------- Evaluasi & tutup periode ----------
+let ev = null;
+function openEvaluasi(per) {
+  const R = rencanaR();
+  const plan = R.data[per];
+  if (!plan) return;
+  const real = rcReal(per);
+  const rows = rcItems(plan, R.data[shiftPeriode(per, -1)]).filter(x => x.kantong !== 'Pemasukan Rutin' && x.kantong !== 'Tabungan Awal')
+    .map(x => Object.assign(x, { terpakai: real[x.pos] || 0, sisa: x.anggaran - (real[x.pos] || 0), tujuan: x.kantong === 'Sinking Fund' || x.kantong === 'Tagihan Tetap' ? 'bawa' : 'tabung' }));
+  ev = { per, rows, me: siapaSaya() };
+  document.getElementById('evTitle').textContent = '📋 Evaluasi ' + per;
+  document.querySelectorAll('[data-evme]').forEach(b => b.classList.toggle('active', b.dataset.evme === ev.me));
+  renderEvaluasi();
+  document.getElementById('evaluasiModal').classList.add('open');
+}
+function renderEvaluasi() {
+  const plan = rencanaR().data[ev.per];
+  const ok = ev.rows.filter(x => x.sisa >= 0).length, lewat = ev.rows.filter(x => x.sisa < 0);
+  const bawa = ev.rows.filter(x => x.sisa > 0 && x.tujuan === 'bawa').reduce((a, x) => a + x.sisa, 0);
+  const tabung = ev.rows.filter(x => x.sisa > 0 && x.tujuan === 'tabung').reduce((a, x) => a + x.sisa, 0);
+  const g = plan.geser || [];
+  document.getElementById('evBody').innerHTML = `
+    <div class="ev-score"><b>${ok}/${ev.rows.length}</b> pos sesuai rencana${lewat.length ? ` · <span class="text-rose">${lewat.length} lewat ${formatRp(lewat.reduce((a, x) => a - x.sisa, 0))}</span>` : ' 🎉'}${g.length ? ` · ${g.length} geseran` : ''}</div>
+    <p class="pay-note" style="margin:0 0 6px">Sisa tagihan yang belum dibayar & sinking fund sebaiknya <b>Bawa</b> ke periode berikutnya; sisa belanja harian bisa <b>Tabung</b>.</p>
+    <div class="ev-list">${ev.rows.map((x, i) => `<div class="ev-row ${x.sisa < 0 ? 'over' : ''}">
+      <div class="ev-main"><b>${escapeHtml(x.pos)}</b><div class="tx-meta">rencana ${formatRpShort(x.anggaran)}${x.ubah ? ` (${x.ubah > 0 ? '+' : '−'}${formatRpShort(Math.abs(x.ubah))} geser/bawa)` : ''} · terpakai ${formatRpShort(x.terpakai)}</div></div>
+      <div class="ev-right"><b class="num ${x.sisa < 0 ? 'text-rose' : 'text-emerald'}">${x.sisa < 0 ? '−' : ''}${formatRpShort(Math.abs(x.sisa))}</b>
+        ${x.sisa > 0 ? `<div class="ev-tg"><button type="button" class="${x.tujuan === 'bawa' ? 'on' : ''}" data-evi="${i}" data-t="bawa">Bawa</button><button type="button" class="${x.tujuan === 'tabung' ? 'on' : ''}" data-evi="${i}" data-t="tabung">Tabung</button></div>` : ''}</div>
+    </div>`).join('')}</div>
+    <div class="ev-sum"><div><span>Dibawa ke ${shiftPeriode(ev.per, 1)}</span><b class="num">${formatRp(bawa)}</b></div><div><span>Siap ditabung</span><b class="num text-emerald">${formatRp(tabung)}</b></div></div>
+    ${g.length ? `<div class="harga-sec">Geseran selama ${ev.per}</div>${g.map(x => `<div class="gs-row">${formatRpShort(x.nominal)} ${escapeHtml(x.dari)} → ${escapeHtml(x.ke)} <span class="tx-meta">· ${escapeHtml(x.alasan)}</span></div>`).join('')}` : ''}`;
+  document.querySelectorAll('[data-evi]').forEach(b => b.addEventListener('click', () => { ev.rows[+b.dataset.evi].tujuan = b.dataset.t; renderEvaluasi(); }));
+}
+document.querySelectorAll('[data-evme]').forEach(b => b.addEventListener('click', () => { ev.me = b.dataset.evme; document.querySelectorAll('[data-evme]').forEach(x => x.classList.toggle('active', x === b)); }));
+document.getElementById('btnEvTutup').addEventListener('click', async () => {
+  setLoading(true, 'Menutup periode...');
+  try {
+    await waitForSyncIdle();
+    const res = await callApi('tutupPeriode', { payload: { periode: ev.per, oleh: ev.me, pilihan: ev.rows.filter(x => x.sisa > 0).map(x => ({ pos: x.pos, tujuan: x.tujuan })), selectedPeriode } });
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menutup periode.');
+    setServerState(res); closeModal('evaluasiModal');
+    const t = res.evaluasi ? res.evaluasi.tabung : 0;
+    showToast(`✅ ${ev.per} ditutup${res.evaluasi && res.evaluasi.bawa ? ' · ' + formatRpShort(res.evaluasi.bawa) + ' dibawa' : ''}`);
+    if (t > 0 && confirm(`Catat setor ${formatRp(t)} sisa anggaran ke tabungan sekarang?`)) {
+      const acc = daruratAccount();
+      fillTxForm({ tanggal: isoOf(startOfToday()), tipe: 'Transfer', kantong: 'Transfer Antar Akun', pos: 'Transfer Antar Akun', deskripsi: 'Setor sisa anggaran ' + ev.per,
+        akunSumber: (opsAccount() || {}).nama || '', akunTujuan: acc ? acc.nama : '', nominal: t, dicatatOleh: ev.me });
+    }
+  } catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+});

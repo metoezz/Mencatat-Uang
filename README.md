@@ -169,6 +169,20 @@ luar anggaran). Kartu dana darurat: saldo, cukup berapa bulan, terpakai belum te
   pengeluaran besar → HP pasangan (batas diatur di Notifikasi, bawaan Rp500rb), amplop belanja minggu ini 80% / habis,
   rekap mingguan Minggu 19.30. Pengingat 06.30/19.30 juga dihitung dari D1 (Apps Script dipakai bila belum pindah).
 
+### Rencana anggaran per periode (Cloudflare)
+Tab Anggaran → **Rencana anggaran**. Siklus tiap periode (26 s/d 25):
+1. **Susun** sebelum gajian (pengingat tgl 21 & 25): draf disalin dari periode berjalan; isi alokasi gaji tgl 26 &
+   tgl 1 per pos sampai meter "semua punya tugas"; terlihat anggaran & realisasi bulan ini serta rata-rata 3 bulan.
+2. **Setuju berdua**: Suami & Istri masing-masing menyetujui → *disepakati*. Mengubah rencana yang disepakati
+   (sebelum berlaku) mengembalikannya ke draf.
+3. **Berlaku & terkunci** mulai tgl 26: diterapkan otomatis ke ANGGARAN_GAJIAN (D1 & sheet; jadwal tiap 20 menit).
+   Anggaran periode berjalan tidak bisa diubah langsung; pakai **Geser anggaran** (dari pos lain, total tetap, wajib
+   alasan, dikabarkan ke HP pasangan). Periode sebelumnya dibekukan (*arsip*) supaya sejarah tidak berubah.
+4. **Evaluasi** setelah periode selesai: rencana vs realisasi per pos, sisa tiap pos **dibawa** ke periode berikut
+   (menambah anggarannya) atau **ditabung** (ditawarkan transaksi setor tabungan).
+Riwayat (disusun, disetujui, geser, ditutup) dicatat di sheet `RENCANA_ANGGARAN`. Data rencana: tabel `daftar`
+jenis `rencana` di D1.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

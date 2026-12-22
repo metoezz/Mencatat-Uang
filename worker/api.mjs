@@ -30,7 +30,7 @@ export function resetSchemaFlag() { schemaReady = false; }
 const WRITE_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction', 'saveAccount', 'saveBudgetItem', 'setSheetActivePeriode',
   'saveTarget', 'deleteTarget', 'saveReminder', 'saveJatah', 'saveTalangan', 'settleTalangan', 'deleteTalangan', 'saveZakat', 'saveRapat',
   'saveAset', 'deleteAset', 'saveHarga', 'saveUtang', 'deleteUtang', 'bayarUtang', 'saveBerulang', 'deleteBerulang', 'tandaiBerulang',
-  'savePushSub', 'deletePushSub', 'pulihkanTransaksi', 'simpanPrefNotif'];
+  'savePushSub', 'deletePushSub', 'pulihkanTransaksi', 'simpanPrefNotif', 'simpanRencana', 'setujuiRencana', 'geserAnggaran', 'tutupPeriode'];
 const LEAN_ACTIONS = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
 // Aksi yang disalin ke Google Sheet (sisanya hanya pengaturan aplikasi).
 const MIRROR_ACTIONS = WRITE_ACTIONS.slice();
@@ -149,7 +149,9 @@ export async function getAppData(db, selectedParam, extra, nowMs, preState) {
   });
   const periodes = Object.keys(periodeSet).filter(p => p && L.periodeSortKey(p) > 0).sort((a, b) => L.periodeSortKey(b) - L.periodeSortKey(a));
   const selectedPeriode = selectedParam && periodeSet[selectedParam] ? selectedParam : active;
-  const dashboard = L.computeDashboard(selectedPeriode, transactions, B.budgetItems, totalAkumulasiTabungan, totalSeluruhRekening);
+  const plans = plansOf(state);
+  const EB = effectiveBudget(B, plans, selectedPeriode);
+  const dashboard = L.computeDashboard(selectedPeriode, transactions, EB, totalAkumulasiTabungan, totalSeluruhRekening);
   const nowIdx = L.periodeIndex(currentCycle);
   const thisYear = +today.slice(0, 4);
   const sent = transactions.filter(t => {
@@ -169,8 +171,9 @@ export async function getAppData(db, selectedParam, extra, nowMs, preState) {
   const strip = x => { const o = Object.assign({}, x); delete o._kunci; delete o._urut; return o; };
   return Object.assign({
     ok: true, backend: 'cloudflare', spreadsheetName: state.kv.nama_spreadsheet || 'Mencatat Uang', activePeriodeSheet: active, selectedPeriode, periodes,
-    accounts, emptyAccountSlots, budgetItems: B.budgetItems, emptyBudgetSlots: B.emptyBudgetSlots, posToKantongMap: B.posToKantongMap,
-    kantongList: L.KANTONG_ORDER.slice(), posOptions: L.buildPosOptions(B.budgetItems), transactions: sent,
+    accounts, emptyAccountSlots, budgetItems: EB, emptyBudgetSlots: B.emptyBudgetSlots, posToKantongMap: B.posToKantongMap,
+    kantongList: L.KANTONG_ORDER.slice(), posOptions: L.buildPosOptions(EB.concat(B.budgetItems)), transactions: sent,
+    rencana: rencanaInfo(plans, today, selectedPeriode),
     transaksiInfo: { total: transactions.length, dikirim: sent.length, periodeDimuat: L.LOAD_PERIODS, kapasitas: L.CATATAN_CAPACITY,
       terpakai: transactions.length, persenTerpakai: Math.round(transactions.length / L.CATATAN_CAPACITY * 1000) / 10 },
     dashboard, targets, reminders, jatah,
@@ -278,6 +281,9 @@ const handlers = {
     if (!pos) throw new Error('Nama Pos Anggaran wajib diisi.');
     if (!kantong) throw new Error('Kantong Digital wajib dipilih.');
     if (a26 < 0 || a1 < 0) throw new Error('Nominal alokasi tidak boleh negatif.');
+    const kini = L.periodeBuku(L.todayIso());
+    const planKini = (await listGet(db, 'rencana')).find(x => x._kunci === kini);
+    if (planKini && L.PLAN_BERLAKU.indexOf(planKini.status) !== -1) throw new Error('Anggaran ' + kini + ' sudah terkunci oleh rencana. Pakai "Geser anggaran", atau ubah lewat rencana periode berikutnya.');
     let row = parseInt(p.rowNum, 10);
     if (isNaN(row) || row < L.ANGGARAN_ROWS[0] || row > L.ANGGARAN_ROWS[1]) {
       const used = new Set(((await db.prepare("SELECT baris FROM anggaran WHERE TRIM(COALESCE(pos, '')) <> ''").all()).results || []).map(r => r.baris));
@@ -617,6 +623,217 @@ export async function importData(db, d) {
 }
 
 // ---------- Pintu masuk API ----------
+// ---------- Rencana anggaran per periode ----------
+function plansOf(state) {
+  const m = {};
+  (state.lists.rencana || []).forEach(x => { const o = Object.assign({}, x); delete o._kunci; delete o._urut; m[x._kunci] = o; });
+  return m;
+}
+function effectiveBudget(B, plans, per) {
+  const plan = plans[per];
+  if (!plan || L.PLAN_BERLAKU.indexOf(plan.status) === -1) return B.budgetItems;
+  const rowOf = {};
+  B.budgetItems.forEach(b => { rowOf[b.pos] = b.rowNum; });
+  return L.planItems(plan, plans[L.shiftPeriode(per, -1)]).map(x => Object.assign({ rowNum: rowOf[x.pos] || null, realisasiSheet: 0, sisaSheet: 0 }, x));
+}
+function rencanaInfo(plans, today, selected) {
+  const kini = L.periodeBuku(today);
+  const want = [L.shiftPeriode(kini, -1), kini, L.shiftPeriode(kini, 1), selected, L.shiftPeriode(selected, -1)];
+  const data = {};
+  want.forEach(p => { if (p && plans[p]) data[p] = plans[p]; });
+  return { kini, berikut: L.shiftPeriode(kini, 1), lalu: L.shiftPeriode(kini, -1), hariIni: today, data,
+    daftar: Object.keys(plans).map(p => ({ periode: p, status: plans[p].status })).sort((a, b) => L.periodeIndex(b.periode) - L.periodeIndex(a.periode)) };
+}
+const PERAN = ['Suami', 'Istri'];
+const POS_KANTONG = L.KANTONG_ORDER.concat(['Pemasukan Rutin']);
+function cleanPlanPos(list) {
+  if (!Array.isArray(list) || !list.length) throw new Error('Rencana belum berisi pos.');
+  const seen = {};
+  return list.slice(0, 40).map(x => {
+    const pos = text(x.pos, 80), kantong = text(x.kantong, 60);
+    const a26 = Math.round(L.toNumber(x.a26)), a1 = Math.round(L.toNumber(x.a1));
+    if (!pos) throw new Error('Nama pos tidak boleh kosong.');
+    if (seen[pos.toLowerCase()]) throw new Error('Pos "' + pos + '" tertulis dua kali.');
+    seen[pos.toLowerCase()] = true;
+    if (POS_KANTONG.indexOf(kantong) === -1) throw new Error('Kantong untuk pos "' + pos + '" tidak valid.');
+    if (a26 < 0 || a1 < 0) throw new Error('Nominal pos "' + pos + '" tidak boleh negatif.');
+    return { pos, kantong, a26, a1 };
+  });
+}
+function planSum(plan) {
+  const inc = { a26: 0, a1: 0 }, out = { a26: 0, a1: 0 };
+  (plan.pos || []).forEach(p => { const t = p.kantong === 'Pemasukan Rutin' ? inc : out; t.a26 += p.a26 || 0; t.a1 += p.a1 || 0; });
+  return { inc, out };
+}
+function oneLine(plan) {
+  const s = planSum(plan);
+  return (plan.pos || []).length + ' pos · gaji tgl 26 ' + L.rp(s.inc.a26) + ' → ' + L.rp(s.out.a26) + ' · gaji tgl 1 ' + L.rp(s.inc.a1) + ' → ' + L.rp(s.out.a1);
+}
+function started(per, today) { const r = L.periodeRangeIso(per); return r && today >= r.start; }
+function ended(per, today) { const r = L.periodeRangeIso(per); return r && today > r.end; }
+async function savePlan(db, per, plan) { await listPut(db, 'rencana', per, 0, plan).run(); }
+function catat(ctx, per, aksi, oleh, rincian) {
+  ctx.mirror = { action: 'catatRencana', payload: { periode: per, aksi, oleh: oleh || '', rincian } };
+  ctx.log = { rincian: per + ' · ' + aksi + (oleh ? ' (' + oleh + ')' : '') + ' · ' + rincian };
+}
+// Terapkan anggaran efektif periode berjalan ke tabel ANGGARAN (D1) & salin ke sheet: hanya baris yang berubah.
+async function terapkan(db, plans, per, B) {
+  const plan = plans[per];
+  const items = L.planItems(plan, plans[L.shiftPeriode(per, -1)]);
+  const rows = (await db.prepare('SELECT * FROM anggaran ORDER BY baris').all()).results || [];
+  const byPos = {}, used = new Set();
+  rows.forEach(r => { const p = String(r.pos || '').trim(); if (p) { byPos[p] = r; used.add(r.baris); } });
+  const jobs = [], stmts = [];
+  const put = (baris, pos, kantong, a26, a1) => {
+    stmts.push(db.prepare('INSERT INTO anggaran (baris, pos, kantong, alokasi26, alokasi1, anggaran_tetap) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT(baris) DO UPDATE SET pos = excluded.pos, kantong = excluded.kantong, alokasi26 = excluded.alokasi26, alokasi1 = excluded.alokasi1, anggaran_tetap = NULL')
+      .bind(baris, pos, kantong, a26, a1));
+    jobs.push({ rowNum: baris, pos, kantong, alokasi26: a26, alokasi1: a1 });
+  };
+  const inPlan = new Set(items.map(x => x.pos));
+  items.forEach(x => {
+    const r = byPos[x.pos];
+    if (r) { if (r.kantong !== x.kantong || L.toNumber(r.alokasi26) !== x.alokasi26 || L.toNumber(r.alokasi1) !== x.alokasi1) put(r.baris, x.pos, x.kantong, x.alokasi26, x.alokasi1); }
+    else {
+      let row = -1;
+      for (let i = L.ANGGARAN_ROWS[0]; i <= L.ANGGARAN_ROWS[1]; i++) if (!used.has(i)) { row = i; break; }
+      if (row === -1) throw new Error('Slot pos di ANGGARAN_GAJIAN sudah penuh (maks ' + (L.ANGGARAN_ROWS[1] - L.ANGGARAN_ROWS[0] + 1) + ' pos).');
+      used.add(row); put(row, x.pos, x.kantong, x.alokasi26, x.alokasi1);
+    }
+  });
+  Object.keys(byPos).forEach(p => { const r = byPos[p]; if (!inPlan.has(p) && (L.toNumber(r.alokasi26) || L.toNumber(r.alokasi1))) put(r.baris, p, r.kantong, 0, 0); });
+  plan.diterapkan = now();
+  stmts.push(listPut(db, 'rencana', per, 0, plan));
+  const t = Date.now().toString(36);
+  jobs.forEach((j, i) => stmts.push(db.prepare('INSERT INTO antrean (aksi, isi, dibuat) VALUES (?, ?, ?)')
+    .bind('saveBudgetItem', JSON.stringify({ requestId: 'mjr' + t + i, payload: j }), Date.now())));
+  await db.batch(stmts);
+  return jobs.length;
+}
+// Dari jadwal: rencana yang sudah disepakati diterapkan saat periodenya dimulai (26).
+export async function terapkanRencanaTerjadwal(env) {
+  const db = env.DB;
+  if (!(await kvGet(db, 'aktif', false))) return { diterapkan: 0 };
+  const state = await loadState(db);
+  const plans = plansOf(state);
+  const per = L.periodeBuku(L.todayIso());
+  const plan = plans[per];
+  if (!plan || plan.status !== 'disepakati' || plan.diterapkan) return { diterapkan: 0 };
+  const n = await terapkan(db, plans, per, budgetFrom(state));
+  return { diterapkan: n };
+}
+function realisasiPos(state, B, per) {
+  const m = {};
+  state.tx.forEach(r => { const t = txView(r, B); if (t.periode === per && t.tipe !== 'Pemasukan') m[t.pos] = (m[t.pos] || 0) + (t.nominal || 0); });
+  return m;
+}
+const rencanaHandlers = {
+  async simpanRencana(db, req, ctx) {
+    const p = req.payload || {};
+    const per = text(p.periode, 20), today = L.todayIso();
+    if (!L.periodeRangeIso(per)) throw new Error('Periode rencana tidak valid.');
+    if (L.periodeIndex(per) < L.periodeIndex(L.periodeBuku(today))) throw new Error('Periode ' + per + ' sudah lewat.');
+    const state = await loadState(db);
+    const plans = plansOf(state);
+    const old = plans[per];
+    if (old && L.PLAN_BERLAKU.indexOf(old.status) !== -1 && started(per, today)) throw new Error('Anggaran ' + per + ' sudah berjalan & terkunci. Pakai "Geser anggaran" untuk memindahkan antar pos.');
+    const plan = Object.assign({ periode: per, dibuat: now(), geser: [] }, old || {}, { pos: cleanPlanPos(p.pos), status: 'draf', setuju: {}, diubah: now(), diubahOleh: text(p.oleh, 10) });
+    if (old && old.status === 'arsip') plan.geser = old.geser || [];
+    await savePlan(db, per, plan);
+    catat(ctx, per, old && old.status === 'disepakati' ? 'Diubah (perlu disetujui ulang)' : (old ? 'Draf diubah' : 'Disusun'), plan.diubahOleh, oneLine(plan));
+    ctx.notif = [{ untuk: lawan(plan.diubahOleh), pesan: { tag: 'rencana', title: 'Rencana anggaran ' + per + ' ' + (old ? 'diubah' : 'disusun') + (plan.diubahOleh ? ' oleh ' + plan.diubahOleh : ''), body: 'Cek di tab Anggaran lalu ketuk Setuju bila sudah cocok.' } }];
+    return p.selectedPeriode;
+  },
+  async setujuiRencana(db, req, ctx) {
+    const p = req.payload || {};
+    const per = text(p.periode, 20), peran = text(p.peran, 10), today = L.todayIso();
+    if (PERAN.indexOf(peran) === -1) throw new Error('Pilih Suami atau Istri.');
+    const state = await loadState(db);
+    const plans = plansOf(state);
+    const plan = plans[per];
+    if (!plan) throw staleError('Rencana ' + per + ' tidak ditemukan.');
+    if (plan.status !== 'draf') throw staleError('Rencana ' + per + ' sudah disepakati.');
+    if (p.diubah && plan.diubah !== p.diubah) throw staleError('Rencana ' + per + ' baru saja diubah. Cek lagi sebelum menyetujui.');
+    plan.setuju = Object.assign({}, plan.setuju, { [peran]: now() });
+    const both = PERAN.every(x => plan.setuju[x]);
+    const stmts = [];
+    if (both) {
+      plan.status = 'disepakati'; plan.disepakati = now();
+      // Bekukan anggaran periode sebelumnya yang belum punya rencana, supaya sejarah tidak berubah.
+      const B = budgetFrom(state);
+      const pers = new Set((state.kv.periode_daftar || []).concat(state.tx.map(r => txView(r, B).periode)).concat([L.periodeBuku(today)]));
+      pers.forEach(x => {
+        if (!x || plans[x] || !L.periodeIndex(x) || L.periodeIndex(x) >= L.periodeIndex(per)) return;
+        const arsip = { periode: x, status: 'arsip', dibuat: now(), geser: [], setuju: {}, pos: B.budgetItems.map(b => ({ pos: b.pos, kantong: b.kantong, a26: b.alokasi26, a1: b.alokasi1 })) };
+        plans[x] = arsip; stmts.push(listPut(db, 'rencana', x, 0, arsip));
+      });
+    }
+    plans[per] = plan;
+    stmts.push(listPut(db, 'rencana', per, 0, plan));
+    await db.batch(stmts);
+    if (both && started(per, today)) await terapkan(db, plans, per);
+    catat(ctx, per, both ? 'Disepakati berdua' : 'Disetujui', peran, oneLine(plan));
+    ctx.notif = [{ untuk: lawan(peran), pesan: both
+      ? { tag: 'rencana', title: 'Rencana anggaran ' + per + ' disepakati ✓', body: 'Berlaku mulai ' + L.displayDate(L.periodeRangeIso(per).start) + '. Bismillah, semoga istiqamah 🤲' }
+      : { tag: 'rencana', title: peran + ' sudah setuju rencana ' + per, body: 'Giliranmu mengecek & menyetujui di tab Anggaran.' } }];
+    return p.selectedPeriode;
+  },
+  async geserAnggaran(db, req, ctx) {
+    const p = req.payload || {};
+    const per = text(p.periode, 20), today = L.todayIso();
+    const dari = text(p.dari, 80), ke = text(p.ke, 80), alasan = text(p.alasan, 200), oleh = text(p.oleh, 10);
+    const nominal = Math.round(L.toNumber(p.nominal));
+    const state = await loadState(db);
+    const plans = plansOf(state);
+    const plan = plans[per];
+    if (!plan || ['disepakati', 'arsip'].indexOf(plan.status) === -1) throw new Error('Periode ' + per + ' belum punya rencana yang disepakati.');
+    if (!started(per, today) || ended(per, today)) throw new Error('Geser anggaran hanya untuk periode yang sedang berjalan.');
+    if (!dari || !ke || dari === ke) throw new Error('Pilih pos asal dan pos tujuan yang berbeda.');
+    if (!(nominal > 0)) throw new Error('Isi nominal yang digeser.');
+    if (alasan.length < 3) throw new Error('Tulis alasan menggeser anggaran.');
+    const items = L.planItems(plan, plans[L.shiftPeriode(per, -1)]);
+    const a = items.find(x => x.pos === dari), b = items.find(x => x.pos === ke);
+    if (!a || !b) throw staleError('Pos tidak ada di rencana ' + per + '.');
+    if (a.kantong === 'Pemasukan Rutin' || b.kantong === 'Pemasukan Rutin') throw new Error('Pos pemasukan tidak bisa digeser.');
+    if (nominal > a.anggaran) throw new Error('Anggaran ' + dari + ' hanya ' + L.rp(a.anggaran) + '.');
+    plan.geser = (plan.geser || []).concat([{ waktu: now(), dari, ke, nominal, alasan, oleh }]);
+    plans[per] = plan;
+    await savePlan(db, per, plan);
+    if (per === L.periodeBuku(today)) await terapkan(db, plans, per);
+    catat(ctx, per, 'Geser anggaran', oleh, L.rp(nominal) + ' dari ' + dari + ' ke ' + ke + ' — ' + alasan);
+    ctx.notif = [{ untuk: lawan(oleh), pesan: { tag: 'geser', title: 'Anggaran digeser ' + L.rp(nominal) + (oleh ? ' oleh ' + oleh : ''), body: dari + ' → ' + ke + ': ' + alasan } }];
+    return p.selectedPeriode || per;
+  },
+  async tutupPeriode(db, req, ctx) {
+    const p = req.payload || {};
+    const per = text(p.periode, 20), oleh = text(p.oleh, 10), today = L.todayIso();
+    const state = await loadState(db);
+    const plans = plansOf(state);
+    const plan = plans[per];
+    if (!plan || ['disepakati', 'arsip'].indexOf(plan.status) === -1) throw staleError('Periode ' + per + ' sudah ditutup atau belum punya rencana.');
+    if (!ended(per, today)) throw new Error('Periode ' + per + ' belum selesai.');
+    const B = budgetFrom(state);
+    const real = realisasiPos(state, B, per);
+    const pick = {};
+    (Array.isArray(p.pilihan) ? p.pilihan : []).forEach(x => { pick[text(x.pos, 80)] = x.tujuan === 'bawa' ? 'bawa' : 'tabung'; });
+    const items = L.planItems(plan, plans[L.shiftPeriode(per, -1)]);
+    const pilihan = items.filter(x => x.kantong !== 'Pemasukan Rutin' && x.kantong !== 'Tabungan Awal').map(x => {
+      const sisa = x.anggaran - (real[x.pos] || 0);
+      return { pos: x.pos, anggaran: x.anggaran, terpakai: real[x.pos] || 0, sisa, tujuan: sisa > 0 ? (pick[x.pos] || 'tabung') : '' };
+    });
+    plan.status = 'ditutup';
+    plan.evaluasi = { ditutup: now(), oleh, pilihan };
+    plans[per] = plan;
+    await savePlan(db, per, plan);
+    const kini = L.periodeBuku(today), next = plans[kini];
+    if (next && next.status === 'disepakati' && L.shiftPeriode(kini, -1) === per && started(kini, today)) await terapkan(db, plans, kini);
+    const bawa = pilihan.filter(x => x.tujuan === 'bawa').reduce((s, x) => s + x.sisa, 0), tabung = pilihan.filter(x => x.tujuan === 'tabung').reduce((s, x) => s + x.sisa, 0);
+    const lewat = pilihan.filter(x => x.sisa < 0);
+    catat(ctx, per, 'Ditutup & dievaluasi', oleh, 'dibawa ' + L.rp(bawa) + ' · ditabung ' + L.rp(tabung) + (lewat.length ? ' · lewat: ' + lewat.map(x => x.pos + ' ' + L.rp(-x.sisa)).join(', ') : ''));
+    ctx.reply = Object.assign(await getAppData(db, p.selectedPeriode || null), { evaluasi: { bawa, tabung } });
+  }
+};
+function lawan(peran) { return peran === 'Suami' ? 'Istri' : peran === 'Istri' ? 'Suami' : null; }
+
 // Dipasang index.mjs: notifikasi pintar setelah transaksi dicatat (pengeluaran besar, amplop 80%).
 let SETELAH_TULIS = null;
 export function setSetelahTulis(fn) { SETELAH_TULIS = fn; }
@@ -692,7 +909,7 @@ async function handleApiInner(req, env, ctx, action) {
     if (rid.length >= 8 && await db.prepare('SELECT id FROM permintaan WHERE id = ?').bind(rid).first()) {
       return Object.assign(await reply(req.selectedPeriode || (req.payload && req.payload.selectedPeriode)), { duplicateIgnored: true });
     }
-    const per = await handlers[action](db, req, reqCtx);
+    const per = await (handlers[action] || rencanaHandlers[action])(db, req, reqCtx);
     const stmts = [];
     if (rid.length >= 8) stmts.push(db.prepare('INSERT OR IGNORE INTO permintaan (id, waktu) VALUES (?, ?)').bind(rid, Date.now()));
     stmts.push(db.prepare('DELETE FROM permintaan WHERE waktu < ?').bind(Date.now() - 6 * 3600 * 1000));
@@ -704,7 +921,7 @@ async function handleApiInner(req, env, ctx, action) {
     }
     await db.batch(stmts);
     if (reqCtx.mirror && ctx && ctx.waitUntil) ctx.waitUntil(flushMirror(env).catch(() => {}));
-    if (SETELAH_TULIS && action === 'addTransaction' && ctx && ctx.waitUntil) ctx.waitUntil(SETELAH_TULIS(env, req.payload).catch(() => {}));
+    if (SETELAH_TULIS && (action === 'addTransaction' || reqCtx.notif) && ctx && ctx.waitUntil) ctx.waitUntil(SETELAH_TULIS(env, action, req.payload, reqCtx.notif).catch(() => {}));
     const out = reqCtx.reply || await reply(per);
     out.serverMs = Date.now() - started;
     return out;

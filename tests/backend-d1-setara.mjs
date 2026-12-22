@@ -56,7 +56,7 @@ function recalcSaldo() {
 }
 const norm = app => {
   const a = JSON.parse(JSON.stringify(app));
-  ['serverMs', 'serverTiming', 'me', 'backend', 'spreadsheetName', 'cadangan', 'periodes', 'impor', 'duplicateIgnored'].forEach(k => delete a[k]);
+  ['serverMs', 'serverTiming', 'me', 'backend', 'spreadsheetName', 'cadangan', 'periodes', 'impor', 'duplicateIgnored', 'rencana'].forEach(k => delete a[k]);
   // statusValidasi: di sheet asli dari rumus MAP kolom L (tidak dijalankan sheet tiruan); diuji terpisah di bawah.
   a.transactions = (a.transactions || []).map(t => { delete t.rowNum; delete t.no; delete t.statusValidasi; return t; }).sort((x, y) => (x.fp + x.tanggal).localeCompare(y.fp + y.tanggal));
   a.talangan = (a.talangan || []).slice().sort((x, y) => x.id.localeCompare(y.id));

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261222f" />
+  <link rel="stylesheet" href="css/app.css?v=20261222g" />
 </head>
 <body>
 
@@ -206,6 +206,7 @@
           <button class="btn btn-primary btn-sm" onclick="openBudgetModal()">+ Pos Baru</button>
         </div>
 
+        <div id="rencanaBox"></div>
         <div class="mini-sum" id="budgetSummary"></div>
         <div id="budgetList"></div>
       </section>
@@ -797,6 +798,71 @@
     </div>
   </div>
 
+  <!-- MODAL: SUSUN RENCANA ANGGARAN -->
+  <div id="rencanaModal" class="modal-backdrop">
+    <div class="modal modal-tall">
+      <div class="modal-head">
+        <h3 id="rcTitle">Rencana anggaran</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('rencanaModal')">✕</button>
+      </div>
+      <div class="rc-meter" id="rcMeter"></div>
+      <p class="pay-note" id="rcNote"></p>
+      <div id="rcList"></div>
+      <div class="rc-add">
+        <input type="text" id="rcNewPos" class="input" placeholder="Pos baru, mis. Les anak" maxlength="80" />
+        <select id="rcNewKantong" class="select"></select>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnRcAdd">Tambah</button>
+      </div>
+      <div id="rcDiff"></div>
+      <div class="form-group"><label>Saya</label><div class="segmented"><button type="button" class="seg-btn" data-rcme="Suami">Suami</button><button type="button" class="seg-btn" data-rcme="Istri">Istri</button></div></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="btnRcDraft">Simpan draf</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" id="btnRcSetuju">Simpan &amp; setuju</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GESER ANGGARAN -->
+  <div id="geserModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🔀 Geser anggaran</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('geserModal')">✕</button>
+      </div>
+      <p class="pay-note">Anggaran periode ini terkunci sesuai kesepakatan. Kalau satu pos kurang, ambil dari pos lain (totalnya tetap) dan tulis alasannya.</p>
+      <form id="geserForm">
+        <div class="form-grid">
+          <div class="form-group full"><label for="gsDari">Ambil dari pos</label><select id="gsDari" class="select"></select></div>
+          <div class="form-group full"><label for="gsKe">Pindahkan ke pos</label><select id="gsKe" class="select"></select></div>
+          <div class="form-group full"><label for="gsNominal">Nominal</label><div class="amount-wrap"><span>Rp</span><input type="text" id="gsNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group full"><label for="gsAlasan">Alasan</label><input type="text" id="gsAlasan" class="input" maxlength="200" placeholder="Contoh: harga BBM naik" /></div>
+          <div class="form-group full"><label>Oleh</label><div class="segmented"><button type="button" class="seg-btn" data-gso="Suami">Suami</button><button type="button" class="seg-btn" data-gso="Istri">Istri</button></div></div>
+        </div>
+        <div class="gs-preview" id="gsPreview"></div>
+        <div class="modal-actions"><span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('geserModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Geser</button></div>
+      </form>
+      <div id="gsRiwayat"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: EVALUASI PERIODE -->
+  <div id="evaluasiModal" class="modal-backdrop">
+    <div class="modal modal-tall">
+      <div class="modal-head">
+        <h3 id="evTitle">Evaluasi</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('evaluasiModal')">✕</button>
+      </div>
+      <div id="evBody"></div>
+      <div class="form-group"><label>Saya</label><div class="segmented"><button type="button" class="seg-btn" data-evme="Suami">Suami</button><button type="button" class="seg-btn" data-evme="Istri">Istri</button></div></div>
+      <div class="modal-actions"><span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('evaluasiModal')">Nanti</button>
+        <button type="button" class="btn btn-primary" id="btnEvTutup">Tutup periode</button></div>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1186,6 +1252,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261222f"></script>
+  <script src="js/app.js?v=20261222g"></script>
 </body>
 </html>

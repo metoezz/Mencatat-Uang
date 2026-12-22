@@ -1,0 +1,70 @@
+// Siklus rencana anggaran di aplikasi: susun (meter per gajian) → setuju Istri lalu Suami → anggaran Des terkunci →
+// 26 Des berlaku → geser beralasan → evaluasi Des, sisa dibawa/ditabung.
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const OUT=process.argv[2]||'/tmp';
+const {D1}=await import('./d1shim.mjs');const API=await import('../worker/api.mjs');const L=await import('../worker/logic.mjs');const W=await import('../worker/index.mjs');
+const gas=require('./realmock.js')();const raw=o=>gas.ctx.handleApiRequest_(JSON.stringify(o));
+const env={DB:new D1(),APP_PIN:'1234',GAS_URL:'https://gas.test/exec',PUSH_TOKEN:gas.ctx.pasangNotifikasi()};
+globalThis.fetch=async(url,opt)=>{if(url===env.GAS_URL)return new Response(JSON.stringify(raw(JSON.parse(opt.body))));return new Response('',{status:201});};
+let waits=[];const ctx={waitUntil:x=>waits.push(x)};const settle=async()=>{while(waits.length){const w=waits;waits=[];await Promise.all(w);}};
+const setTgl=iso=>{L.jam.now=()=>Date.parse(iso+'T02:00:00Z');};
+setTgl('2026-12-21');
+await API.handleApi({pin:'1234',action:'imporDariSheet'},env,ctx);await API.handleApi({pin:'1234',action:'aktifkanCloudflare',apiUrl:'https://mencatat-uang.rahmatisnaini55.workers.dev/api'},env,ctx);await settle();
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+await p.clock.setFixedTime(new Date('2026-12-21T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));
+let dialogs=[];p.on('dialog',d=>{dialogs.push(d.message());d.accept();});
+await p.addInitScript(()=>{localStorage.setItem('mencatat_uang_backend','https://cf.test/api');});
+await p.route('https://cf.test/**',async r=>{const out=await API.handleApi(JSON.parse(r.request().postData()),env,ctx);await settle();await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(out)});});
+await p.route('https://script.google.com/**',r=>r.abort());
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
+const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
+await p.evaluate(()=>goTab('anggaran'));await p.waitForTimeout(200);
+console.log('[kartu awal]',await txt('#rencanaBox'));
+// susun
+await p.click('#rencanaBox button:has-text("Susun rencana")');await p.waitForSelector('#rencanaModal.open');
+console.log('[meter awal]',await txt('#rcMeter'));
+const inp=(pos,f)=>p.locator(`.rc-item:has(b:text-is("${pos}")) input[data-f="${f}"]`);
+await inp('Jajan dan refreshing','a26').fill('100000');await inp('Jajan dan refreshing','a1').fill('100000');
+console.log('[meter setelah Jajan turun]',await txt('#rcMeter'));
+await p.fill('#rcNewPos','Les anak');await p.selectOption('#rcNewKantong','Keluarga & Sosial');await p.click('#btnRcAdd');
+await inp('Les anak','a26').fill('150000');await inp('Les anak','a1').fill('0');
+console.log('[meter pas]',await txt('#rcMeter'));
+console.log('[perubahan]',await txt('#rcDiff'));
+console.log('[petunjuk pos]',await txt('.rc-item:has(b:text-is("Jajan dan refreshing")) .rc-hint'));
+await p.screenshot({path:OUT+'/rencana-susun.png'});
+await p.click('[data-rcme="Istri"]');await p.click('#btnRcSetuju');await p.waitForSelector('#rencanaModal:not(.open)',{state:'attached'});await p.waitForTimeout(300);
+console.log('[setelah Istri setuju]',await txt('#rencanaBox'));
+await p.evaluate(()=>localStorage.setItem('mencatat_uang_last_oleh','Suami'));await p.evaluate(()=>renderRencana());
+await p.click('#rencanaBox button:has-text("Cek & setuju")');await p.waitForSelector('#rencanaModal.open');
+console.log('[Suami: saya]',await p.$eval('[data-rcme].active',e=>e.textContent));
+await p.click('#btnRcSetuju');await p.waitForSelector('#rencanaModal:not(.open)',{state:'attached'});await p.waitForTimeout(300);
+console.log('[disepakati]',await txt('#rencanaBox'));
+await p.screenshot({path:OUT+'/rencana-kartu.png'});
+await p.evaluate(()=>openBudgetModal());await p.waitForTimeout(300);
+console.log('[ubah anggaran Des langsung] ditolak:',await txt('#toast').catch(()=>'' ),'| buka geser:',await p.$eval('#geserModal',e=>e.classList.contains('open')));
+await p.evaluate(()=>closeModal('geserModal'));
+// 26 Des: berlaku
+setTgl('2026-12-26');await W.default.scheduled({cron:'*/20 * * * *'},env,ctx);await settle();
+await p.clock.setFixedTime(new Date('2026-12-26T09:00:00+07:00'));
+await p.evaluate(()=>loadAppData(null));await p.waitForTimeout(800);await p.evaluate(()=>goTab('anggaran'));await p.waitForTimeout(300);
+const S=gas.sheets.ANGGARAN_GAJIAN.cells;const rowOf=n=>+Object.keys(S).find(k=>k.endsWith(',2')&&S[k].v===n).split(',')[0];
+console.log('[26 Des] periode:',await p.evaluate(()=>selectedPeriode),'| sheet Jajan:',S[rowOf('Jajan dan refreshing')+',4'].v,'| sheet Les anak:',S[rowOf('Les anak')+',4'].v);
+console.log('[kartu Jan]',await txt('#rencanaBox'));
+// geser
+await p.click('#rencanaBox button:has-text("Geser")');await p.waitForSelector('#geserModal.open');
+await p.selectOption('#gsDari','Belanja bulanan (rumah, skincare)');await p.selectOption('#gsKe','Transportasi dan bensin');await p.fill('#gsNominal','50000');
+console.log('[pratinjau geser]',await txt('#gsPreview'));
+await p.click('#geserForm button[type=submit]');await p.waitForTimeout(300);console.log('[tanpa alasan]',dialogs.length?'':'',await p.$eval('#geserModal',e=>e.classList.contains('open')));
+await p.fill('#gsAlasan','BBM naik');await p.click('#geserForm button[type=submit]');await p.waitForSelector('#geserModal:not(.open)',{state:'attached'});await p.waitForTimeout(300);
+await p.evaluate(()=>loadAppData('Jan 2027'));await p.waitForTimeout(800);console.log('[setelah geser] Transport:',await p.evaluate(()=>appState.dashboard.posSummary.find(x=>x.pos==='Transportasi dan bensin').anggaran),'| sheet:',S[rowOf('Transportasi dan bensin')+',5'].v);
+// evaluasi Des
+await p.click('#rencanaBox .rc-eval');await p.waitForSelector('#evaluasiModal.open');
+console.log('[evaluasi]',(await txt('#evBody')).slice(0,180));
+await p.click('.ev-row:has(b:text-is("Lain-lain")) [data-t="bawa"]').catch(()=>{});
+await p.screenshot({path:OUT+'/rencana-evaluasi.png'});
+dialogs=[];await p.click('#btnEvTutup');await p.waitForSelector('#evaluasiModal:not(.open)',{state:'attached'});await p.waitForTimeout(600);
+console.log('[ditutup] tawaran tabung:',dialogs.some(d=>/Catat setor Rp[\d.]+ sisa anggaran ke tabungan/.test(d)),'| form transfer:',await p.inputValue('#txDeskripsi'),'| kartu:',await txt('#rencanaBox').catch(()=>''));
+const RA=gas.sheets.RENCANA_ANGGARAN;const rows=[];for(let i=2;RA&&RA.cells[i+',3'];i++)rows.push(RA.cells[i+',3'].v);
+console.log('[sheet RENCANA_ANGGARAN]',rows.join(' | '));
+await b.close();})();
