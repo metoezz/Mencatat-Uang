@@ -1423,3 +1423,18 @@ i.in { background: #2f6b4a; } i.out { background: #e0a12b; }
 .notif-what { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 1.45; }
 .notif-status { margin-top: 12px; font-size: 13.5px; line-height: 1.5; }
 .notif-msg { padding: 10px 12px; border-radius: 12px; background: var(--mustard-soft); margin-bottom: 8px; }
+
+/* ---------- Pindah ke Cloudflare ---------- */
+.pindah-status { font-size: 13.5px; line-height: 1.5; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.pindah-steps { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 6px; }
+.pindah-steps .btn { justify-content: flex-start; gap: 10px; }
+.pindah-steps .btn b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--mustard-soft); color: #8a5a00; font-size: 12px; }
+.pindah-sum { padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.pindah-sum.ok { background: var(--primary-soft); color: var(--primary); } .pindah-sum.bad { background: var(--rose-soft); color: var(--rose); }
+.pindah-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; padding: 8px 12px; font-size: 12.5px; }
+.pindah-row + .pindah-row { border-top: 1px solid var(--border); }
+.pindah-row b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pindah-row em { font-style: normal; font-weight: 800; text-align: right; }
+
+/* Menu ⋮ makin panjang: tampil di atas navigasi bawah dan bisa digulir di layar pendek. */
+.menu-panel { z-index: 60; max-height: calc(100vh - 170px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }

@@ -102,6 +102,8 @@ var PROPS_CACHE_ = null;
 var LEAN_REPLY_ = false;
 // Isi baris transaksi sebelum diedit/dihapus, untuk dicatat lengkap di LOG_AKTIVITAS.
 var LOG_OLD_ = null;
+// Sedang memutar ulang perubahan dari Cloudflare (D1) ke sheet: jawaban tidak perlu data lengkap.
+var MIRROR_MODE_ = false;
 const LEAN_ACTIONS_ = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
 function writeReply_(periode) {
   if (LEAN_REPLY_) return { ok: true, lean: true };
@@ -130,6 +132,7 @@ function handleApiRequest_(rawBody) {
   PROPS_CACHE_ = null;
   LEAN_REPLY_ = false;
   LOG_OLD_ = null;
+  MIRROR_MODE_ = false;
   return result;
 }
 
@@ -198,6 +201,11 @@ function handleApiRequestInner_(rawBody) {
 
     const action = String(req.action || '').trim();
     perf_('cek_akses');
+
+    // Setelah pindah ke Cloudflare: HP yang masih memakai alamat lama diarahkan ke server baru
+    // (aplikasi mengulang permintaan yang sama ke alamat baru, jadi tidak ada data yang hilang).
+    const backendUrl = props_().getProperty('BACKEND_URL');
+    if (backendUrl) return { ok: false, pindah: true, apiUrl: backendUrl, message: 'Aplikasi sudah pindah ke server Cloudflare.' };
 
     if (action === 'getAppData') {
       const data = getAppData(req.selectedPeriode || null);
@@ -586,6 +594,7 @@ function formulaKantongDigital_(row) {
 }
 
 function getAppData(selectedPeriodeParam) {
+  if (MIRROR_MODE_) return { ok: true, mirrored: true };
   try {
     const ss = getSpreadsheet_();
     const dashSheet = ss.getSheetByName(CONFIG.SHEETS.DASHBOARD);
@@ -1849,7 +1858,8 @@ function logActivity_(user, action, req) {
   const sh = ensureSheet_(getSpreadsheet_(), CONFIG.SHEETS.LOG, ['Waktu', 'Akun', 'Sebagai', 'Aksi', 'Rincian', 'Sebelumnya']);
   // Sheet log lama belum punya kolom "Sebelumnya": tambahkan judulnya sekali.
   if (before && String(sh.getRange(1, 6).getValue() || '') === '') sh.getRange(1, 6).setValue('Sebelumnya').setFontWeight('bold');
-  sh.appendRow([new Date(), user ? user.email : '(PIN keluarga)', user ? user.peran : '-', action, detail, before]);
+  const akun = req && req.mirrorPeran !== undefined ? '(aplikasi · Cloudflare)' : (user ? user.email : '(PIN keluarga)');
+  sh.appendRow([new Date(), akun, user ? user.peran : (req && req.mirrorPeran) || '-', action, detail, before]);
 }
 
 // =====================================================================
@@ -2312,7 +2322,7 @@ function tandaiBerulang(p) {
 // Jalankan pasangNotifikasi() sekali dari editor untuk membuat PUSH_TOKEN,
 // lalu salin token itu ke Cloudflare (Variables and Secrets → PUSH_TOKEN).
 // =====================================================================
-const PUSH_TOKEN_ACTIONS_ = ['pushJobs', 'pushVapid', 'pushVapidSave', 'pushPrune', 'pushSubs'];
+const PUSH_TOKEN_ACTIONS_ = ['pushJobs', 'pushVapid', 'pushVapidSave', 'pushPrune', 'pushSubs', 'exportAll', 'mirrorBatch', 'setBackend'];
 const PUSH_SUBS_MAX_ = 10;
 
 function pushSubs_() { try { const v = JSON.parse(props_().getProperty('PUSH_SUBS') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -2357,6 +2367,14 @@ function handlePushToken_(action, req) {
     return { ok: true, sisa: subs.length };
   }
   if (action === 'pushSubs') return { ok: true, subs: pushSubs_() };
+  if (action === 'exportAll') return { ok: true, data: exportAll_() };
+  if (action === 'mirrorBatch') return mirrorBatch_(req.jobs || []);
+  if (action === 'setBackend') {
+    const url = String(req.url || '').trim();
+    if (url && !/^https:\/\/[A-Za-z0-9.-]+\.workers\.dev\/api$/.test(url)) throw new Error('Alamat server Cloudflare tidak valid.');
+    if (url) pr.setProperty('BACKEND_URL', url); else pr.deleteProperty('BACKEND_URL');
+    return { ok: true, backend: url || 'sheet' };
+  }
   const slot = req.slot === 'pagi' ? 'pagi' : 'malam';
   return { ok: true, subs: pushSubs_(), messages: pushMessages_(slot, new Date()), url: CONFIG.APP_URL };
 }
@@ -2434,4 +2452,79 @@ function pushMessages_(slot, now) {
     });
   }
   return msgs.slice(0, 4);
+}
+
+
+// =====================================================================
+// PINDAH KE CLOUDFLARE (D1): ekspor sekali & salinan perubahan ke sheet.
+// - exportAll  : seluruh isi spreadsheet untuk diimpor Worker ke D1.
+// - mirrorBatch: perubahan dari aplikasi (D1) diputar ulang di sheet memakai fungsi yang
+//                sama (runWriteAction_), termasuk LOG_AKTIVITAS. requestId mencegah dobel.
+// Keduanya hanya bisa dipanggil Worker dengan PUSH_TOKEN.
+// =====================================================================
+function exportAll_() {
+  CacheService.getScriptCache().removeAll([ASET_CACHE_, UTANG_CACHE_, 'i3_periodes']);
+  const app = getAppData(null);
+  if (!app || !app.ok) throw new Error((app && app.message) || 'Gagal membaca spreadsheet.');
+  const ss = getSpreadsheet_();
+  const cat = ss.getSheetByName(CONFIG.SHEETS.CATATAN);
+  const last = lastCatatanRow_(cat);
+  const n = last - CONFIG.CATATAN_START_ROW + 1;
+  const catatan = [];
+  if (n > 0) {
+    const vals = cat.getRange(CONFIG.CATATAN_START_ROW, 2, n, 10).getValues();
+    const forms = cat.getRange(CONFIG.CATATAN_START_ROW, 4, n, 2).getFormulas();
+    vals.forEach(function (r, i) {
+      const hasDate = r[0] !== '' && r[0] !== null;
+      const hasAmount = r[8] !== '' && r[8] !== null && toNumber_(r[8]) !== 0;
+      const hasDesc = String(r[5] || '').trim() !== '';
+      if (!hasDate && !hasAmount && !hasDesc) return;
+      const d = parseDateValue_(r[0]);
+      catatan.push({ baris: CONFIG.CATATAN_START_ROW + i, tanggal: d ? formatIsoDate_(d) : String(r[0] || '').trim(),
+        tipe: String(r[2] || '').trim(), tipeRumus: Boolean(forms[i][0]), kantong: String(r[3] || '').trim(), kantongRumus: Boolean(forms[i][1]),
+        pos: String(r[4] || '').trim(), deskripsi: String(r[5] || '').trim(), akunSumber: String(r[6] || '').trim(), akunTujuan: String(r[7] || '').trim(),
+        nominal: toNumber_(r[8]), dicatatOleh: String(r[9] || '').trim() });
+    });
+  }
+  const ang = ss.getSheetByName(CONFIG.SHEETS.ANGGARAN);
+  const angN = CONFIG.ANGGARAN_END_ROW - CONFIG.ANGGARAN_START_ROW + 1;
+  const angVals = ang.getRange(CONFIG.ANGGARAN_START_ROW, 2, angN, 5).getValues();
+  const angForms = ang.getRange(CONFIG.ANGGARAN_START_ROW, 6, angN, 1).getFormulas();
+  const anggaran = [];
+  angVals.forEach(function (r, i) {
+    if (!String(r[0] || '').trim()) return;
+    anggaran.push({ baris: CONFIG.ANGGARAN_START_ROW + i, pos: String(r[0]).trim(), kantong: String(r[1] || '').trim(), alokasi26: toNumber_(r[2]),
+      alokasi1: toNumber_(r[3]), anggaran: toNumber_(r[4]), anggaranRumus: Boolean(angForms[i][0]) });
+  });
+  return {
+    namaSpreadsheet: ss.getName(), periodeAktif: app.activePeriodeSheet, periodeDaftar: app.periodes, catatan: catatan,
+    rekening: app.accounts.map(function (a) { return { baris: a.rowNum, no: a.no, nama: a.nama, kategori: a.kategori, pemilik: a.pemilik, saldoAwal: a.saldoAwal, keterangan: a.keterangan }; }),
+    anggaran: anggaran, targets: app.targets, reminders: app.reminders, jatah: app.jatah, talangan: app.talangan, aset: app.aset, utang: app.utang,
+    zakat: app.zakat, rapat: app.rapat, harga: app.harga, berulang: app.berulang, pushSubs: pushSubs_(), cadangan: app.cadangan
+  };
+}
+
+function mirrorBatch_(jobs) {
+  const hasil = [];
+  MIRROR_MODE_ = true;
+  try {
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i] || {};
+      if (CONFIG.WRITE_ACTIONS.indexOf(j.action) === -1) { hasil.push({ id: j.id, selesai: true, catatan: 'Aksi tidak dikenal: ' + j.action }); continue; }
+      try {
+        const r = runWriteAction_(j.action, { action: j.action, payload: j.payload, rowNum: j.rowNum, fp: j.fp, periode: j.periode,
+          selectedPeriode: j.selectedPeriode, requestId: j.requestId, lean: true, mirrorPeran: '-' });
+        if (r && r.ok) { hasil.push({ id: j.id, selesai: true }); continue; }
+        hasil.push({ id: j.id, selesai: false, catatan: (r && r.message) || 'gagal' });
+        break;
+      } catch (e) {
+        if (e && e.stale) { hasil.push({ id: j.id, selesai: true, catatan: 'Tidak ditemukan di sheet (dilewati): ' + j.action }); continue; }
+        hasil.push({ id: j.id, selesai: false, catatan: e && e.message ? e.message : String(e) });
+        break;
+      }
+    }
+  } finally {
+    MIRROR_MODE_ = false;
+  }
+  return { ok: true, hasil: hasil, cadangan: backupInfo_() };
 }

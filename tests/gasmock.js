@@ -12,7 +12,7 @@ Sheet.prototype.appendRow=function(vals){const r=this.getLastRow()+1;vals.forEac
 Sheet.prototype.deleteRow=function(row){const n={};for(const k in this.cells){const [r,c]=k.split(',').map(Number);if(r<row)n[k]=this.cells[k];else if(r>row)n[(r-1)+','+c]=this.cells[k];}this.cells=n;};
 Sheet.prototype.getRange=function(r,c,nr=1,nc=1){if(typeof r==='string'){r=3;c=9;}const sh=this;
  const get=(i,j)=>sh.cells[sh.key(r+i,c+j)]||{v:'',f:''};const grid=fn=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>fn(i,j)));
- const rg={getValues:()=>grid((i,j)=>{const x=get(i,j);return x.f?evalF(r+i,c+j):x.v;}),getDisplayValues:()=>grid((i,j)=>String(get(i,j).v)),
+ const rg={getValues:()=>grid((i,j)=>{const x=get(i,j);return x.f?(sh===sheets.SALDO_REKENING?evalSaldo(r+i,c+j):evalF(r+i,c+j)):x.v;}),getDisplayValues:()=>grid((i,j)=>String(get(i,j).v)),
  getValue:()=>get(0,0).v,getDisplayValue:()=>String(get(0,0).v),getFormulas:()=>grid((i,j)=>get(i,j).f),
  setValues:a=>{a.forEach((row,i)=>row.forEach((v,j)=>sh.cells[sh.key(r+i,c+j)]={v,f:''}));return rg;},
  setValue:v=>{sh.cells[sh.key(r,c)]={v,f:''};return rg;},setFormula:f=>{sh.cells[sh.key(r,c)]={v:'',f};return rg;},
@@ -23,6 +23,11 @@ Sheet.prototype.getRange=function(r,c,nr=1,nc=1){if(typeof r==='string'){r=3;c=9
  // Seperti Ctrl+panah atas di Google Sheets (dipakai untuk mencari baris terakhir).
  getNextDataCell:dir=>{if(dir!=='UP')throw new Error('arah belum didukung');sh._jumps=(sh._jumps||0)+1;const full=x=>{const v=(sh.cells[sh.key(x,c)]||{});return (v.v!==''&&v.v!==undefined&&v.v!==null)||!!v.f;};
   let x=r;if(full(x)&&x>1&&full(x-1)){while(x>1&&full(x-1))x--;}else{x--;while(x>1&&!full(x))x--;if(x<1)x=1;}return sh.getRange(x,c);}};return rg;};
+// Rumus SALDO_REKENING (G masuk, H keluar, I akhir) bila sel diberi rumus (f), seperti Google Sheets.
+function evalSaldo(row,col){const R=sheets.SALDO_REKENING.cells;const nama=(R[row+',3']||{}).v;if(!nama)return 0;
+ const rows=sheets.CATATAN_HARIAN.getRange(6,1,2995,12).getValues();let m=0,k=0;
+ rows.forEach(x=>{const d=x[3],j=Number(x[9])||0;if(x[7]===nama&&d==='Pemasukan')m+=j;if(x[8]===nama&&d==='Transfer')m+=j;if(x[7]===nama&&(d==='Pengeluaran'||d==='Transfer'))k+=j;});
+ return col===7?m:col===8?k:(Number((R[row+',6']||{}).v)||0)+m-k;}
 function evalF(row,col){const C=sheets.CATATAN_HARIAN.cells;const pos=(C[row+',6']||{}).v||'';
  const map={};const A=sheets.ANGGARAN_GAJIAN.cells;for(let r=7;r<=27;r++){const pp=(A[r+',2']||{}).v;if(pp)map[pp]=(A[r+',3']||{}).v;}
  if(col===3){const b=(C[row+',2']||{}).v;if(!(b instanceof Date))return '';let m=b.getMonth(),y=b.getFullYear();if(b.getDate()>=26){m++;if(m>11){m=0;y++;}}return ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][m]+' '+y;}
@@ -34,7 +39,7 @@ const ctx={SpreadsheetApp:{Direction:{UP:'UP',DOWN:'DOWN'},getActiveSpreadsheet:
  props:{APP_PIN:'1234'},
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>(k in ctx.props)?ctx.props[k]:null,setProperty:(k,v)=>{ctx.props[k]=String(v)},deleteProperty:k=>{delete ctx.props[k]},getProperties:()=>Object.assign({},ctx.props)})},
  fetchLog:[],UrlFetchApp:{fetch:(url)=>{ctx.fetchLog.push(url);const tok=decodeURIComponent((url.split('id_token=')[1]||''));const info=ctx.tokens[tok];return {getResponseCode:()=>info?200:400,getContentText:()=>JSON.stringify(info||{error:'invalid'})};}},tokens:{},Logger:{log:()=>{}},
- CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>{cache[k]=v},remove:k=>{delete cache[k]}})},
+ CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>{cache[k]=v},remove:k=>{delete cache[k]},removeAll:ks=>ks.forEach(k=>{delete cache[k]})})},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
  Utilities:{sleep:()=>{},base64Encode:b=>Buffer.from((typeof b==='string'?Buffer.from(b):b.map(x=>(x+256)%256))).toString('base64'),
   zip:(blobs,name)=>({name,blobs,getBytes:()=>[...Buffer.from(JSON.stringify(blobs.map(b=>[b.name,b.text])))].map(x=>x>127?x-256:x)}),

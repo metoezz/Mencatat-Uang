@@ -6,6 +6,8 @@
 // Rahasia di Cloudflare: PUSH_TOKEN (sama dengan Script Property PUSH_TOKEN di Apps Script).
 // Kunci VAPID dibuat otomatis sekali dan disimpan di Apps Script (Script Property PUSH_VAPID).
 
+import { handleApi, flushMirror } from './api.mjs';
+
 const enc = new TextEncoder();
 const SUBJECT = 'https://mencatat-uang.rahmatisnaini55.workers.dev';
 
@@ -129,11 +131,23 @@ const json = (obj, status) => new Response(JSON.stringify(obj), {
 });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    CORS_ORIGIN = url.pathname.startsWith('/api/push/') ? allowedOrigin(request.headers.get('Origin') || '') : '';
-    if (url.pathname.startsWith('/api/push/') && request.method === 'OPTIONS') {
+    const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
+    CORS_ORIGIN = isApi ? allowedOrigin(request.headers.get('Origin') || '') : '';
+    if (isApi && request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_ORIGIN ? { 'Access-Control-Allow-Origin': CORS_ORIGIN, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {} });
+    }
+    // API data aplikasi (D1): POST JSON, atau GET ?data=...(&callback=... untuk JSONP).
+    if (url.pathname === '/api') {
+      if (!env.DB) return json({ ok: false, message: 'Database D1 belum terhubung.' }, 503);
+      let body = {};
+      try { body = request.method === 'POST' ? JSON.parse(await request.text() || '{}') : JSON.parse(url.searchParams.get('data') || '{}'); }
+      catch (e) { return json({ ok: false, message: 'Permintaan tidak valid.' }, 400); }
+      const out = await handleApi(body, env, ctx);
+      const cb = (url.searchParams.get('callback') || '').replace(/[^a-zA-Z0-9_$.]/g, '');
+      if (cb) return new Response(cb + '(' + JSON.stringify(out) + ');', { headers: { 'Content-Type': 'application/javascript', 'Cache-Control': 'no-store' } });
+      return json(out);
     }
     if (url.pathname === '/api/push/key') {
       if (!env.PUSH_TOKEN) return json({ ok: false, message: 'Notifikasi belum dipasang (PUSH_TOKEN belum diisi di Cloudflare).' }, 503);
@@ -155,6 +169,9 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (!env.PUSH_TOKEN) return;
+    // Salinan ke Google Sheet yang tertunda (mis. Apps Script sempat sibuk) dicoba lagi.
+    if (env.DB) ctx.waitUntil(flushMirror(env).catch(() => {}));
+    if (event.cron !== '30 23 * * *' && event.cron !== '30 12 * * *') return;
     const slot = event.cron === '30 23 * * *' ? 'pagi' : 'malam';
     ctx.waitUntil(runReminders(env, slot).catch(() => {}));
   }

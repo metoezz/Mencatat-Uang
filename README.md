@@ -137,6 +137,17 @@ Pemasangan sekali:
 3. Di HP (alamat workers.dev): Atur → Notifikasi pengingat → Aktifkan → Kirim tes. iPhone: pasang ke Layar Utama dulu.
 Kunci VAPID dibuat otomatis dan disimpan di Script Property `PUSH_VAPID`; daftar HP di `PUSH_SUBS` (maks 10).
 
+### Cloudflare D1 (database utama, opsional)
+`worker/api.mjs` + `worker/logic.mjs` menjalankan API dengan protokol yang sama dengan Apps Script di atas D1
+(`mencatat-uang-db`), jadi aplikasi cukup berganti alamat server. Hitungan saldo, anggaran & dashboard dipindah dari
+Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
+- Setiap perubahan dicatat di antrean D1 lalu diputar ulang di Apps Script (`mirrorBatch` → fungsi yang sama +
+  LOG_AKTIVITAS). Gagal kirim dicoba lagi tiap 20 menit, tanpa dobel (requestId).
+- Pindah dari aplikasi: Atur → **Pindah ke Cloudflare** → salin data (`exportAll`) → cek angka → alihkan.
+  Apps Script lalu mengarahkan HP lain ke Cloudflare (`BACKEND_URL`); **Kembali ke Google Sheet** membalikkannya.
+- Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
+- Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

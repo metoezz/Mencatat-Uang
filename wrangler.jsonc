@@ -17,8 +17,12 @@
   "vars": {
     "GAS_URL": "https://script.google.com/macros/s/AKfycbwcG-B4JP81vfo7X8aw1XOBZTodImZ1XD7BDflcz57nvCzWVAa6TP4LpQy-1-4wVW4iIw/exec"
   },
-  // 06.30 WIB (23.30 UTC) dan 19.30 WIB (12.30 UTC)
+  // Database utama (D1). Google Sheet tetap menerima salinan setiap perubahan.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mencatat-uang-db", "database_id": "c918f1c0-1430-465b-b7f1-bc8e53922746" }
+  ],
+  // 06.30 WIB (23.30 UTC) & 19.30 WIB (12.30 UTC): pengingat. Tiap 20 menit: kirim ulang salinan ke sheet yang tertunda.
   "triggers": {
-    "crons": ["30 23 * * *", "30 12 * * *"]
+    "crons": ["30 23 * * *", "30 12 * * *", "*/20 * * * *"]
   }
 }

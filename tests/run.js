@@ -27,6 +27,7 @@ const SUITES = [
   { file: 'backend-utang.js' },
   { file: 'backend-berulang.js' },
   { file: 'backend-log-lengkap.js' },
+  { file: 'backend-d1-setara.mjs' },
   { file: 'backend-notifikasi.mjs' },
   { file: 'backend-email.js', expect: [/pemicu: 1 .*"day":25,"hour":20/, /email ke: pemilik@contoh.id/, /setelah dihentikan, pemicu: 0/] },
   { file: 'e2e-simpan-instan.js', expect: [/\[1\] setelah \d+ms: modal terbuka=false, badge=true/, /sheet : Beras:20000 \| Gas LPG:35000 \| Telur:25000 \| Kopi:15000/] },
@@ -49,6 +50,7 @@ const SUITES = [
   { file: 'e2e-utang.js', expect: [/\[kalkulator flat\] Cicilan per bulan Rp1\.033\.333 24 bulan Total bunga Rp4\.800\.000 .*Total dibayar Rp24\.800\.000 .*setara bunga efektif sekitar 21,6% per tahun/, /\[kalkulator efektif\] Cicilan per bulan Rp941\.469/, /\[ke form\] total: 24\.800\.000 \| cicilan: 1\.033\.333 \| bunga: 12 flat/, /\[ringkasan\] SISA UTANG SAYA Rp9\.800\.000 cicilan Rp1\.533\.333\/bln Piutang belum kembali Rp1\.000\.000/, /Berbahaya .*Dari semua utang, 65% sudah dibayar/, /form catat terbuka: true \| nominal: 1\.033\.333 \| deskripsi: Bayar Cicilan Motor/, /dibayar di sheet: 19033333/, /Bola salju .*Pinjam Kakak lunas bulan ke-3 Cicilan Motor lunas bulan ke-5/, /\[langkah\] jumlah: 6/] },
   { file: 'e2e-amplop-rutin.js', expect: [/\[amplop\] .*Mg 4 · 17 Des–23 Des Isi amplop Rp622\.222 Terpakai Rp100\.000 Sisa Rp522\.222/, /awalnya Rp420rb/, /Mg 1 Rp300rb hemat ✓ Mg 2 Rp500rb lewat Mg 3 Rp200rb hemat ✓ Mg 4 Rp100rb berjalan Mg 5 Rp120rb amplop/, /\[rutin\] .*Arisan RT tgl 15 · BCA Rp100rb Lewati Catat Wifi tgl 19 · BCA · 2 hari lagi/, /sheet: .*Arisan RT:100000 \| rutin: .*Wifi/, /arisan ditandai: 2026-12/, /\[rutin baru\] tgl 10 \| terakhir 2026-12 \| nominal 450000/, /\[edit\] pilihan rutin tersembunyi: true/] },
   { file: 'e2e-notifikasi.js', expect: [/menu Atur ada notifikasi: true/, /\[aktif\] HP ini terdaftar.*kunci 65 byte: true/, /terdaftar di server: 1 hp-istri/, /\[tes\] Notifikasi tes terkirim/, /sisa di server: 0/, /\[server bukan JSON\] Gagal mengaktifkan: Server notifikasi belum siap \(404\)/] },
+  { file: 'e2e-pindah.js', expect: [/\[status awal\] Aplikasi di HP ini masih memakai Google Sheet/, /\[cek\] ✅ Semua angka sama · 19 transaksi, 6 rekening disalin/, /semua cocok: true \| tombol alihkan aktif: true/, /\[dialihkan\] backend: https:\/\/cf\.test\/api \| data dari: cloudflare/, /\[catat\] HP tidak menghubungi Apps Script: true \| tersalin ke sheet: true \| tercatat di D1: true/, /\[HP pasangan\] backend: https:\/\/mencatat-uang\.rahmatisnaini55\.workers\.dev\/api \| melihat es kelapa: true \| data dari: cloudflare/, /\[kembali\] backend: null \| data dari sheet memuat es kelapa: true/, /\[HP pasangan setelah kembali\] backend: null \| data dari sheet: true/] },
   { file: 'e2e-nominal-mode-gelap.js', expect: [/sent nominal = 200000 number/, /sent alokasi26 = 1000000/] }
 ];
 
@@ -57,7 +59,7 @@ const chosen = SUITES.filter(s => !filter || s.file.startsWith(filter) || s.file
 let failed = 0;
 for (const s of chosen) {
   const t0 = Date.now();
-  const r = spawnSync(process.execPath, [path.join(__dirname, s.file), ...(s.args || [OUT])], {
+  const r = spawnSync(process.execPath, ['--no-warnings', path.join(__dirname, s.file), ...(s.args || [OUT])], {
     cwd: __dirname, encoding: 'utf8', timeout: 240000, env: Object.assign({}, process.env, { TZ: 'Asia/Jakarta' })
   });
   const out = (r.stdout || '') + (r.stderr || '');

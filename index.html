@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261218g" />
+  <link rel="stylesheet" href="css/app.css?v=20261222a" />
 </head>
 <body>
 
@@ -105,6 +105,7 @@
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
+              <button id="btnPindah" class="menu-item" type="button" onclick="openPindah()"><i data-icon="refresh-cw"></i> Pindah ke Cloudflare</button>
               <button id="btnSettings" class="menu-item" type="button"><i data-icon="settings"></i> Pengaturan URL API</button>
               <div class="menu-me" id="backupNote" style="border:none;border-top:1px solid var(--border);margin:4px 0 0;padding-top:8px;"></div>
               <button id="btnLogout" class="menu-item danger" type="button"><i data-icon="lock"></i> <span id="lblLogout">Kunci aplikasi</span></button>
@@ -672,6 +673,25 @@
     </div>
   </div>
 
+  <!-- MODAL: PINDAH KE CLOUDFLARE -->
+  <div id="pindahModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Pindah ke Cloudflare</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('pindahModal')">✕</button>
+      </div>
+      <p class="pay-note">Aplikasi jadi jauh lebih cepat. Google Sheet tetap menerima salinan setiap transaksi &amp; log lengkap sebagai cadangan.</p>
+      <div id="pindahStatus" class="pindah-status"></div>
+      <div class="pindah-steps">
+        <button type="button" class="btn btn-secondary" id="btnPindahSalin"><b>1</b> Salin data dari Google Sheet</button>
+        <div id="pindahCek" class="pindah-cek"></div>
+        <button type="button" class="btn btn-primary" id="btnPindahAlih" disabled><b>2</b> Alihkan aplikasi ke Cloudflare</button>
+        <button type="button" class="btn btn-ghost hidden" id="btnPindahBalik">Kembali ke Google Sheet</button>
+      </div>
+      <p class="pay-note">Setelah dialihkan, ubah data lewat aplikasi saja (bukan langsung di sheet). HP pasangan ikut pindah otomatis.</p>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1061,6 +1081,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261218g"></script>
+  <script src="js/app.js?v=20261222a"></script>
 </body>
 </html>

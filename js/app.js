@@ -153,15 +153,21 @@ const STORAGE_KEYS = {
   PIN: 'mencatat_uang_pin',
   LAST_OLEH: 'mencatat_uang_last_oleh',
   SESSION: 'mencatat_uang_session',
-  ME: 'mencatat_uang_me'
+  ME: 'mencatat_uang_me',
+  BACKEND: 'mencatat_uang_backend'
 };
 
 let appState = null;
 let selectedPeriode = null;
 
-function getApiUrl() {
+// Server data: Cloudflare (D1) bila sudah dialihkan, selain itu Apps Script (Google Sheet).
+function getSheetApiUrl() {
   return (localStorage.getItem(STORAGE_KEYS.API_URL) || DEFAULT_API_URL || '').trim();
 }
+function getApiUrl() {
+  return (localStorage.getItem(STORAGE_KEYS.BACKEND) || getSheetApiUrl()).trim();
+}
+function onCloudflare() { return Boolean(localStorage.getItem(STORAGE_KEYS.BACKEND)); }
 
 function getPin() {
   return (sessionStorage.getItem(STORAGE_KEYS.PIN) || '').trim();
@@ -245,8 +251,8 @@ function applyStaleData(res) {
   return false;
 }
 
-async function callApi(action, extraBody = {}) {
-  const apiUrl = getApiUrl();
+async function callApi(action, extraBody = {}, url) {
+  const apiUrl = url || getApiUrl();
   const pin = getPin();
 
   if (!apiUrl) {
@@ -257,6 +263,22 @@ async function callApi(action, extraBody = {}) {
   // sehingga server tahu itu permintaan yang sama dan tidak mencatatnya dua kali.
   const session = getSession();
   const bodyObj = Object.assign({ pin: session ? undefined : pin, session: session || undefined, action, requestId: newRequestId() }, extraBody);
+  const res = await sendApi(apiUrl, bodyObj);
+  // Server Apps Script memberi tahu aplikasi sudah pindah ke Cloudflare: ulangi permintaan
+  // yang SAMA (requestId sama) ke alamat baru, lalu pakai alamat itu seterusnya.
+  if (!url && res && res.pindah && /^https:\/\/[A-Za-z0-9.-]+\.workers\.dev\/api$/.test(res.apiUrl || '')) {
+    localStorage.setItem(STORAGE_KEYS.BACKEND, res.apiUrl);
+    return sendApi(res.apiUrl, bodyObj);
+  }
+  // Cloudflare memberi tahu aplikasi kembali ke Google Sheet: ulangi permintaan ke Apps Script.
+  if (!url && res && res.kembali && onCloudflare()) {
+    localStorage.removeItem(STORAGE_KEYS.BACKEND);
+    return sendApi(getSheetApiUrl(), bodyObj);
+  }
+  return res;
+}
+
+async function sendApi(apiUrl, bodyObj) {
   const serialized = JSON.stringify(bodyObj);
   const t0 = performance.now();
   const sentAt = Date.now();
@@ -4495,6 +4517,7 @@ const ATUR_ITEMS = [
   ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
   ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
   ['btnRefresh', 'refresh-cw', 'Muat ulang data', ''],
+  ['btnPindah', 'refresh-cw', 'Pindah ke Cloudflare', 'Lebih cepat; Google Sheet tetap jadi cadangan'],
   ['btnSettings', 'settings', 'Pengaturan URL API', ''],
   ['btnLogout', 'lock', 'Kunci aplikasi', '']
 ];
@@ -5654,3 +5677,116 @@ document.getElementById('btnNotif').addEventListener('click', openNotif);
 document.getElementById('btnNotifOn').addEventListener('click', enablePush);
 document.getElementById('btnNotifTest').addEventListener('click', testPush);
 document.getElementById('btnNotifOff').addEventListener('click', disablePush);
+
+
+// =====================================================================
+// PINDAH KE CLOUDFLARE (D1)
+// 1) Worker menyalin seluruh isi Google Sheet ke D1.
+// 2) Angka penting dibandingkan: Google Sheet vs Cloudflare harus sama.
+// 3) Dialihkan: aplikasi memakai Cloudflare; Apps Script mengarahkan HP lain ke sana.
+// =====================================================================
+const WORKER_API = 'https://mencatat-uang.rahmatisnaini55.workers.dev/api';
+function workerApi() { return window.__workerApi || WORKER_API; }
+
+async function openPindah() {
+  document.getElementById('menuPanel').classList.add('hidden');
+  document.getElementById('pindahModal').classList.add('open');
+  document.getElementById('pindahCek').innerHTML = '';
+  await renderPindahStatus();
+}
+
+async function renderPindahStatus(msg) {
+  const box = document.getElementById('pindahStatus');
+  const on = onCloudflare();
+  let st = null;
+  try { st = await callApi('statusCloudflare', {}, workerApi()); } catch (e) {}
+  const info = !st ? 'Server Cloudflare tidak bisa dihubungi.'
+    : !st.ok ? escapeHtml(st.message || 'Server Cloudflare menolak.')
+    : `${on ? '✅ Aplikasi di HP ini memakai <b>Cloudflare</b>.' : 'Aplikasi di HP ini masih memakai <b>Google Sheet</b>.'}`
+      + (st.diimpor ? ` Data terakhir disalin ${new Date(st.diimpor).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}.` : '')
+      + (st.antrean ? ` · ${st.antrean} perubahan menunggu disalin ke Google Sheet.` : (on ? ' · Salinan ke Google Sheet lancar.' : ''));
+  box.innerHTML = (msg ? `<div class="notif-msg">${msg}</div>` : '') + info;
+  document.getElementById('btnPindahSalin').classList.toggle('hidden', on);
+  document.getElementById('btnPindahAlih').classList.toggle('hidden', on);
+  document.getElementById('btnPindahBalik').classList.toggle('hidden', !on);
+}
+
+// Bandingkan angka-angka penting dari kedua server untuk periode yang sama.
+function pindahCompare(a, b) {
+  const rows = [];
+  const add = (label, x, y, fmt) => rows.push({ label, x, y, ok: JSON.stringify(x) === JSON.stringify(y), fmt: fmt || (v => escapeHtml(String(v))) });
+  const money = v => rpFull(v);
+  add('Jumlah transaksi', a.transaksiInfo.total, b.transaksiInfo.total);
+  (a.accounts || []).forEach(acc => {
+    const o = (b.accounts || []).find(x => x.nama === acc.nama);
+    add('Saldo ' + acc.nama, acc.saldoAkhir, o ? o.saldoAkhir : null, money);
+  });
+  if ((b.accounts || []).length !== (a.accounts || []).length) add('Jumlah rekening', a.accounts.length, b.accounts.length);
+  const ka = a.dashboard.kpi, kb = b.dashboard.kpi;
+  [['Pemasukan periode', 'pemasukanPeriode'], ['Pengeluaran periode', 'pengeluaranKonsumsi'], ['Ditabung periode', 'tabunganPeriode'], ['Sisa anggaran', 'sisaAlokasiGaji']]
+    .forEach(([l, k]) => add(l, ka[k], kb[k], money));
+  const pos = o => (o.dashboard.posSummary || []).map(p => p.pos + '=' + p.realisasi).sort();
+  add('Realisasi per pos anggaran', pos(a).length + ' pos', pos(b).length + ' pos');
+  rows[rows.length - 1].ok = JSON.stringify(pos(a)) === JSON.stringify(pos(b));
+  const fps = o => (o.transactions || []).map(t => t.fp).sort();
+  add('Isi transaksi (sidik jari)', fps(a).length + ' cocok', fps(b).length + ' cocok');
+  rows[rows.length - 1].ok = JSON.stringify(fps(a)) === JSON.stringify(fps(b));
+  [['Target tabungan', 'targets'], ['Talangan', 'talangan'], ['Aset', 'aset'], ['Utang', 'utang']].forEach(([l, k]) => add(l, (a[k] || []).length, (b[k] || []).length));
+  return rows;
+}
+
+async function pindahSalin() {
+  const btn = document.getElementById('btnPindahSalin');
+  btn.disabled = true;
+  const cek = document.getElementById('pindahCek');
+  cek.innerHTML = '<div class="pay-note">Menyalin data… (bisa sampai 30 detik)</div>';
+  document.getElementById('btnPindahAlih').disabled = true;
+  try {
+    await waitForSyncIdle();
+    const per = selectedPeriode || null;
+    const imp = await callApi('imporDariSheet', { selectedPeriode: per }, workerApi());
+    if (!imp || !imp.ok) throw new Error((imp && imp.message) || 'Gagal menyalin.');
+    const [sheet, cf] = await Promise.all([callApi('getAppData', { selectedPeriode: per }, getSheetApiUrl()), callApi('getAppData', { selectedPeriode: per, izinkanNonaktif: true }, workerApi())]);
+    if (!sheet || !sheet.ok) throw new Error('Google Sheet: ' + ((sheet && sheet.message) || 'gagal dibaca'));
+    if (!cf || !cf.ok) throw new Error('Cloudflare: ' + ((cf && cf.message) || 'gagal dibaca'));
+    const rows = pindahCompare(sheet, cf);
+    const allOk = rows.every(r => r.ok);
+    cek.innerHTML = `<div class="pindah-sum ${allOk ? 'ok' : 'bad'}">${allOk ? '✅ Semua angka sama' : '⚠️ Ada angka yang berbeda — jangan dialihkan dulu'} · ${imp.impor.transaksi} transaksi, ${imp.impor.rekening} rekening disalin · periode ${escapeHtml(cf.selectedPeriode)}</div>
+      <div class="list-card">${rows.map(r => `<div class="pindah-row"><span>${r.ok ? '✅' : '❌'}</span><b>${escapeHtml(r.label)}</b><em class="num">${r.fmt(r.x)}${r.ok ? '' : ' ≠ ' + r.fmt(r.y)}</em></div>`).join('')}</div>`;
+    document.getElementById('btnPindahAlih').disabled = !allOk;
+  } catch (e) {
+    cek.innerHTML = `<div class="notif-msg">Gagal: ${escapeHtml(e.message || String(e))}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function pindahAlih() {
+  if (!confirm('Alihkan aplikasi ke Cloudflare? Google Sheet tetap menerima salinan setiap perubahan.')) return;
+  try {
+    await waitForSyncIdle();
+    const r = await callApi('aktifkanCloudflare', { apiUrl: WORKER_API }, workerApi());
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal mengalihkan.');
+    localStorage.setItem(STORAGE_KEYS.BACKEND, workerApi());
+    closeModal('pindahModal');
+    await loadAppData(selectedPeriode, 'Memuat data dari Cloudflare...');
+    showToast('Aplikasi sekarang memakai Cloudflare 🚀');
+  } catch (e) { await renderPindahStatus('Gagal: ' + escapeHtml(e.message || String(e))); }
+}
+
+async function pindahBalik() {
+  if (!confirm('Kembali memakai Google Sheet? Data Cloudflare tetap tersimpan; semua perubahan sudah ikut tersalin ke sheet.')) return;
+  try {
+    await waitForSyncIdle();
+    const r = await callApi('kembaliKeSheet', {}, workerApi());
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal.');
+    localStorage.removeItem(STORAGE_KEYS.BACKEND);
+    closeModal('pindahModal');
+    await loadAppData(selectedPeriode, 'Memuat data dari Google Sheet...');
+    showToast('Aplikasi kembali memakai Google Sheet');
+  } catch (e) { await renderPindahStatus('Gagal: ' + escapeHtml(e.message || String(e))); }
+}
+
+document.getElementById('btnPindahSalin').addEventListener('click', pindahSalin);
+document.getElementById('btnPindahAlih').addEventListener('click', pindahAlih);
+document.getElementById('btnPindahBalik').addEventListener('click', pindahBalik);
