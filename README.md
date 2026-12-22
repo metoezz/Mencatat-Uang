@@ -148,6 +148,12 @@ Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
 - Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
 - Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
 
+### Dana darurat
+Atur / tab Tabungan → **Pakai dana darurat**: transaksi Pos `Pakai Dana Darurat` (Pengeluaran) dari rekening darurat,
+kantong `Dana Darurat` → saldo berkurang, tetapi **tidak** masuk hitungan anggaran bulanan (sisa anggaran, amplop,
+status tetap normal). Rencana isi ulang dicicil menjadi transaksi rutin `Isi Ulang Dana Darurat` (Transfer, juga di
+luar anggaran). Kartu dana darurat: saldo, cukup berapa bulan, terpakai belum terisi, perkiraan pulih, riwayat.
+
 ### Sheet
 Sheet asli: `DASHBOARD_RINGKASAN`, `SALDO_REKENING`, `ANGGARAN_GAJIAN`, `CATATAN_HARIAN`.
 Dibuat otomatis oleh aplikasi saat pertama dipakai:

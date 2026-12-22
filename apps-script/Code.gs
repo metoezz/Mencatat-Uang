@@ -1029,6 +1029,9 @@ function buildPosOptions_(budgetItems) {
   if (!seen['Transfer Antar Akun']) {
     options.push({ pos: 'Transfer Antar Akun', kantong: 'Transfer Antar Akun', tipe: 'Transfer' });
   }
+  // Dana darurat: di luar anggaran bulanan (kantong "Dana Darurat" tidak masuk hitungan anggaran).
+  if (!seen['Pakai Dana Darurat']) options.push({ pos: 'Pakai Dana Darurat', kantong: 'Dana Darurat', tipe: 'Pengeluaran' });
+  if (!seen['Isi Ulang Dana Darurat']) options.push({ pos: 'Isi Ulang Dana Darurat', kantong: 'Dana Darurat', tipe: 'Transfer' });
   return options;
 }
 

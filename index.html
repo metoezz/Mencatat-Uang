@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261222a" />
+  <link rel="stylesheet" href="css/app.css?v=20261222b" />
 </head>
 <body>
 
@@ -102,6 +102,7 @@
               <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
+              <button id="btnDarurat" class="menu-item" type="button" onclick="openDarurat()"><i data-icon="umbrella"></i> Pakai dana darurat</button>
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
@@ -128,6 +129,7 @@
         <div id="billBox"></div>
         <div class="trio" id="trioBox"></div>
         <div id="rutinBox"></div>
+        <div id="daruratBox"></div>
         <div id="amplopBox"></div>
         <div class="quick-wrap" id="quickBox"></div>
         <div id="jatahBox"></div>
@@ -208,6 +210,7 @@
       <section id="tab-rekening" class="hidden">
         <div class="page-head"><h1>Tabungan &amp; Aset</h1><p>Semua harta keluarga di satu tempat</p></div>
         <div id="tbHero"></div>
+        <div id="tbDarurat"></div>
         <div id="tbWhere"></div>
         <div id="tbNet"></div>
         <div class="section-head" style="margin-top: 6px;">
@@ -692,6 +695,40 @@
     </div>
   </div>
 
+  <!-- MODAL: PAKAI DANA DARURAT -->
+  <div id="daruratModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🛟 Pakai dana darurat</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('daruratModal')">✕</button>
+      </div>
+      <form id="daruratForm">
+        <div class="form-group"><label>Untuk keperluan</label><div class="chips" id="drKat"></div></div>
+        <div class="form-grid" style="margin-top:10px">
+          <div class="form-group full"><label for="drDesk">Keterangan</label><input type="text" id="drDesk" class="input" placeholder="Contoh: rawat inap anak" maxlength="120" /></div>
+          <div class="form-group full"><label for="drNominal">Nominal dipakai</label><div class="amount-wrap"><span>Rp</span><input type="text" id="drNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group"><label for="drTanggal">Tanggal</label><input type="date" id="drTanggal" class="input" /></div>
+          <div class="form-group"><label for="drAkun">Diambil dari</label><select id="drAkun" class="select"></select></div>
+          <div class="form-group full"><label>Dicatat oleh</label><div class="segmented"><button type="button" class="seg-btn" data-dro="Suami">Suami</button><button type="button" class="seg-btn" data-dro="Istri">Istri</button></div></div>
+        </div>
+        <div class="harga-sec" style="margin-top:14px">Rencana isi ulang</div>
+        <div class="segmented"><button type="button" class="seg-btn active" data-drr="cicil">Dicicil per bulan</button><button type="button" class="seg-btn" data-drr="nanti">Nanti saja</button></div>
+        <div class="form-grid" id="drCicil" style="margin-top:10px">
+          <div class="form-group"><label for="drBulan">Selama (bulan)</label><input type="number" id="drBulan" class="input num" min="1" max="36" value="4" /></div>
+          <div class="form-group"><label for="drHari">Tiap tanggal</label><input type="number" id="drHari" class="input num" min="1" max="31" value="1" /></div>
+          <div class="form-group full"><label for="drOps">Dari rekening</label><select id="drOps" class="select"></select></div>
+        </div>
+        <p class="pay-note" id="drPreview"></p>
+        <p class="pay-note">Tidak memakai anggaran operasional bulanan. Saldo rekening dana darurat berkurang, dan tercatat di Google Sheet dengan Pos "Pakai Dana Darurat".</p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('daruratModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Catat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1081,6 +1118,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261222a"></script>
+  <script src="js/app.js?v=20261222b"></script>
 </body>
 </html>

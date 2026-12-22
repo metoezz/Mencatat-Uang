@@ -1438,3 +1438,17 @@ i.in { background: #2f6b4a; } i.out { background: #e0a12b; }
 
 /* Menu ⋮ makin panjang: tampil di atas navigasi bawah dan bisa digulir di layar pendek. */
 .menu-panel { z-index: 60; max-height: calc(100vh - 170px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+
+/* ---------- Dana darurat ---------- */
+.dr-meter { margin-top: 10px; }
+.dr-meter span { display: block; font-size: 12px; color: var(--text-muted); margin-top: -4px; }
+.dr-plan { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--mustard-soft); font-size: 12.5px; line-height: 1.4; }
+.dr-list { margin-top: 10px; }
+.dr-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.dr-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--rose-soft); font-size: 17px; flex-shrink: 0; }
+.dr-row b { font-size: 13px; white-space: nowrap; }
+.chip.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.promo.darurat-promo { background: linear-gradient(120deg, #9f1239, #c2410c); }
+.dr-big { font-size: 26px; }
+.st-darurat { margin: -4px auto 12px; padding: 8px 12px; border-radius: 12px; background: var(--rose-soft); color: var(--rose); font-size: 12.5px; font-weight: 600; max-width: 100%; }
+.darurat .as-big { font-size: 24px; font-weight: 800; margin-top: 2px; }
