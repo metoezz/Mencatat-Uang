@@ -26,6 +26,7 @@ const SUITES = [
   { file: 'backend-aset.js' },
   { file: 'backend-utang.js' },
   { file: 'backend-berulang.js' },
+  { file: 'backend-log-lengkap.js' },
   { file: 'backend-notifikasi.mjs' },
   { file: 'backend-email.js', expect: [/pemicu: 1 .*"day":25,"hour":20/, /email ke: pemilik@contoh.id/, /setelah dihentikan, pemicu: 0/] },
   { file: 'e2e-simpan-instan.js', expect: [/\[1\] setelah \d+ms: modal terbuka=false, badge=true/, /sheet : Beras:20000 \| Gas LPG:35000 \| Telur:25000 \| Kopi:15000/] },

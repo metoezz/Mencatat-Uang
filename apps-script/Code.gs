@@ -100,6 +100,8 @@ var PROPS_CACHE_ = null;
 // Balasan ringkas: untuk catat/edit/hapus transaksi, aplikasi cukup tahu "tersimpan";
 // data lengkap dimuat ulang aplikasi di latar belakang, jadi pengguna tidak menunggu.
 var LEAN_REPLY_ = false;
+// Isi baris transaksi sebelum diedit/dihapus, untuk dicatat lengkap di LOG_AKTIVITAS.
+var LOG_OLD_ = null;
 const LEAN_ACTIONS_ = ['addTransaction', 'updateTransaction', 'deleteTransaction'];
 function writeReply_(periode) {
   if (LEAN_REPLY_) return { ok: true, lean: true };
@@ -127,6 +129,7 @@ function handleApiRequest_(rawBody) {
   PERF_ = null;
   PROPS_CACHE_ = null;
   LEAN_REPLY_ = false;
+  LOG_OLD_ = null;
   return result;
 }
 
@@ -550,7 +553,7 @@ function resolveTransactionRow_(catSheet, rowNum, fp, knownLastRow) {
   if (!isNaN(row) && row >= CONFIG.CATATAN_START_ROW && row <= lastRow) {
     // Sidik jari hanya memakai kolom data (B, F-K), jadi kolom rumus (A, C-E, L) tidak perlu dibaca.
     const one = [''].concat(catSheet.getRange(row, 2, 1, 10).getValues()[0]);
-    if (txFingerprint_(one) === fp) return row;
+    if (txFingerprint_(one) === fp) { LOG_OLD_ = { row: row, r: one }; return row; }
   }
 
   const vals = catSheet.getRange(CONFIG.CATATAN_START_ROW, 2, lastRow - CONFIG.CATATAN_START_ROW + 1, 10).getValues()
@@ -560,7 +563,10 @@ function resolveTransactionRow_(catSheet, rowNum, fp, knownLastRow) {
   for (let i = 0; i < vals.length; i++) {
     if (txFingerprint_(vals[i]) === fp) matches.push(CONFIG.CATATAN_START_ROW + i);
   }
-  if (matches.length === 1) return matches[0];
+  if (matches.length === 1) {
+    LOG_OLD_ = { row: matches[0], r: vals[matches[0] - CONFIG.CATATAN_START_ROW] };
+    return matches[0];
+  }
   throw staleError_();
 }
 
@@ -1817,20 +1823,33 @@ function keluarkanSemuaPerangkat() {
 // =====================================================================
 // LOG AKTIVITAS (sheet LOG_AKTIVITAS): siapa melakukan apa, kapan.
 // =====================================================================
+// Isi transaksi dari baris sheet (kolom A-K) untuk log: tanggal · pos · deskripsi · nominal · rekening · pencatat.
+function txLogText_(r) {
+  const d = parseDateValue_(r[1]);
+  const tujuan = String(r[8] || '').trim();
+  return [d ? formatIsoDate_(d) : String(r[1] || ''), String(r[5] || '').trim(), String(r[6] || '').trim(), rp_(r[9]),
+    String(r[7] || '').trim() + (tujuan ? ' → ' + tujuan : ''), String(r[10] || '').trim()].filter(String).join(' · ');
+}
+
 function logActivity_(user, action, req) {
   const p = (req && req.payload) || {};
   let detail = '';
+  let before = '';
   if (action === 'addTransaction' || action === 'updateTransaction') {
-    detail = [p.tanggal, p.tipe, p.pos, p.deskripsi, rp_(p.nominal), p.akunSumber].filter(String).join(' · ');
+    detail = [p.tanggal, p.tipe, p.pos, p.deskripsi, rp_(p.nominal), p.akunSumber + (p.akunTujuan ? ' → ' + p.akunTujuan : ''), p.dicatatOleh].filter(String).join(' · ');
+    if (action === 'updateTransaction' && LOG_OLD_) before = 'baris ' + LOG_OLD_.row + ': ' + txLogText_(LOG_OLD_.r);
   } else if (action === 'deleteTransaction') {
-    detail = 'baris ' + req.rowNum;
+    detail = 'dihapus';
+    before = LOG_OLD_ ? 'baris ' + LOG_OLD_.row + ': ' + txLogText_(LOG_OLD_.r) : 'baris ' + req.rowNum;
   } else if (p && Object.keys(p).length) {
     detail = [p.nama || p.pos || p.untuk || '', p.nominal ? rp_(p.nominal) : '', p.id || ''].filter(String).join(' · ');
   } else if (req && req.periode) {
     detail = req.periode;
   }
-  const sh = ensureSheet_(getSpreadsheet_(), CONFIG.SHEETS.LOG, ['Waktu', 'Akun', 'Sebagai', 'Aksi', 'Rincian']);
-  sh.appendRow([new Date(), user ? user.email : '(PIN keluarga)', user ? user.peran : '-', action, detail]);
+  const sh = ensureSheet_(getSpreadsheet_(), CONFIG.SHEETS.LOG, ['Waktu', 'Akun', 'Sebagai', 'Aksi', 'Rincian', 'Sebelumnya']);
+  // Sheet log lama belum punya kolom "Sebelumnya": tambahkan judulnya sekali.
+  if (before && String(sh.getRange(1, 6).getValue() || '') === '') sh.getRange(1, 6).setValue('Sebelumnya').setFontWeight('bold');
+  sh.appendRow([new Date(), user ? user.email : '(PIN keluarga)', user ? user.peran : '-', action, detail, before]);
 }
 
 // =====================================================================

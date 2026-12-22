@@ -147,7 +147,7 @@ Dibuat otomatis oleh aplikasi saat pertama dipakai:
 | `PENGINGAT_TAGIHAN` | Pos, tanggal jatuh tempo |
 | `JATAH_POS` | Pos, jatah Suami, jatah Istri (berlaku tiap periode) |
 | `TALANGAN` | ID, tanggal, untuk siapa, keterangan, nominal, status, tanggal diganti |
-| `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian (setiap perubahan data) |
+| `LOG_AKTIVITAS` | Waktu, akun, peran, aksi, rincian, sebelumnya (isi lama saat transaksi diedit/dihapus) |
 | `ASET` | ID, jenis (investasi/emas/valas), nama, rincian, jumlah, kadar, modal, nilai kini, tanggal, tujuan, milik |
 | `UTANG` | ID, nama, pemberi, total, cicilan, tgl jatuh tempo, mulai, dibayar, bunga, jenis bunga, pokok, atas nama |
 | `LOG_KINERJA` | Waktu, aksi, total ms, rincian langkah (sementara, untuk mencari bagian yang lambat) |
