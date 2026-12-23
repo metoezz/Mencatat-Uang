@@ -97,10 +97,14 @@ anggaran vs realisasi (per periode) atau per periode (tahunan), Suami & Istri, d
 laporan selalu asli walau Mode Privasi menyala. Data terbatas pada 13 periode yang dimuat aplikasi.
 
 ### Tampilan
-Tema krem hangat dengan navigasi 8 tab: Beranda · Transaksi · Anggaran · Tabungan · Utang · Laporan · Zakat · Atur,
-dan tombol catat melayang. Beranda: kartu sapaan (sisa anggaran, hari beruntun mencatat, % anggaran, hari ke gajian),
-kartu anggaran/gajian/tagihan, penghasilan per sumber, uang siap pakai, pola pengeluaran, masuk vs keluar 3 periode,
-transaksi terakhir, dan pengeluaran terbesar. Menu ⋮ tetap ada; isinya juga ada di tab Atur.
+Tema krem hangat dengan navigasi 4 tab + tombol catat di tengah: **Beranda · Transaksi · (+) · Anggaran · Lainnya**.
+- **Beranda** menjawab "bulan ini aman?": status (Lagi aman / Mulai mepet / Harus ngerem), satu angka *boleh belanja
+  harian per hari*, sisa anggaran, pemasukan/pengeluaran/saldo; lalu **Perlu tindakan** (data perlu dicek, tagihan,
+  gajian, transaksi rutin, dana darurat, talangan, zakat, rapat, rencana anggaran; hanya tampil bila ada), Catat cepat,
+  dan 5 transaksi terakhir.
+- **Anggaran**: rencana anggaran, status bulan, amplop belanja mingguan, perkiraan cukup sampai kapan, jatah, daftar pos.
+- **Lainnya**: ubin Tabungan & Aset, Laporan (termasuk pengeluaran terbesar), Utang & Cicilan, Zakat; di bawahnya
+  pengaturan & alat. Halaman di dalamnya punya tombol "‹ Lainnya". Menu ⋮ tetap ada.
 
 ### Tab Laporan
 Status periode (surplus/defisit vs bulan lalu), saving rate (patokan 20%), pemasukan per sumber, pengeluaran per

@@ -16,9 +16,9 @@ await p.route('https://script.google.com/**',async r=>{const res=gas.call(JSON.p
 await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
 await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
 const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
-console.log('[amplop]',await txt('#amplopBox'));
+await p.evaluate(()=>goTab('anggaran'));await p.waitForTimeout(200);console.log('[amplop]',await txt('#amplopBox'));await (await p.$('#amplopBox')).screenshot({path:OUT+'/amplop.png'});await p.evaluate(()=>goTab('dashboard'));await p.waitForTimeout(200);
 console.log('[rutin]',await txt('#rutinBox'));
-await (await p.$('#rutinBox')).screenshot({path:OUT+'/rutin.png'});await (await p.$('#amplopBox')).screenshot({path:OUT+'/amplop.png'});
+await (await p.$('#rutinBox')).screenshot({path:OUT+'/rutin.png'});
 await p.click('#rutinBox .btn-primary');await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:10000});await p.waitForTimeout(800);
 console.log('[setelah catat] sheet:',gas.rows(),'| rutin:',await txt('#rutinBox'));
 console.log('   arisan ditandai:',gas.call({action:'getAppData'}).berulang.find(x=>x.id==='arisan000001').terakhir);

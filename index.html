@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261222g" />
+  <link rel="stylesheet" href="css/app.css?v=20261223a" />
 </head>
 <body>
 
@@ -121,33 +121,22 @@
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard">
         <div id="heroBox"></div>
-        <div id="statusBox"></div>
-        <div id="paydayBox"></div>
-        <div id="zakatBox"></div>
-        <div id="rapatBanner"></div>
-        <div id="recapBanner"></div>
-        <div id="billBox"></div>
-        <div class="trio" id="trioBox"></div>
-        <div id="rutinBox"></div>
-        <div id="daruratBox"></div>
-        <div id="amplopBox"></div>
-        <div class="quick-wrap" id="quickBox"></div>
-        <div id="jatahBox"></div>
-        <div id="talBox"></div>
-        <div id="cekBox"></div>
-        <div id="insightBox"></div>
-        <div class="duo" id="incomeWalletBox"></div>
-        <div class="duo" id="chartsBox"></div>
-        <div id="recentBox"></div>
-        <div id="topSpendBox"></div>
-
-        <div class="section-head">
-          <div>
-            <h2>Kantong Digital</h2>
-            <p>Realisasi anggaran periode <span id="lblPeriodeKantong">-</span></p>
-          </div>
+        <!-- Perlu tindakan: tiap kotak hanya terisi bila memang ada yang perlu dikerjakan -->
+        <div id="todoWrap" class="todo-wrap">
+          <div class="todo-head" id="todoHead">Perlu tindakan</div>
+          <div id="rencanaTodo"></div>
+          <div id="cekBox"></div>
+          <div id="billBox"></div>
+          <div id="paydayBox"></div>
+          <div id="rutinBox"></div>
+          <div id="daruratBox"></div>
+          <div id="talBox"></div>
+          <div id="zakatBox"></div>
+          <div id="rapatBanner"></div>
+          <div id="recapBanner"></div>
         </div>
-        <div class="list-card" id="kantongList"></div>
+        <div class="quick-wrap" id="quickBox"></div>
+        <div id="recentBox"></div>
       </section>
 
       <!-- TAB 2: TRANSAKSI -->
@@ -207,12 +196,17 @@
         </div>
 
         <div id="rencanaBox"></div>
+        <div id="statusBox"></div>
+        <div id="amplopBox"></div>
+        <div id="insightBox"></div>
+        <div id="jatahBox"></div>
         <div class="mini-sum" id="budgetSummary"></div>
         <div id="budgetList"></div>
       </section>
 
       <!-- TAB 4: REKENING -->
       <section id="tab-rekening" class="hidden">
+        <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Tabungan &amp; Aset</h1><p>Semua harta keluarga di satu tempat</p></div>
         <div id="tbHero"></div>
         <div id="tbDarurat"></div>
@@ -244,6 +238,7 @@
 
       <!-- TAB: UTANG & PIUTANG -->
       <section id="tab-utang" class="hidden">
+        <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Utang &amp; Piutang</h1><p>Uang yang dipinjam dan yang meminjam</p></div>
         <div id="utangBox"></div>
         <div id="utangCalc"></div>
@@ -251,6 +246,7 @@
 
       <!-- TAB: LAPORAN -->
       <section id="tab-laporan" class="hidden">
+        <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Laporan</h1><p id="lapSub">Ringkasan periode</p></div>
         <div id="lapStatus"></div>
         <div id="lapSaving"></div>
@@ -260,6 +256,7 @@
         <div id="lapRekap"></div>
         <div id="lapTahunan"></div>
         <div id="lapTag"></div>
+        <div id="topSpendBox"></div>
         <button type="button" class="btn btn-primary w-full lap-share" onclick="openShareReport()"><i data-icon="share-2"></i> Bagikan laporan bulanan (gambar)</button>
         <div class="hub-grid">
           <button type="button" class="hub" onclick="openLaporan()"><span class="hub-ico" style="--c:#2f6b4a"><i data-icon="download"></i></span><b>Unduh laporan</b><small>CSV &amp; PDF</small></button>
@@ -282,13 +279,16 @@
 
       <!-- TAB: ZAKAT -->
       <section id="tab-zakat" class="hidden">
+        <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Zakat</h1><p>Zakat maal Suami &amp; Istri dihitung terpisah</p></div>
         <div id="zakatPage"></div>
       </section>
 
       <!-- TAB: ATUR -->
       <section id="tab-atur" class="hidden">
-        <div class="page-head"><h1>Atur</h1><p id="aturSub">Pengaturan aplikasi &amp; data</p></div>
+        <div class="page-head"><h1>Lainnya</h1><p id="aturSub">Pengaturan aplikasi &amp; data</p></div>
+        <div class="hub-tiles" id="hubTiles"></div>
+        <div class="hub-sec">Pengaturan &amp; alat</div>
         <div class="list-card set-list" id="aturList"></div>
       </section>
     </main>
@@ -297,12 +297,14 @@
     <nav class="bottom-nav">
       <button class="nav-tab active" data-tab="dashboard"><i data-icon="house"></i><span>Beranda</span></button>
       <button class="nav-tab" data-tab="transaksi"><i data-icon="list-ordered"></i><span>Transaksi</span></button>
+      <span class="nav-gap" aria-hidden="true"></span>
       <button class="nav-tab" data-tab="anggaran"><i data-icon="target"></i><span>Anggaran</span></button>
-      <button class="nav-tab" data-tab="rekening"><i data-icon="piggy-bank"></i><span>Tabungan</span></button>
-      <button class="nav-tab" data-tab="utang"><i data-icon="handshake"></i><span>Utang</span></button>
-      <button class="nav-tab" data-tab="laporan"><i data-icon="bar-chart-3"></i><span>Laporan</span></button>
-      <button class="nav-tab" data-tab="zakat"><i data-icon="moon"></i><span>Zakat</span></button>
-      <button class="nav-tab" data-tab="atur"><i data-icon="settings"></i><span>Atur</span></button>
+      <button class="nav-tab" data-tab="atur"><i data-icon="layout-grid"></i><span>Lainnya</span></button>
+      <!-- Halaman di dalam "Lainnya" (tanpa tombol sendiri di bawah) -->
+      <button class="nav-tab nav-sub" data-tab="rekening" data-parent="atur" tabindex="-1"><span>Tabungan</span></button>
+      <button class="nav-tab nav-sub" data-tab="utang" data-parent="atur" tabindex="-1"><span>Utang</span></button>
+      <button class="nav-tab nav-sub" data-tab="laporan" data-parent="atur" tabindex="-1"><span>Laporan</span></button>
+      <button class="nav-tab nav-sub" data-tab="zakat" data-parent="atur" tabindex="-1"><span>Zakat</span></button>
     </nav>
   </div>
 
@@ -1252,6 +1254,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261222g"></script>
+  <script src="js/app.js?v=20261223a"></script>
 </body>
 </html>

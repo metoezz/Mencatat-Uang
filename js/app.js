@@ -48,6 +48,8 @@ const ICONS = {
   'flame': "<path d='M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'/>",
   'hourglass': "<path d='M5 22h14'/><path d='M5 2h14'/><path d='M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22'/><path d='M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2'/>",
   'chevron-right': "<path d='m9 18 6-6-6-6'/>",
+  'chevron-left': "<path d='m15 18-6-6 6-6'/>",
+  'layout-grid': "<rect width='7' height='7' x='3' y='3' rx='1'/><rect width='7' height='7' x='14' y='3' rx='1'/><rect width='7' height='7' x='14' y='14' rx='1'/><rect width='7' height='7' x='3' y='14' rx='1'/>",
   'landmark': "<path d='M10 18v-7'/><path d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/><path d='M14 18v-7'/><path d='M18 18v-7'/><path d='M3 22h18'/><path d='M6 18v-7'/>",
 };
 
@@ -2261,8 +2263,16 @@ function renderData() {
   renderBudgets();
   renderAccounts();
   renderTargets();
+  updateTodo();
   // Jangan mengganggu form yang sedang diisi.
   if (!anyModalOpen()) populateFormOptions();
+}
+// "Perlu tindakan" di Beranda hanya tampil bila ada kotak yang terisi.
+function updateTodo() {
+  const wrap = document.getElementById('todoWrap');
+  if (!wrap) return;
+  const any = [...wrap.children].some(c => c.id !== 'todoHead' && c.innerHTML.trim());
+  wrap.classList.toggle('empty', !any);
 }
 
 function recomputeState() {
@@ -2638,6 +2648,7 @@ function renderDashboard() {
 
   renderHome(d, kpi, tabPct);
 
+  if (!document.getElementById('kantongList')) return;
   document.getElementById('lblPeriodeKantong').textContent = selectedPeriode;
   document.getElementById('kantongList').innerHTML = (d.kantongSummary || []).map(k => {
     const barWidth = Math.min(100, Math.max(0, k.persen));
@@ -3107,11 +3118,11 @@ document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
+    if (tab.dataset.parent) { const par = document.querySelector('.nav-tab[data-tab="' + tab.dataset.parent + '"]'); if (par) par.classList.add('active'); }
     const target = tab.dataset.tab;
     document.querySelectorAll('main > section[id^="tab-"]').forEach(sec => {
       sec.classList.toggle('hidden', sec.id !== 'tab-' + target);
     });
-    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     window.scrollTo({ top: 0 });
   });
 });
@@ -4386,106 +4397,36 @@ function renderHome(d, kpi) {
   const pct = Math.max(0, kpi.persenAlokasi || 0);
   const streak = recordStreak();
   const pay = nextPayday();
+  const safe = dailySafe();
+  const st = monthStatus();
+  const look = st ? STATUS_LOOK[st.level] : null;
+  const txs = ((serverState && serverState.transactions) || []);
+  const ks = (d.kantongSummary || []).filter(k => k.realisasi > 0);
+  const spentAll = ks.reduce((a, k) => a + k.realisasi, 0);
+  // Satu pertanyaan: bulan ini aman? → status + satu angka "boleh belanja per hari".
   document.getElementById('heroBox').innerHTML = `
-    <div class="hero home-hero${sisa < 0 ? ' over' : ''}">
+    <div class="hero home-hero${sisa < 0 ? ' over' : ''}${st ? ' lv-' + st.level : ''}">
       <button type="button" class="hero-eye" onclick="togglePrivacy()" aria-label="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}" title="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}">${icon(privacyOn ? 'eye-off' : 'eye')}</button>
       <div class="hero-greet">${greetWord()}${me && me.peran ? ', ' + escapeHtml(me.peran) : ''}! 🌻</div>
-      <div class="hero-label">${sisa < 0 ? 'LEWAT ANGGARAN' : 'SISA ANGGARAN'} · ${escapeHtml(selectedPeriode)}</div>
-      <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>
+      ${look ? `<button type="button" class="hero-status" onclick="goTab('anggaran')">${icon(look.icon)} ${look.label}</button>` : ''}
+      ${safe ? `<div class="hero-label">BOLEH BELANJA HARIAN</div>
+        <div class="hero-value num">${formatRp(Math.max(0, safe.perDay))}<small>/hari</small></div>
+        <div class="hero-sub">${safe.perDay < 0 ? 'Belanja harian sudah lewat anggaran. Rem dulu sampai gajian.' : `sisa belanja harian ${formatRpShort(safe.sisa)}`}${pay ? ` · ${pay.days === 0 ? 'gajian hari ini' : pay.days + ' hari lagi gajian'}` : ''}</div>`
+      : `<div class="hero-label">${sisa < 0 ? 'LEWAT ANGGARAN' : 'SISA ANGGARAN'} · ${escapeHtml(selectedPeriode)}</div>
+        <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>`}
       <div class="hero-badges">
+        <span class="hb">${icon('target')} ${sisa < 0 ? 'lewat' : 'sisa'} anggaran ${formatRpShort(Math.abs(sisa))} · ${Math.round(pct)}%</span>
         <span class="hb">${icon('flame')} ${streak} hari nyatet</span>
-        <span class="hb">${icon('target')} ${Math.round(pct)}% anggaran</span>
-        ${pay ? `<span class="hb">${icon('hourglass')} ${pay.days === 0 ? 'gajian hari ini' : pay.days + ' hari gajian'}</span>` : ''}
       </div>
       <div class="hero-minis">
         <div class="hm in"><span>Pemasukan</span><strong class="num">${fmtMini(kpi.pemasukanPeriode)}</strong></div>
         <div class="hm out"><span>Pengeluaran</span><strong class="num">${fmtMini(kpi.pengeluaranKonsumsi)}</strong></div>
-        <div class="hm all"><span>Total saldo</span><strong class="num">${fmtMini(kpi.totalSeluruhRekening)}</strong></div>
+        <div class="hm all" onclick="goTab('rekening')" role="button" tabindex="0"><span>Total saldo</span><strong class="num">${fmtMini(kpi.totalSeluruhRekening)}</strong></div>
       </div>
     </div>`;
 
-  // Tiga kartu: anggaran, gajian, tagihan
-  const gColor = pct >= 100 ? 'var(--rose)' : pct >= 85 ? 'var(--mustard)' : 'var(--primary)';
-  const safe = dailySafe();
-  const rem = appState.reminders || {};
-  const bills = ((d.posSummary) || []).filter(b => rem[b.pos]);
-  const unpaid = bills.filter(b => b.realisasi < b.anggaran);
-  const range = periodeRange(selectedPeriode);
-  const nextBill = range ? unpaid.map(b => ({ b, due: dueDateInPeriode(range, rem[b.pos]) })).sort((a, b) => a.due - b.due)[0] : null;
-  document.getElementById('trioBox').innerHTML = `
-    <button type="button" class="tri" onclick="goTab('anggaran')">
-      <div class="tri-head">${icon('target')} Anggaran</div>
-      <div class="gauge-wrap">${gaugeSvg(pct, gColor)}<div class="gauge-val num" style="color:${gColor}">${Math.round(pct)}%</div></div>
-      <div class="tri-foot"><span>${sisa < 0 ? 'Lewat' : 'Sisa'}</span><strong class="num">${formatRpShort(Math.abs(sisa))}</strong></div>
-    </button>
-    <button type="button" class="tri mustard" onclick="openPaydayModal()">
-      <div class="tri-head">${icon('hourglass')} Gajian</div>
-      <div class="tri-big num">${pay ? pay.days : '-'}</div>
-      <div class="tri-sub">${pay ? (pay.days === 0 ? 'hari ini' : 'hari lagi') + ' · ' + ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][pay.date.getDay()] + ', ' + fmtTgl(pay.date) : ''}</div>
-      <div class="tri-foot"><span>Aman/hari</span><strong class="num ${safe && safe.perDay < 0 ? 'text-rose' : ''}">${safe ? formatRpShort(safe.perDay) : '-'}</strong></div>
-    </button>
-    <button type="button" class="tri" onclick="goTab('anggaran')">
-      <div class="tri-head">${icon('receipt')} Tagihan</div>
-      ${!bills.length ? `<div class="tri-msg">Belum ada pengingat</div><div class="tri-sub">ketuk untuk mengatur</div>`
-        : !unpaid.length ? `<div class="tri-msg ok">Semua lunas ✓</div><div class="tri-sub">${bills.length} tagihan periode ini</div>`
-        : `<div class="tri-big num">${unpaid.length}</div><div class="tri-sub">belum dibayar${nextBill ? ' · terdekat ' + fmtTgl(nextBill.due) : ''}</div>`}
-    </button>`;
-
-  // Penghasilan & dompet
-  const txs = ((serverState && serverState.transactions) || []);
-  const inc = {};
-  txs.filter(t => t.periode === selectedPeriode && t.tipe === 'Pemasukan').forEach(t => { inc[t.pos] = (inc[t.pos] || 0) + (Number(t.nominal) || 0); });
-  const incList = Object.entries(inc).sort((a, b) => b[1] - a[1]);
-  const incTotal = incList.reduce((a, x) => a + x[1], 0);
-  const INC_COL = ['#2f6b4a', '#e0a12b', '#c2410c', '#7c3aed', '#0e7490'];
-  const accs = (appState.accounts || []).slice().sort((a, b) => (b.saldoAkhir || 0) - (a.saldoAkhir || 0));
-  document.getElementById('incomeWalletBox').innerHTML = `
-    <div class="panel">
-      <div class="panel-title">Penghasilan periode ini</div>
-      <div class="panel-big num text-emerald">${formatRp(incTotal)}</div>
-      ${incList.length ? `<div class="stackbar">${incList.map(([, v], i) => `<i style="width:${v / incTotal * 100}%;background:${INC_COL[i % INC_COL.length]}"></i>`).join('')}</div>
-        ${incList.slice(0, 4).map(([pos, v], i) => `<div class="inc-row"><span class="dot" style="background:${INC_COL[i % INC_COL.length]}"></span><span class="nm">${escapeHtml(pos)}</span><strong class="num">${formatRpShort(v)}</strong><em>${Math.round(v / incTotal * 100)}%</em></div>`).join('')}`
-        : `<div class="panel-empty">Belum ada pemasukan. Catat gajian saat masuk.</div>`}
-    </div>
-    <div class="panel" onclick="goTab('rekening')" role="button" tabindex="0">
-      <div class="panel-title">Uang siap pakai</div>
-      <div class="panel-big num">${formatRp(kpi.totalSeluruhRekening)}</div>
-      <div class="wallets">${accs.slice(0, 4).map((a, i) => `
-        <div class="wallet" style="--wc:${WALLET_COLORS[i % WALLET_COLORS.length]}">
-          <span class="wn">${escapeHtml(a.nama)}</span><strong class="num">${formatRpShort(a.saldoAkhir)}</strong>
-        </div>`).join('')}</div>
-      ${accs.length > 4 ? `<div class="panel-more">+${accs.length - 4} rekening lain ${icon('chevron-right')}</div>` : ''}
-    </div>`;
-
-  // Pola pengeluaran & masuk vs keluar 3 periode
-  const ks = (d.kantongSummary || []).filter(k => k.realisasi > 0).sort((a, b) => b.realisasi - a.realisasi);
-  const spentAll = ks.reduce((a, k) => a + k.realisasi, 0);
-  const per3 = [shiftPeriode(selectedPeriode, -2), shiftPeriode(selectedPeriode, -1), selectedPeriode];
-  const flows = per3.map(per => {
-    const list = txs.filter(t => t.periode === per);
-    return {
-      per, masuk: list.filter(t => t.tipe === 'Pemasukan').reduce((a, t) => a + (Number(t.nominal) || 0), 0),
-      keluar: list.filter(t => t.tipe === 'Pengeluaran' && t.kantong !== 'Tabungan Awal').reduce((a, t) => a + (Number(t.nominal) || 0), 0)
-    };
-  });
-  const fmax = Math.max(1, ...flows.map(f => Math.max(f.masuk, f.keluar)));
-  document.getElementById('chartsBox').innerHTML = `
-    <div class="panel">
-      <div class="panel-title">Pola pengeluaran</div>
-      <div class="donut-wrap">${donutSvg(ks.map(k => ({ v: k.realisasi, c: kantongStyle(k.kantong).fg })), 118)}
-        <div class="donut-mid"><strong class="num">${formatRpShort(spentAll)}</strong><span>${kpi.pemasukanPeriode > 0 ? Math.round(spentAll / kpi.pemasukanPeriode * 100) + '% dari masuk' : 'terpakai'}</span></div></div>
-      ${ks.slice(0, 3).map(k => `<div class="inc-row"><span class="dot" style="background:${kantongStyle(k.kantong).fg}"></span><span class="nm">${escapeHtml(k.kantong)}</span><em>${Math.round(k.realisasi / (spentAll || 1) * 100)}%</em></div>`).join('')}
-    </div>
-    <div class="panel">
-      <div class="panel-title">Masuk vs keluar</div>
-      <div class="bars3">${flows.map(f => `
-        <div class="b3"><div class="b3-cols"><i class="in" style="height:${Math.round(f.masuk / fmax * 100)}%"></i><i class="out" style="height:${Math.round(f.keluar / fmax * 100)}%"></i></div>
-        <span>${f.per.split(' ')[0]}</span></div>`).join('')}</div>
-      <div class="legend"><span><i class="in"></i>Masuk</span><span><i class="out"></i>Keluar</span></div>
-    </div>`;
-
   // Transaksi terakhir & pengeluaran terbesar
-  const recent = txs.filter(t => !t.pending).slice().sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.rowNum - a.rowNum).slice(0, 3);
+  const recent = txs.filter(t => !t.pending).slice().sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.rowNum - a.rowNum).slice(0, 5);
   document.getElementById('recentBox').innerHTML = !recent.length ? '' : `
     <div class="panel wide">
       <div class="panel-row"><div class="panel-title">Transaksi terakhir</div><button type="button" class="pill-link" onclick="goTab('transaksi')">Lihat semua →</button></div>
@@ -4550,7 +4491,31 @@ const ATUR_ITEMS = [
   ['btnSettings', 'settings', 'Pengaturan URL API', ''],
   ['btnLogout', 'lock', 'Kunci aplikasi', '']
 ];
+const HUB_TILES = [
+  ['rekening', 'piggy-bank', 'Tabungan & Aset', '#2f6b4a', '#dcefe3'],
+  ['laporan', 'bar-chart-3', 'Laporan', '#b7791f', '#fbefd2'],
+  ['utang', 'handshake', 'Utang & Cicilan', '#c2410c', '#fde3d3'],
+  ['zakat', 'moon', 'Zakat', '#6d28d9', '#ece4fb']
+];
+function renderHubTiles() {
+  const box = document.getElementById('hubTiles');
+  if (!box || !appState) return;
+  const k = appState.dashboard && appState.dashboard.kpi || {};
+  const utang = (appState.utang || []).filter(u => u.total > u.dibayar);
+  const sub = {
+    rekening: formatRpShort(k.totalSeluruhRekening || 0) + ' total saldo',
+    laporan: 'Rekap ' + selectedPeriode + ' & tahunan',
+    utang: utang.length ? utang.length + ' masih berjalan' : 'Tidak ada utang',
+    zakat: 'Nishab & haul'
+  };
+  box.innerHTML = HUB_TILES.map(([tab, ic, label, fg, bg]) => `
+    <button type="button" class="hub-tile" onclick="goTab('${tab}')">
+      <span class="hub-ico" style="background:${bg};color:${fg}">${icon(ic)}</span>
+      <b>${label}</b><small>${escapeHtml(sub[tab])}</small>
+    </button>`).join('');
+}
 function renderAturPage() {
+  renderHubTiles();
   const box = document.getElementById('aturList');
   if (!box) return;
   const me = getMe();
@@ -6328,10 +6293,28 @@ function rcStatus(plan) {
   return '<span class="rc-chip">Ditutup</span>';
 }
 
+function renderRencanaTodo(R) {
+  const box = document.getElementById('rencanaTodo');
+  if (!box) return;
+  let html = '';
+  if (R) {
+    const next = R.data[R.berikut], lalu = R.data[R.lalu], me = siapaSaya();
+    const day = +String(R.hariIni || '').slice(8, 10);
+    if (lalu && (lalu.status === 'disepakati' || lalu.status === 'arsip')) {
+      html = `<button type="button" class="todo-item" onclick="openEvaluasi('${R.lalu}')"><span class="todo-ico">📋</span><span><b>Evaluasi anggaran ${R.lalu}</b><small>Rencana vs realisasi, lalu tentukan sisa tiap pos</small></span>${icon('chevron-right')}</button>`;
+    } else if (next && next.status === 'draf' && !(next.setuju && next.setuju[me])) {
+      html = `<button type="button" class="todo-item" onclick="openRencana('${R.berikut}')"><span class="todo-ico">✍️</span><span><b>Setujui rencana ${R.berikut}</b><small>${['Suami', 'Istri'].filter(x => next.setuju && next.setuju[x]).join(' & ') || 'Draf'} sudah menyusun · giliran ${me}</small></span>${icon('chevron-right')}</button>`;
+    } else if (!next && day >= 18 && day <= 25) {
+      html = `<button type="button" class="todo-item" onclick="openRencana('${R.berikut}')"><span class="todo-ico">🗓️</span><span><b>Susun anggaran ${R.berikut}</b><small>Tetapkan target tiap pos sebelum gajian tgl 26</small></span>${icon('chevron-right')}</button>`;
+    }
+  }
+  box.innerHTML = html;
+}
 function renderRencana() {
   const box = document.getElementById('rencanaBox');
   if (!box) return;
   const R = rencanaR();
+  renderRencanaTodo(onCloudflare() ? R : null);
   if (!onCloudflare() || !R) { box.innerHTML = ''; return; }
   const kini = R.data[R.kini], next = R.data[R.berikut], lalu = R.data[R.lalu];
   const range = periodeRange(R.berikut);
