@@ -3,7 +3,7 @@
 // Strategi "jaringan dulu": selalu ambil versi terbaru dari GitHub Pages,
 // cadangan dari cache hanya dipakai saat offline. Data keuangan (Apps Script)
 // TIDAK pernah disimpan di cache.
-const CACHE = 'mencatat-uang-v25';
+const CACHE = 'mencatat-uang-v26';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

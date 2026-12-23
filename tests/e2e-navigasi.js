@@ -10,6 +10,8 @@ console.log('[tab bawah]',await p.$$eval('.bottom-nav .nav-tab',e=>e.filter(x=>g
 console.log('[hero]',(await p.$eval('#heroBox',e=>e.innerText.replace(/\s+/g,' '))).match(/Lagi aman BOLEH BELANJA HARIAN Rp[\d.]+\/hari/)?.[0]);
 console.log('[tinggi Beranda < 2 layar]',await p.evaluate(()=>document.body.scrollHeight<844*2));
 console.log('[perlu tindakan tampil]',await p.$eval('#todoWrap',e=>!e.classList.contains('empty')),'| isi:',await p.$$eval('#todoWrap > div:not(#todoHead)',e=>e.filter(x=>x.innerHTML.trim()).map(x=>x.id).join(',')));
+await p.click('.hero-minis .hm.all');await p.waitForTimeout(150);
+console.log('[Total saldo → dompet]',await p.evaluate(()=>!document.getElementById('tab-rekening').classList.contains('hidden')&&document.getElementById('accountList').getBoundingClientRect().top<500),(await p.$$eval('#accountList .tx-row',e=>e.slice(0,2).map(x=>x.querySelector('.tx-name').textContent+' '+x.querySelector('.tx-amt').textContent))).join(' | '));
 await p.click('.bottom-nav .nav-tab[data-tab="atur"]');await p.waitForTimeout(150);
 console.log('[ubin Lainnya]',await p.$$eval('.hub-tile b',e=>e.map(x=>x.textContent).join(' | ')));
 for(const [t,id] of [['Tabungan','tab-rekening'],['Laporan','tab-laporan'],['Utang','tab-utang'],['Zakat','tab-zakat']]){

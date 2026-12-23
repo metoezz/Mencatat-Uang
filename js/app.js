@@ -2856,15 +2856,7 @@ function renderBudgets() {
 function renderAccounts() {
   const kpi = appState.dashboard.kpi;
   const accounts = appState.accounts || [];
-  document.getElementById('accountHero').innerHTML = `
-    <div class="hero home-hero">
-      <div class="hero-label">Total saldo semua rekening</div>
-      <div class="hero-value num">${formatRp(kpi.totalSeluruhRekening)}</div>
-      <div class="hero-row">
-        <div>Tabungan<strong class="num">${formatRp(kpi.totalAkumulasiTabungan)}</strong></div>
-        <div>Jumlah akun<strong>${accounts.length}</strong></div>
-      </div>
-    </div>`;
+  document.getElementById('accountSub').innerHTML = `Total <b class="num">${formatRp(kpi.totalSeluruhRekening)}</b> · tabungan ${formatRpShort(kpi.totalAkumulasiTabungan)} · ${accounts.length} rekening`;
 
   const list = document.getElementById('accountList');
   if (accounts.length === 0) {

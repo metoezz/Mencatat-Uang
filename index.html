@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261223d" />
+  <link rel="stylesheet" href="css/app.css?v=20261223e" />
 </head>
 <body>
   <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
@@ -211,6 +211,15 @@
       <section id="tab-rekening" class="hidden">
         <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Tabungan &amp; Aset</h1><p>Semua harta keluarga di satu tempat</p></div>
+        <!-- Saldo tiap dompet: paling sering dicek, jadi paling atas -->
+        <div class="section-head" id="rekeningSec" style="margin-top: 0;">
+          <div>
+            <h2>Rekening & Dompet</h2>
+            <p id="accountSub">Saldo akhir tiap rekening & dompet</p>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openAccountModal()">+ Rekening</button>
+        </div>
+        <div class="list-card" id="accountList"></div>
         <div id="tbHero"></div>
         <div id="tbBulan"></div>
         <div id="tbDarurat"></div>
@@ -227,16 +236,6 @@
         <div id="tbInvest"></div>
         <div id="tbEmas"></div>
         <div id="tbValas"></div>
-        <div class="section-head">
-          <div>
-            <h2>Rekening & Dompet</h2>
-            <p>Saldo akhir dan mutasi masuk/keluar</p>
-          </div>
-          <button class="btn btn-primary btn-sm" onclick="openAccountModal()">+ Rekening</button>
-        </div>
-
-        <div id="accountHero"></div>
-        <div class="list-card" id="accountList"></div>
 
       </section>
 
@@ -1343,6 +1342,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261223d"></script>
+  <script src="js/app.js?v=20261223e"></script>
 </body>
 </html>
