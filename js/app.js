@@ -2799,12 +2799,12 @@ function renderBudgets() {
   renderRencana();
   const posSummary = (appState.dashboard && appState.dashboard.posSummary) || [];
   const items = appState.budgetItems || [];
-  const sum26 = items.reduce((a, b) => a + (b.alokasi26 || 0), 0);
-  const sum1 = items.reduce((a, b) => a + (b.alokasi1 || 0), 0);
+  const totA = posSummary.reduce((a, b) => a + b.anggaran, 0), totR = posSummary.reduce((a, b) => a + b.realisasi, 0);
+  void items;
   document.getElementById('budgetSummary').innerHTML = `
-    <div><div class="lbl">Gaji tgl 26</div><div class="val num">${formatRpShort(sum26)}</div></div>
-    <div><div class="lbl">Gaji tgl 1</div><div class="val num">${formatRpShort(sum1)}</div></div>
-    <div><div class="lbl">Total</div><div class="val num">${formatRpShort(sum26 + sum1)}</div></div>`;
+    <div><div class="lbl">Terpakai</div><div class="val num">${formatRpShort(totR)}</div></div>
+    <div><div class="lbl">Anggaran</div><div class="val num">${formatRpShort(totA)}</div></div>
+    <div><div class="lbl">${totA - totR < 0 ? 'Lebih' : 'Sisa'}</div><div class="val num ${totA - totR < 0 ? 'text-rose' : ''}">${formatRpShort(Math.abs(totA - totR))}</div></div>`;
 
   const list = document.getElementById('budgetList');
   if (posSummary.length === 0) {
@@ -2814,39 +2814,40 @@ function renderBudgets() {
 
   const order = (appState.kantongList || []).slice();
   posSummary.forEach(b => { if (order.indexOf(b.kantong) === -1) order.push(b.kantong); });
+  const lipat = lipatSet();
+  const rem = appState.reminders || {};
+  if (pmPos && document.getElementById('posModal').classList.contains('open')) setTimeout(() => openPosDetail(pmPos), 0);
 
   list.innerHTML = order.map(k => {
     const rows = posSummary.filter(b => b.kantong === k);
     if (rows.length === 0) return '';
-    const totA = rows.reduce((a, b) => a + b.anggaran, 0);
-    const totR = rows.reduce((a, b) => a + b.realisasi, 0);
-    const body = rows.map(b => {
+    const gA = rows.reduce((a, b) => a + b.anggaran, 0);
+    const gR = rows.reduce((a, b) => a + b.realisasi, 0);
+    const over = rows.filter(b => b.sisa < 0).length;
+    const closed = lipat.has(k);
+    const body = closed ? '' : rows.map(b => {
       const barWidth = Math.min(100, Math.max(0, b.persen));
       const barColor = getProgressColor(b.status);
       return `
-        <div class="b-row" onclick="openBudgetModal(${b.rowNum})" role="button" tabindex="0">
+        <div class="b-row slim" onclick='openPosDetail(${JSON.stringify(b.pos).replace(/'/g, "&#39;")})' role="button" tabindex="0">
           <div class="k-top">
-            <span class="k-name">${escapeHtml(b.pos)}</span>
-            <span class="k-sisa num ${b.sisa < 0 ? 'text-rose' : ''}">${b.sisa < 0 ? 'Lebih ' + formatRp(-b.sisa) : 'Sisa ' + formatRp(b.sisa)}</span>
+            <span class="k-name">${escapeHtml(b.pos)}${rem[b.pos] ? ` <small class="b-due">${icon('calendar')} tgl ${rem[b.pos]}</small>` : ''}</span>
+            <span class="k-sisa num ${b.sisa < 0 ? 'text-rose' : ''}">${b.sisa < 0 ? 'Lebih ' + formatRpShort(-b.sisa) : 'Sisa ' + formatRpShort(b.sisa)}</span>
           </div>
           <div class="k-track"><div style="width:${barWidth}%; background:${barColor};"></div></div>
-          <div class="k-sub">
-            <span class="num">${formatRpShort(b.realisasi)} dari ${formatRpShort(b.anggaran)}</span>
-            <span class="k-status" style="color:${barColor};">${escapeHtml(b.status)} · ${b.persen}%</span>
-          </div>
-          <div class="b-alloc num">Tgl 26: ${formatRpShort(b.alokasi26)} · Tgl 1: ${formatRpShort(b.alokasi1)}</div>
-          ${b.kantong === 'Tagihan Tetap' ? dueChip(b.pos) : ''}
-          ${jatahBlock(b)}
+          <div class="k-sub"><span class="num">${formatRpShort(b.realisasi)} dari ${formatRpShort(b.anggaran)}</span><span class="k-status" style="color:${barColor};">${b.persen}%</span></div>
+          ${jatahFor(b.pos) ? jatahBlock(b) : ''}
         </div>`;
     }).join('');
     return `
-      <div class="day-group">
-        <div class="group-head">
+      <div class="day-group${closed ? ' closed' : ''}">
+        <button type="button" class="group-head g-toggle" onclick='toggleLipat(${JSON.stringify(k).replace(/'/g, "&#39;")})'>
           ${catIcon(kantongStyle(k))}
-          <span class="g-name">${escapeHtml(k)}</span>
-          <span class="g-total num">${formatRpShort(totR)} / ${formatRpShort(totA)}</span>
-        </div>
-        <div class="list-card">${body}</div>
+          <span class="g-name">${escapeHtml(k)}${over ? ` <small class="g-over">${over} lebih</small>` : ''}</span>
+          <span class="g-total num">${formatRpShort(gR)} / ${formatRpShort(gA)}</span>
+          ${icon('chevron-down')}
+        </button>
+        ${closed ? '' : `<div class="list-card">${body}</div>`}
       </div>`;
   }).join('');
 }
@@ -2926,6 +2927,9 @@ function syncTxTypeVisibility() {
   document.getElementById('txAkunTujuan').required = isTransfer;
   document.getElementById('lblAkunSumber').textContent =
     isTransfer ? 'Rekening / Dompet Sumber' : (tipe === 'Pemasukan' ? 'Rekening / Dompet Penerima' : 'Rekening / Dompet Sumber');
+  document.querySelectorAll('#tipeSeg [data-tipe]').forEach(b => b.classList.toggle('active', b.dataset.tipe === tipe));
+  renderPosGrid();
+  renderTxMoreSum();
 }
 
 function openTxModal(rowNum) {
@@ -2971,10 +2975,16 @@ function openTxModal(rowNum) {
     const dd = String(today.getDate()).padStart(2, '0');
     document.getElementById('txTanggal').value = `${yyyy}-${mm}-${dd}`;
     selectOleh(localStorage.getItem(STORAGE_KEYS.LAST_OLEH) || 'Suami');
+    const fav = frequentPos('Pengeluaran')[0];
+    if (fav) document.getElementById('txPos').value = fav;
     onPosChange();
+    suggestAkun();
   }
 
+  akunManual = Boolean(rowNum);
+  document.getElementById('txMore').open = false;
   syncTxTypeVisibility();
+  renderDateChips();
   document.getElementById('txModal').classList.add('open');
   if (typeof updateJatahHint === 'function') updateJatahHint();
   if (typeof prepareTxExtras === 'function') prepareTxExtras(Boolean(rowNum));
@@ -6544,3 +6554,108 @@ document.getElementById('btnEvTutup').addEventListener('click', async () => {
   } catch (err) { showToast(err.message || String(err), true); }
   finally { setLoading(false); }
 });
+
+
+// =====================================================================
+// TAHAP 2: FORMULIR CATAT RINGKAS
+// Jenis (Keluar/Masuk/Pindah) → nominal → pos tersering (ubin) → dompet → tanggal (Hari ini/Kemarin).
+// Tipe & Kantong tetap terisi otomatis dari pos; bisa dilihat di "Opsi lain".
+// =====================================================================
+let akunManual = false;
+function frequentPos(tipe) {
+  const opts = ((appState && appState.posOptions) || []).filter(o => o.tipe === tipe && o.pos !== 'Pakai Dana Darurat' && o.pos !== 'Isi Ulang Dana Darurat');
+  const n = {};
+  ((appState && appState.transactions) || []).forEach(t => { if (t.tipe === tipe) n[t.pos] = (n[t.pos] || 0) + 1; });
+  return opts.map((o, i) => ({ pos: o.pos, n: n[o.pos] || 0, i })).sort((a, b) => b.n - a.n || a.i - b.i).map(x => x.pos);
+}
+function renderPosGrid() {
+  const box = document.getElementById('posGrid');
+  if (!box || !appState) return;
+  const tipe = document.getElementById('txTipe').value;
+  const cur = document.getElementById('txPos').value;
+  let list = frequentPos(tipe).slice(0, 6);
+  if (cur && list.indexOf(cur) === -1) { const o = (appState.posOptions || []).find(x => x.pos === cur); if (o && o.tipe === tipe) list = [cur].concat(list.slice(0, 5)); }
+  box.innerHTML = list.map(pos => {
+    const o = (appState.posOptions || []).find(x => x.pos === pos) || {};
+    return `<button type="button" class="pos-tile${pos === cur ? ' on' : ''}" data-pos="${escapeHtml(pos)}">${catIcon(txStyle({ pos, kantong: o.kantong, tipe }))}<span>${escapeHtml(pos)}</span></button>`;
+  }).join('');
+  box.querySelectorAll('[data-pos]').forEach(b => b.addEventListener('click', () => {
+    document.getElementById('txPos').value = b.dataset.pos;
+    onPosChange(); suggestAkun();
+    if (typeof updateJatahHint === 'function') updateJatahHint();
+    if (typeof updateSplitSum === 'function') updateSplitSum();
+  }));
+  const sel = document.getElementById('txPos');
+  sel.classList.toggle('is-other', Boolean(cur) && list.indexOf(cur) === -1);
+}
+// Dompet: yang terakhir dipakai untuk pos ini (selama belum dipilih manual).
+function suggestAkun() {
+  if (akunManual || !appState) return;
+  const pos = document.getElementById('txPos').value;
+  const last = ((appState.transactions || []).filter(t => t.pos === pos && t.akunSumber).sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))[0]);
+  const sel = document.getElementById('txAkunSumber');
+  if (last && [...sel.options].some(o => o.value === last.akunSumber)) sel.value = last.akunSumber;
+}
+function renderDateChips() {
+  const box = document.getElementById('dateChips'); if (!box) return;
+  const t = startOfToday(), y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
+  const v = document.getElementById('txTanggal').value;
+  box.innerHTML = [['Hari ini', isoOf(t)], ['Kemarin', isoOf(y)]].map(([l, iso]) => `<button type="button" class="chip${v === iso ? ' on' : ''}" data-tgl="${iso}">${l}</button>`).join('');
+  box.querySelectorAll('[data-tgl]').forEach(b => b.addEventListener('click', () => { document.getElementById('txTanggal').value = b.dataset.tgl; renderDateChips(); }));
+}
+function renderTxMoreSum() {
+  const el = document.getElementById('txMoreSum'); if (!el) return;
+  el.textContent = '· ' + document.getElementById('txTipe').value + ' · ' + (document.getElementById('txKantong').value || '-');
+}
+document.querySelectorAll('#tipeSeg [data-tipe]').forEach(b => b.addEventListener('click', () => {
+  const tipe = b.dataset.tipe;
+  document.getElementById('txTipe').value = tipe;
+  const opt = document.getElementById('txPos').selectedOptions[0];
+  if (!opt || opt.dataset.tipe !== tipe) { const f = frequentPos(tipe)[0]; if (f) document.getElementById('txPos').value = f; }
+  onPosChange(); suggestAkun();
+  if (typeof updateJatahHint === 'function') updateJatahHint();
+}));
+document.getElementById('txAkunSumber').addEventListener('change', () => { akunManual = true; });
+document.getElementById('txTanggal').addEventListener('change', renderDateChips);
+document.getElementById('txKantong').addEventListener('input', renderTxMoreSum);
+
+// =====================================================================
+// TAHAP 2: TAB ANGGARAN TENANG — satu baris per pos, detail saat diketuk, kelompok bisa dilipat.
+// =====================================================================
+const LIPAT_KEY = 'mencatat_uang_lipat_v1';
+function lipatSet() { try { return new Set(JSON.parse(localStorage.getItem(LIPAT_KEY) || '[]')); } catch (e) { return new Set(); } }
+function toggleLipat(k) {
+  const set = lipatSet(); set.has(k) ? set.delete(k) : set.add(k);
+  localStorage.setItem(LIPAT_KEY, JSON.stringify([...set]));
+  renderBudgets();
+}
+let pmPos = '';
+function openPosDetail(pos) {
+  pmPos = pos;
+  const b = ((appState.dashboard && appState.dashboard.posSummary) || []).find(x => x.pos === pos);
+  if (!b) return;
+  dueChipPos.length = 0; jatahChipPos.length = 0;
+  const color = getProgressColor(b.status);
+  const R = rencanaR && rencanaR();
+  const plan = R && onCloudflare() ? rencanaBerlaku(selectedPeriode) : null;
+  const item = plan ? rcItems(plan, R.data[shiftPeriode(selectedPeriode, -1)]).find(x => x.pos === pos) : null;
+  document.getElementById('pmTitle').textContent = pos;
+  document.getElementById('pmBody').innerHTML = `
+    <div class="pm-kantong">${catIcon(kantongStyle(b.kantong))}<span>${escapeHtml(b.kantong)} · ${escapeHtml(selectedPeriode)}</span></div>
+    <div class="pm-big num ${b.sisa < 0 ? 'text-rose' : ''}">${b.sisa < 0 ? 'Lebih ' + formatRp(-b.sisa) : 'Sisa ' + formatRp(b.sisa)}</div>
+    <div class="k-track big"><div style="width:${Math.min(100, Math.max(0, b.persen))}%;background:${color}"></div></div>
+    <div class="pm-grid">
+      <div><span>Terpakai</span><b class="num">${formatRp(b.realisasi)}</b></div>
+      <div><span>Anggaran</span><b class="num">${formatRp(b.anggaran)}</b></div>
+      <div><span>Gaji tgl 26</span><b class="num">${formatRp(b.alokasi26)}</b></div>
+      <div><span>Gaji tgl 1</span><b class="num">${formatRp(b.alokasi1)}</b></div>
+    </div>
+    <div class="pm-status" style="color:${color}">${escapeHtml(b.status)} · ${b.persen}%${item && item.ubah ? ` · rencana ${formatRpShort(item.rencana)} ${item.ubah > 0 ? '+' : '−'}${formatRpShort(Math.abs(item.ubah))} geser/bawa` : ''}</div>
+    <div class="pm-chips">${b.kantong === 'Tagihan Tetap' ? dueChip(b.pos) : ''}${jatahBlock(b)}</div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('posModal');openTxModal();document.getElementById('txPos').value=${JSON.stringify(pos).replace(/"/g, '&quot;')};onPosChange();suggestAkun();updateJatahHint()">+ Catat di pos ini</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-primary" onclick="closeModal('posModal');openBudgetModal(${b.rowNum || 'null'})">${plan ? 'Geser anggaran' : 'Ubah anggaran'}</button>
+    </div>`;
+  document.getElementById('posModal').classList.add('open');
+}

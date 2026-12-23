@@ -1579,3 +1579,46 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
   font: inherit; font-size: 14px; font-weight: 700; color: var(--primary); cursor: pointer; }
 .back-link .ico { width: 18px; height: 18px; }
 .todo-wrap + .quick-wrap, #heroBox + .todo-wrap.empty + .quick-wrap { margin-top: 18px; }
+
+/* ===== Tahap 2: formulir catat ringkas ===== */
+.tipe-seg .seg-btn { font-size: 15px; padding: 11px 0; }
+.tipe-seg .seg-btn.active[data-tipe="Pengeluaran"] { background: #fde4e7; border-color: var(--rose); color: var(--rose); }
+.tipe-seg .seg-btn.active[data-tipe="Pemasukan"] { background: #dcefe3; border-color: var(--primary); color: var(--primary); }
+.tipe-seg .seg-btn.active[data-tipe="Transfer"] { background: #e2e8f0; border-color: #475569; color: #334155; }
+.pos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.pos-grid:empty { display: none; }
+.pos-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 8px; border-radius: 14px; border: 1.5px solid var(--border);
+  background: var(--surface); font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.pos-tile span { font-size: 11.5px; font-weight: 700; line-height: 1.2; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pos-tile .cat-ic, .pos-tile .tx-icon { width: 34px; height: 34px; }
+.pos-tile.on { border-color: var(--primary); background: #e8f3ec; box-shadow: 0 0 0 1px var(--primary) inset; }
+.pos-select { font-size: 13.5px; color: var(--text-muted); }
+.pos-select.is-other { color: inherit; border-color: var(--primary); }
+.date-row { display: flex; gap: 8px; align-items: center; }
+.date-row .chips { margin: 0; flex-shrink: 0; flex-wrap: nowrap; }
+.date-row .input { flex: 1; min-width: 0; }
+.chip.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.tx-more { border: 1px dashed var(--border); border-radius: 14px; padding: 4px 12px; }
+.tx-more summary { cursor: pointer; font-weight: 700; font-size: 13.5px; padding: 8px 0; color: var(--text-muted); list-style: none; }
+.tx-more summary::-webkit-details-marker { display: none; }
+.tx-more summary::before { content: '▸ '; } .tx-more[open] summary::before { content: '▾ '; }
+.tx-more summary small { font-weight: 600; opacity: 0.8; }
+.tx-more > .form-grid { padding-bottom: 8px; }
+
+/* ===== Tahap 2: tab Anggaran tenang ===== */
+.b-row.slim { padding: 11px 14px; }
+.b-row.slim .k-sub { margin-top: 4px; }
+.b-due { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+.b-due .ico { width: 12px; height: 12px; }
+.g-toggle { width: 100%; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.g-toggle > .ico:last-child { width: 18px; height: 18px; color: var(--text-muted); transition: transform .2s; }
+.day-group.closed .g-toggle > .ico:last-child { transform: rotate(-90deg); }
+.g-over { font-size: 11px; font-weight: 800; color: var(--rose); margin-left: 4px; }
+.pm-kantong { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); font-weight: 600; }
+.pm-big { font-size: 28px; font-weight: 800; margin: 10px 0 8px; }
+.pm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 6px; }
+.pm-grid > div { padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.pm-grid span { display: block; font-size: 11px; color: var(--text-muted); font-weight: 700; } .pm-grid b { font-size: 15px; }
+.pm-status { font-size: 13px; font-weight: 700; margin: 6px 0 10px; }
+.pm-chips { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.segmented.tipe-seg { grid-template-columns: repeat(3, 1fr); display: grid; }

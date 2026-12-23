@@ -23,7 +23,7 @@ if(scheme==='light'){
  await p.mouse.move(bb.x+20,bb.y+15);await p.mouse.down();await p.waitForTimeout(800);await p.mouse.up();await p.waitForTimeout(300);
  console.log('tahan chip -> modal terbuka:',await p.$eval('#txModal',e=>e.classList.contains('open')),'| nominal:',await p.inputValue('#txNominal'),'| deskripsi:',await p.inputValue('#txDeskripsi'));
  // ubah nominal, centang favorit, simpan
- await p.fill('#txNominal','');await p.type('#txNominal','30000');await p.fill('#txDeskripsi','Bensin motor');await p.check('#txFav');
+ await p.fill('#txNominal','');await p.type('#txNominal','30000');await p.fill('#txDeskripsi','Bensin motor');await p.evaluate(()=>document.getElementById('txMore').open=true);await p.check('#txFav');
  await p.click('#txForm button[type=submit]');await p.waitForTimeout(900);
  console.log('setelah simpan favorit -> chips:',await p.$$eval('.quick-chip',e=>e.map(x=>x.querySelector('.q-name').textContent+(x.classList.contains('pinned')?'*':''))));
  await p.screenshot({path:S+'/k-chips.png',clip:{x:0,y:0,width:390,height:560}});

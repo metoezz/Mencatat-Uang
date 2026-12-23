@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261223a" />
+  <link rel="stylesheet" href="css/app.css?v=20261223b" />
 </head>
 <body>
 
@@ -329,18 +329,11 @@
         </div>
         <div class="form-grid">
           <div class="form-group full">
-            <label>Dicatat Oleh</label>
-            <div class="oleh-label hidden" id="olehLabel"></div>
-            <div class="segmented" id="olehSeg">
-              <button type="button" class="seg-btn active" data-oleh="Suami" onclick="selectOleh('Suami')">Suami</button>
-              <button type="button" class="seg-btn" data-oleh="Istri" onclick="selectOleh('Istri')">Istri</button>
+            <div class="segmented tipe-seg" id="tipeSeg">
+              <button type="button" class="seg-btn" data-tipe="Pengeluaran">Keluar</button>
+              <button type="button" class="seg-btn" data-tipe="Pemasukan">Masuk</button>
+              <button type="button" class="seg-btn" data-tipe="Transfer">Pindah</button>
             </div>
-            <input type="hidden" id="txOleh" value="Suami" required />
-          </div>
-
-          <div class="form-group">
-            <label for="txTanggal">Tanggal</label>
-            <input type="date" id="txTanggal" class="input" required />
           </div>
 
           <div class="form-group full">
@@ -360,23 +353,9 @@
 
           <div class="form-group full">
             <label for="txPos">Pos Transaksi</label>
-            <select id="txPos" class="select" required></select>
+            <div class="pos-grid" id="posGrid"></div>
+            <select id="txPos" class="select pos-select" required></select>
             <div class="tx-hint" id="txJatahHint"></div>
-          </div>
-
-          <div class="form-group">
-            <label for="txTipe">Tipe Transaksi</label>
-            <select id="txTipe" class="select" required>
-              <option value="Pengeluaran">Pengeluaran</option>
-              <option value="Pemasukan">Pemasukan</option>
-              <option value="Transfer">Transfer</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="txKantong">Kantong Digital</label>
-            <input type="text" id="txKantong" class="input" list="kantongDatalist" placeholder="Otomatis dari Pos" required />
-            <datalist id="kantongDatalist"></datalist>
           </div>
 
           <div class="form-group full" id="groupAkunSumber">
@@ -390,32 +369,65 @@
           </div>
 
           <div class="form-group full">
+            <label for="txTanggal">Tanggal</label>
+            <div class="date-row">
+              <div class="chips" id="dateChips"></div>
+              <input type="date" id="txTanggal" class="input" required />
+            </div>
+          </div>
+
+          <div class="form-group full">
             <label for="txDeskripsi">Deskripsi / Catatan</label>
             <input type="text" id="txDeskripsi" class="input" placeholder="Contoh: Belanja sayur & lauk mingguan" />
             <div class="chips tag-suggest" id="txTagSuggest"></div>
           </div>
 
-          <div class="form-group full" id="splitGroup">
-            <div id="splitRows"></div>
-            <button type="button" id="btnSplit" class="btn btn-ghost btn-sm split-add">✂️ Pecah struk ke beberapa pos</button>
-          </div>
-
           <div class="form-group full">
-            <label class="fav-toggle"><input type="checkbox" id="txFav" /> Jadikan tombol <strong>Catat cepat</strong> di Beranda</label>
-          </div>
-
-          <div class="form-group full" id="rutinGroup">
-            <label class="fav-toggle"><input type="checkbox" id="txRutin" /> Ulangi tiap bulan (transaksi rutin: SPP, langganan, arisan)</label>
-          </div>
-
-          <div class="form-group full" id="talGroup">
-            <label class="fav-toggle"><input type="checkbox" id="txTal" /> Ditalangi untuk orang lain (nanti diganti)</label>
-            <div class="tal-fields hidden" id="talFields">
-              <input type="text" id="txTalUntuk" class="input" list="talNames" placeholder="Untuk siapa? (mis. Fano)" autocomplete="off" />
-              <input type="text" id="txTalNominal" class="input num money-input" inputmode="numeric" placeholder="Jumlah ditalangi" autocomplete="off" />
+            <label>Dicatat Oleh</label>
+            <div class="oleh-label hidden" id="olehLabel"></div>
+            <div class="segmented" id="olehSeg">
+              <button type="button" class="seg-btn active" data-oleh="Suami" onclick="selectOleh('Suami')">Suami</button>
+              <button type="button" class="seg-btn" data-oleh="Istri" onclick="selectOleh('Istri')">Istri</button>
             </div>
-            <datalist id="talNames"></datalist>
+            <input type="hidden" id="txOleh" value="Suami" required />
           </div>
+
+          <details class="form-group full tx-more" id="txMore">
+            <summary>Opsi lain <small id="txMoreSum"></small></summary>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="txTipe">Tipe Transaksi</label>
+                <select id="txTipe" class="select" required>
+                  <option value="Pengeluaran">Pengeluaran</option>
+                  <option value="Pemasukan">Pemasukan</option>
+                  <option value="Transfer">Transfer</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="txKantong">Kantong Digital</label>
+                <input type="text" id="txKantong" class="input" list="kantongDatalist" placeholder="Otomatis dari Pos" required />
+                <datalist id="kantongDatalist"></datalist>
+              </div>
+              <div class="form-group full" id="splitGroup">
+                <div id="splitRows"></div>
+                <button type="button" id="btnSplit" class="btn btn-ghost btn-sm split-add">✂️ Pecah struk ke beberapa pos</button>
+              </div>
+              <div class="form-group full">
+                <label class="fav-toggle"><input type="checkbox" id="txFav" /> Jadikan tombol <strong>Catat cepat</strong> di Beranda</label>
+              </div>
+              <div class="form-group full" id="rutinGroup">
+                <label class="fav-toggle"><input type="checkbox" id="txRutin" /> Ulangi tiap bulan (transaksi rutin: SPP, langganan, arisan)</label>
+              </div>
+              <div class="form-group full" id="talGroup">
+                <label class="fav-toggle"><input type="checkbox" id="txTal" /> Ditalangi untuk orang lain (nanti diganti)</label>
+                <div class="tal-fields hidden" id="talFields">
+                  <input type="text" id="txTalUntuk" class="input" list="talNames" placeholder="Untuk siapa? (mis. Fano)" autocomplete="off" />
+                  <input type="text" id="txTalNominal" class="input num money-input" inputmode="numeric" placeholder="Jumlah ditalangi" autocomplete="off" />
+                </div>
+                <datalist id="talNames"></datalist>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="modal-actions">
@@ -865,6 +877,17 @@
     </div>
   </div>
 
+  <!-- MODAL: DETAIL POS ANGGARAN -->
+  <div id="posModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="pmTitle">Pos</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('posModal')">✕</button>
+      </div>
+      <div id="pmBody"></div>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1254,6 +1277,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261223a"></script>
+  <script src="js/app.js?v=20261223b"></script>
 </body>
 </html>

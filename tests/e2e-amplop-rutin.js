@@ -26,7 +26,7 @@ console.log('   arisan ditandai:',gas.call({action:'getAppData'}).berulang.find(
 await p.click('.nav-fab');await p.waitForTimeout(200);
 await p.selectOption('#txPos','Belanja Dapur');await p.selectOption('#txAkunSumber','BCA');await p.fill('#txNominal','450000');await p.fill('#txDeskripsi','SPP Kakak');await p.fill('#txTanggal','2026-12-10');
 console.log('[form] pilihan rutin tampil:',await p.$eval('#rutinGroup',e=>!e.classList.contains('hidden')));
-await p.check('#txRutin');await p.click('#txForm button[type=submit]');
+await p.evaluate(()=>document.getElementById('txMore').open=true);await p.check('#txRutin');await p.click('#txForm button[type=submit]');
 await p.waitForFunction(()=>(appState.berulang||[]).some(x=>x.template.deskripsi==='SPP Kakak'),null,{timeout:15000});
 const spp=await p.evaluate(()=>appState.berulang.find(x=>x.template.deskripsi==='SPP Kakak'));
 console.log('[rutin baru] tgl',spp.hari,'| terakhir',spp.terakhir,'| nominal',spp.template.nominal);

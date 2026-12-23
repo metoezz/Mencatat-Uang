@@ -12,10 +12,10 @@ const tab=t=>p.evaluate(t=>[...document.querySelectorAll('[data-tab]')].find(e=>
 console.log('tagihan di Beranda (sebelum diatur):',JSON.stringify((await p.textContent('#billBox')).trim()));
 await tab('anggaran');await p.waitForTimeout(200);
 console.log('chip di Anggaran:',await p.$$eval('.due-chip:not(:has(svg path[d^="M16 21v-2"]))',e=>e.map(x=>x.textContent.trim())));
-await p.click('text=Atur jatuh tempo');await p.waitForTimeout(200);console.log('modal pengingat:',await p.textContent('#reminderTitle'));
+await p.evaluate(()=>openPosDetail(appState.dashboard.posSummary.find(b=>b.kantong==='Tagihan Tetap'&&!(appState.reminders||{})[b.pos]).pos));await p.waitForTimeout(150);await p.click('#posModal >> text=Atur jatuh tempo');await p.waitForTimeout(200);console.log('modal pengingat:',await p.textContent('#reminderTitle'));
 await p.fill('#remDay','5');await p.click('#reminderForm button[type=submit]');await p.waitForTimeout(800);
 console.log('setelah disimpan, chip:',await p.$$eval('.due-chip',e=>e.map(x=>x.textContent.trim())),'| sheet PENGINGAT:',JSON.stringify(gas.sheets.PENGINGAT_TAGIHAN&&gas.sheets.PENGINGAT_TAGIHAN.getRange(1,1,2,2).getValues()));
-await p.screenshot({path:S+'/q-anggaran.png'});
+await p.evaluate(()=>closeModal('posModal'));await p.screenshot({path:S+'/q-anggaran.png'});
 await tab('dashboard');await p.waitForTimeout(200);
 console.log('tagihan di Beranda:',(await p.textContent('#billBox')).replace(/\s+/g,' ').trim());
 await p.screenshot({path:S+'/q-home.png'});

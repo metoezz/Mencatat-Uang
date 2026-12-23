@@ -9,13 +9,13 @@ await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await 
 await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
 const tab=t=>p.evaluate(t=>[...document.querySelectorAll('[data-tab]')].find(e=>e.dataset.tab===t).click(),t);
 await tab('anggaran');await p.waitForTimeout(200);
-await p.click('text=Bagi jatah Suami/Istri >> nth=0');await p.waitForTimeout(200);
+await p.click('.b-row >> nth=0');await p.waitForTimeout(150);await p.click('#posModal >> text=Bagi jatah Suami/Istri');await p.waitForTimeout(200);
 console.log('modal:',await p.textContent('#jatahTitle'));await p.click('#jtHalf');
 console.log('50:50 ->',await p.inputValue('#jtSuami'),'/',await p.inputValue('#jtIstri'),'|',(await p.textContent('#jatahSum')).trim());
 await p.screenshot({path:S+'/r-jatah-modal.png'});
 await p.click('#jatahForm button[type=submit]');await p.waitForTimeout(800);
 console.log('Anggaran, Belanja Dapur:',(await p.textContent('.jatah-box')).replace(/\s+/g,' ').trim(),'| sheet JATAH_POS:',JSON.stringify(gas.sheets.JATAH_POS.getRange(2,1,1,3).getValues()));
-await p.screenshot({path:S+'/r-anggaran.png'});
+await p.evaluate(()=>closeModal('posModal'));await p.screenshot({path:S+'/r-anggaran.png'});
 await tab('dashboard');await p.waitForTimeout(200);
 console.log('Beranda (Istri):',(await p.textContent('#jatahBox')).replace(/\s+/g,' ').trim());
 await p.evaluate(()=>document.getElementById('jatahBox').scrollIntoView());await p.evaluate(()=>window.scrollBy(0,-80));await p.screenshot({path:S+'/r-home.png'});

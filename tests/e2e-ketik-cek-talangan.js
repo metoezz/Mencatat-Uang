@@ -30,7 +30,7 @@ await p.fill('#txTanggal','2026-12-17');await p.fill('#txNominal','');await p.ty
 await p.click('#txModal .btn-secondary');answer=true;
 console.log('== 3. TALANGAN');
 await p.click('.nav-fab');await p.waitForTimeout(150);await p.fill('#txSmart','sarapan 30rb cash');await p.press('#txSmart','Enter');
-await p.check('#txTal');await p.fill('#txTalUntuk','Fano');await p.fill('#txTalNominal','');await p.type('#txTalNominal','12000');await p.fill('#txDeskripsi','sarapan, fano titip 12k');
+await p.evaluate(()=>document.getElementById('txMore').open=true);await p.check('#txTal');await p.fill('#txTalUntuk','Fano');await p.fill('#txTalNominal','');await p.type('#txTalNominal','12000');await p.fill('#txDeskripsi','sarapan, fano titip 12k');
 await p.screenshot({path:S+'/s-talform.png'});
 await p.click('#txForm button[type=submit]');await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:10000});await p.waitForTimeout(300);
 console.log('  sheet TALANGAN:',JSON.stringify(gas.sheets.TALANGAN.getRange(2,2,1,6).getValues()));

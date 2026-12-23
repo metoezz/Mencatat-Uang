@@ -15,7 +15,7 @@ await p.selectOption('#txAkunSumber',{index:1}).catch(()=>{});await p.fill('#txD
 await p.screenshot({path:S+'/d-form.png'});
 await p.click('#txForm button[type=submit]');await p.waitForTimeout(800);
 const last=sent.filter(x=>x.action==='addTransaction').pop();console.log('sent nominal =',last&&last.payload.nominal, typeof (last&&last.payload.nominal));
-await tab(p,'anggaran');await p.click('.b-row');await p.waitForTimeout(300);console.log('budget edit alokasi26 ->',await p.inputValue('#budAlokasi26'));
+await tab(p,'anggaran');await p.click('.b-row');await p.click('#posModal .btn-primary');await p.waitForTimeout(300);console.log('budget edit alokasi26 ->',await p.inputValue('#budAlokasi26'));
 await p.click('#budgetForm button[type=submit]');await p.waitForTimeout(600);const bl=sent.filter(x=>x.action==='saveBudgetItem').pop();console.log('sent alokasi26 =',bl&&bl.payload.alokasi26);
 p=await open('dark');await p.screenshot({path:S+'/d-dark-dash.png'});await tab(p,'transaksi');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-dark-tx.png'});
 await tab(p,'rekening');await p.waitForTimeout(300);await p.screenshot({path:S+'/d-dark-rek.png'});

@@ -103,6 +103,11 @@ Tema krem hangat dengan navigasi 4 tab + tombol catat di tengah: **Beranda · Tr
   gajian, transaksi rutin, dana darurat, talangan, zakat, rapat, rencana anggaran; hanya tampil bila ada), Catat cepat,
   dan 5 transaksi terakhir.
 - **Anggaran**: rencana anggaran, status bulan, amplop belanja mingguan, perkiraan cukup sampai kapan, jatah, daftar pos.
+- **Formulir catat** ringkas: Keluar / Masuk / Pindah → nominal → ubin 6 pos tersering (atau pilih dari semua pos) →
+  dompet (otomatis yang terakhir dipakai untuk pos itu) → tanggal (Hari ini / Kemarin) → catatan. Tipe & Kantong tetap
+  otomatis dari pos; bersama pecah struk, catat cepat, rutin, dan talangan ada di **Opsi lain**.
+- **Tab Anggaran**: satu baris per pos (sisa, bar, terpakai dari anggaran; jatuh tempo & jatah bila diatur), kelompok
+  bisa dilipat, ketuk pos untuk detail (alokasi gaji, status, atur jatuh tempo, bagi jatah, catat di pos ini, ubah/geser).
 - **Lainnya**: ubin Tabungan & Aset, Laporan (termasuk pengeluaran terbesar), Utang & Cicilan, Zakat; di bawahnya
   pengaturan & alat. Halaman di dalamnya punya tombol "‹ Lainnya". Menu ⋮ tetap ada.
 
