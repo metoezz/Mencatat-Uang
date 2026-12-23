@@ -16,9 +16,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261223b" />
+  <link rel="stylesheet" href="css/app.css?v=20261223c" />
 </head>
 <body>
+  <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
 
   <div id="toast" class="toast"></div>
   <div id="syncBadge" class="sync-badge hidden" role="status" aria-live="polite">
@@ -103,6 +104,7 @@
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
               <button id="btnDarurat" class="menu-item" type="button" onclick="openDarurat()"><i data-icon="umbrella"></i> Pakai dana darurat</button>
+              <button id="btnTeksBesar" class="menu-item" type="button" onclick="toggleTeksBesar()"><i data-icon="eye"></i> Teks besar</button>
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
               <button id="btnWa" class="menu-item" type="button"><i data-icon="message-circle"></i> Kirim ke WA pasangan</button>
               <button id="btnRefresh" class="menu-item" type="button"><i data-icon="refresh-cw"></i> Muat ulang data</button>
@@ -1277,6 +1279,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261223b"></script>
+  <script src="js/app.js?v=20261223c"></script>
 </body>
 </html>

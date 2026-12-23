@@ -108,6 +108,8 @@ Tema krem hangat dengan navigasi 4 tab + tombol catat di tengah: **Beranda · Tr
   otomatis dari pos; bersama pecah struk, catat cepat, rutin, dan talangan ada di **Opsi lain**.
 - **Tab Anggaran**: satu baris per pos (sisa, bar, terpakai dari anggaran; jatuh tempo & jatah bila diatur), kelompok
   bisa dilipat, ketuk pos untuk detail (alokasi gaji, status, atur jatuh tempo, bagi jatah, catat di pos ini, ubah/geser).
+- **Nyaman dibaca**: teks abu-abu kontras ≥ 6:1, huruf minimal 12px (isi 14px), tombol & chip setinggi ±40px.
+  **Teks besar** (Lainnya → Teks besar, atau menu ⋮) memperbesar seluruh tampilan ±15% dan diingat per HP.
 - **Lainnya**: ubin Tabungan & Aset, Laporan (termasuk pengeluaran terbesar), Utang & Cicilan, Zakat; di bawahnya
   pengaturan & alat. Halaman di dalamnya punya tombol "‹ Lainnya". Menu ⋮ tetap ada.
 

@@ -2686,14 +2686,14 @@ function renderDashboard() {
     </div>
     <div style="display:flex; justify-content:space-between; gap:12px; font-size:13px;">
       <div>
-        <div style="color:var(--text-muted); font-size:12px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#0f766e;margin-right:5px;"></span>Suami · ${si.count.Suami || 0} transaksi</div>
+        <div style="color:var(--text-muted); font-size:13px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#0f766e;margin-right:5px;"></span>Suami · ${si.count.Suami || 0} transaksi</div>
         <strong class="num" style="font-size:16px;">${formatRp(totSuami)}</strong>
-        <span style="font-size:11px; color:var(--text-muted);">(${pctSuami}%)</span>
+        <span style="font-size:13px; color:var(--text-muted);">(${pctSuami}%)</span>
       </div>
       <div style="text-align:right;">
-        <div style="color:var(--text-muted); font-size:12px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:5px;"></span>Istri · ${si.count.Istri || 0} transaksi</div>
+        <div style="color:var(--text-muted); font-size:13px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:5px;"></span>Istri · ${si.count.Istri || 0} transaksi</div>
         <strong class="num" style="font-size:16px;">${formatRp(totIstri)}</strong>
-        <span style="font-size:11px; color:var(--text-muted);">(${pctIstri}%)</span>
+        <span style="font-size:13px; color:var(--text-muted);">(${pctIstri}%)</span>
       </div>
     </div>
   `;
@@ -4399,7 +4399,7 @@ function donutSvg(parts, size) {
 const WALLET_COLORS = ['#1d4ed8', '#2f6b4a', '#0e7490', '#7c3aed', '#b45309', '#be123c', '#475569'];
 
 // Angka di kotak kecil: lengkap bila muat, disingkat (jt) bila terlalu panjang.
-function fmtMini(v) { const f = formatRp(v); return f.length > 12 ? formatRpShort(v) : f; }
+function fmtMini(v) { const f = formatRp(v); return f.length > (document.body.classList.contains('teks-besar') ? 7 : 11) ? formatRpShort(v) : f; }
 
 function renderHome(d, kpi) {
   const me = getMe();
@@ -4491,6 +4491,7 @@ function renderZakatPage() {
 const ATUR_ITEMS = [
   ['btnPayday', 'hand-coins', 'Catat gajian', 'Gaji + setoran tabungan sekali ketuk'],
   ['btnSyncPeriode', 'pin', 'Jadikan periode aktif di Sheet', ''],
+  ['btnTeksBesar', 'eye', 'Teks besar', ''],
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
   ['btnNotif', 'calendar', 'Notifikasi pengingat', 'Tagihan, gajian, catatan harian'],
   ['btnDarurat', 'umbrella', 'Pakai dana darurat', 'Di luar anggaran bulanan, dengan rencana isi ulang'],
@@ -4533,7 +4534,7 @@ function renderAturPage() {
   box.innerHTML = ATUR_ITEMS.map(([id, ic, label, sub]) => `
     <button type="button" class="set-row${id === 'btnLogout' ? ' danger' : ''}" onclick="document.getElementById('${id}').click()">
       ${catIcon({ icon: ic, fg: id === 'btnLogout' ? '#e11d48' : '#2f6b4a' })}
-      <span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevron-right')}
+      <span><b>${label}</b>${id === 'btnTeksBesar' ? `<small>${teksBesarOn() ? 'Aktif · tampilan diperbesar' : 'Mati · ketuk untuk memperbesar tampilan'}</small>` : (sub ? `<small>${sub}</small>` : '')}</span>${id === 'btnTeksBesar' ? `<span class="switch${teksBesarOn() ? ' on' : ''}" aria-hidden="true"></span>` : icon('chevron-right')}
     </button>`).join('') + `<div class="set-note">${document.getElementById('backupNote').innerHTML}</div>`;
 }
 
@@ -6659,3 +6660,19 @@ function openPosDetail(pos) {
     </div>`;
   document.getElementById('posModal').classList.add('open');
 }
+
+
+// =====================================================================
+// TAHAP 3: TEKS BESAR — seluruh tampilan diperbesar ±15%, diingat per HP.
+// =====================================================================
+const TEKS_BESAR_KEY = 'mencatat_uang_teks_besar';
+function teksBesarOn() { return localStorage.getItem(TEKS_BESAR_KEY) === '1'; }
+function toggleTeksBesar() {
+  const on = !teksBesarOn();
+  localStorage.setItem(TEKS_BESAR_KEY, on ? '1' : '0');
+  document.body.classList.toggle('teks-besar', on);
+  document.getElementById('menuPanel').classList.add('hidden');
+  if (appState) renderData(); else renderAturPage();
+  showToast(on ? 'Teks besar aktif' : 'Teks besar dimatikan');
+}
+document.body.classList.toggle('teks-besar', teksBesarOn());
