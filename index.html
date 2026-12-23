@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261223c" />
+  <link rel="stylesheet" href="css/app.css?v=20261223d" />
 </head>
 <body>
   <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
@@ -103,6 +103,7 @@
               <button id="btnRapat" class="menu-item" type="button"><i data-icon="users"></i> Rapat bulanan berdua</button>
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
+              <button id="btnTambahan" class="menu-item" type="button" onclick="openTambahan()"><i data-icon="hand-coins"></i> Pemasukan tambahan</button>
               <button id="btnDarurat" class="menu-item" type="button" onclick="openDarurat()"><i data-icon="umbrella"></i> Pakai dana darurat</button>
               <button id="btnTeksBesar" class="menu-item" type="button" onclick="toggleTeksBesar()"><i data-icon="eye"></i> Teks besar</button>
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
@@ -211,6 +212,7 @@
         <button type="button" class="back-link" onclick="goTab('atur')"><i data-icon="chevron-left"></i> Lainnya</button>
         <div class="page-head"><h1>Tabungan &amp; Aset</h1><p>Semua harta keluarga di satu tempat</p></div>
         <div id="tbHero"></div>
+        <div id="tbBulan"></div>
         <div id="tbDarurat"></div>
         <div id="tbWhere"></div>
         <div id="tbNet"></div>
@@ -358,6 +360,7 @@
             <div class="pos-grid" id="posGrid"></div>
             <select id="txPos" class="select pos-select" required></select>
             <div class="tx-hint" id="txJatahHint"></div>
+            <button type="button" class="tb-link hidden" id="tbLink" onclick="closeModal('txModal');openTambahan()">💰 Bonus/THR/freelance untuk ditabung? Catat sebagai <b>pemasukan tambahan</b> →</button>
           </div>
 
           <div class="form-group full" id="groupAkunSumber">
@@ -890,6 +893,67 @@
     </div>
   </div>
 
+  <!-- MODAL: PEMASUKAN TAMBAHAN -->
+  <div id="tambahanModal" class="modal-backdrop">
+    <div class="modal modal-tall">
+      <div class="modal-head">
+        <h3>💰 Pemasukan tambahan</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('tambahanModal')">✕</button>
+      </div>
+      <p class="pay-note">Di luar anggaran bulanan (bonus, THR, freelance, jualan, hadiah). Langsung dicatat ke rekening tujuannya, jadi pos tabungan di anggaran tidak berselisih.</p>
+      <form id="tambahanForm">
+        <div class="form-group"><label>Sumber</label><div class="chips" id="tbSumber"></div></div>
+        <div class="form-grid" style="margin-top:8px">
+          <div class="form-group full"><label for="tbKet">Keterangan</label><input type="text" id="tbKet" class="input" maxlength="100" placeholder="Contoh: bonus akhir tahun kantor" /></div>
+          <div class="form-group full"><label for="tbNominal">Nominal</label><div class="amount-wrap"><span>Rp</span><input type="text" id="tbNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group"><label for="tbTanggal">Tanggal</label><input type="date" id="tbTanggal" class="input" /></div>
+          <div class="form-group"><label>Dicatat oleh</label><div class="segmented"><button type="button" class="seg-btn" data-tbo="Suami">Suami</button><button type="button" class="seg-btn" data-tbo="Istri">Istri</button></div></div>
+        </div>
+        <div class="harga-sec" style="margin-top:12px">Dibagi ke</div>
+        <p class="pay-note" id="tbAturanNote" style="margin-top:0"></p>
+        <div class="tb-row">
+          <div class="tb-top"><b>🛟 Dana darurat</b><div class="tb-pct"><button type="button" class="chip" data-tbp="darurat" data-v="0">0%</button><button type="button" class="chip" data-tbp="darurat" data-v="50">50%</button><button type="button" class="chip" data-tbp="darurat" data-v="100">100%</button></div></div>
+          <div class="tb-bot"><select id="tbAkunDarurat" class="select"></select><div class="amount-wrap sm"><span>Rp</span><input type="text" id="tbRp_darurat" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+        </div>
+        <div class="tb-row">
+          <div class="tb-top"><b>💰 Tabungan</b><div class="tb-pct"><button type="button" class="chip" data-tbp="tabungan" data-v="0">0%</button><button type="button" class="chip" data-tbp="tabungan" data-v="50">50%</button><button type="button" class="chip" data-tbp="tabungan" data-v="100">100%</button></div></div>
+          <div class="tb-bot"><select id="tbAkunTabungan" class="select"></select><div class="amount-wrap sm"><span>Rp</span><input type="text" id="tbRp_tabungan" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+        </div>
+        <div class="tb-row">
+          <div class="tb-top"><b>🛒 Kebutuhan bulan ini</b><div class="tb-pct"><button type="button" class="chip" data-tbp="kebutuhan" data-v="0">0%</button><button type="button" class="chip" data-tbp="kebutuhan" data-v="50">50%</button><button type="button" class="chip" data-tbp="kebutuhan" data-v="100">100%</button></div></div>
+          <div class="tb-bot"><select id="tbAkunKebutuhan" class="select"></select><div class="amount-wrap sm"><span>Rp</span><input type="text" id="tbRp_kebutuhan" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+        </div>
+        <div class="tb-sisa" id="tbSisa"></div>
+        <label class="fav-toggle"><input type="checkbox" id="tbAlihkan" /> Kalau dana darurat sudah mencapai target, alihkan bagiannya ke tabungan</label>
+        <label class="fav-toggle"><input type="checkbox" id="tbSimpanAturan" /> Simpan pembagian ini sebagai aturan bawaan</label>
+        <div class="modal-actions"><span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('tambahanModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Catat</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PISAHKAN REKENING DANA DARURAT -->
+  <div id="pisahModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🛟 Pisahkan dana darurat</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('pisahModal')">✕</button>
+      </div>
+      <p class="pay-note">Uangnya boleh tetap di bank yang sama; di aplikasi dicatat sebagai rekening tersendiri supaya saldo dana darurat dan tabungan terpisah. Target "Dana Darurat" ikut diarahkan ke rekening baru.</p>
+      <form id="pisahForm">
+        <div class="form-grid">
+          <div class="form-group full"><label for="psNama">Nama rekening baru</label><input type="text" id="psNama" class="input" maxlength="60" /></div>
+          <div class="form-group full"><label>Pindahkan saldo dari</label><div class="ps-dari" id="psDari"></div></div>
+          <div class="form-group full"><label for="psNominal">Bagian yang sudah termasuk dana darurat</label><div class="amount-wrap"><span>Rp</span><input type="text" id="psNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+        </div>
+        <div class="modal-actions"><span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('pisahModal')">Batal</button>
+          <button type="submit" class="btn btn-primary">Buat & pindahkan</button></div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1279,6 +1343,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261223c"></script>
+  <script src="js/app.js?v=20261223d"></script>
 </body>
 </html>

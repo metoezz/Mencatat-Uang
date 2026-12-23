@@ -159,6 +159,17 @@ Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
 - Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
 - Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
 
+### Pemasukan tambahan (di luar anggaran)
+Bonus/THR, freelance, jualan, hadiah: **Lainnya → Pemasukan tambahan** (atau kartu di tab Tabungan / tautan di form
+Masuk). Dibagi ke dana darurat, tabungan, dan kebutuhan bulan ini (rupiah atau 0/50/100%); aturan bawaan (mis. 100%
+dana darurat, dialihkan ke tabungan bila target dana darurat tercapai) diisi otomatis, bisa diubah tiap kali dan
+disimpan (per HP). Tiap bagian tercatat sebagai Pos `Pemasukan Tambahan` langsung di rekening tujuannya, jadi pos
+tabungan di anggaran tidak berselisih. Laporan menghitung pemasukan ke rekening berkategori Tabungan (dan transfer
+dari rekening harian ke rekening Tabungan) sebagai **ditabung**, bukan sisa uang.
+Kartu **Tabungan & dana darurat** (tab Tabungan): saldo tiap rekening Tabungan dan mutasi periode ini (setoran rutin,
+tambahan, keluar, dipindah antar tabungan). Bila dana darurat masih satu rekening dengan tabungan lain, tombol
+**Pisahkan rekening dana darurat** membuat rekening "Dana Darurat", memindahkan saldonya, dan mengarahkan target.
+
 ### Dana darurat
 Atur / tab Tabungan → **Pakai dana darurat**: transaksi Pos `Pakai Dana Darurat` (Pengeluaran) dari rekening darurat,
 kantong `Dana Darurat` → saldo berkurang, tetapi **tidak** masuk hitungan anggaran bulanan (sisa anggaran, amplop,

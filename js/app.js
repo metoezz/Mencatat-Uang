@@ -2250,6 +2250,7 @@ function renderData() {
   renderLaporanPage();
   renderTabunganPage();
   renderDarurat();
+  renderTabunganBulan();
   document.getElementById('d1Tools').classList.toggle('hidden', !onCloudflare());
   renderTahunan();
   renderTagRingkas();
@@ -2928,6 +2929,7 @@ function syncTxTypeVisibility() {
   document.getElementById('lblAkunSumber').textContent =
     isTransfer ? 'Rekening / Dompet Sumber' : (tipe === 'Pemasukan' ? 'Rekening / Dompet Penerima' : 'Rekening / Dompet Sumber');
   document.querySelectorAll('#tipeSeg [data-tipe]').forEach(b => b.classList.toggle('active', b.dataset.tipe === tipe));
+  const tl = document.getElementById('tbLink'); if (tl) tl.classList.toggle('hidden', tipe !== 'Pemasukan' || Boolean(document.getElementById('txRowNum').value));
   renderPosGrid();
   renderTxMoreSum();
 }
@@ -4494,6 +4496,7 @@ const ATUR_ITEMS = [
   ['btnTeksBesar', 'eye', 'Teks besar', ''],
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
   ['btnNotif', 'calendar', 'Notifikasi pengingat', 'Tagihan, gajian, catatan harian'],
+  ['btnTambahan', 'hand-coins', 'Pemasukan tambahan', 'Bonus, THR, freelance → dana darurat / tabungan'],
   ['btnDarurat', 'umbrella', 'Pakai dana darurat', 'Di luar anggaran bulanan, dengan rencana isi ulang'],
   ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
   ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
@@ -4553,15 +4556,21 @@ function periodFlows(per) {
   const sum = a => a.reduce((x, t) => x + (Number(t.nominal) || 0), 0);
   // Isi ulang dana darurat = menabung; pemakaian dana darurat = pengeluaran (dicatat terpisah, di luar anggaran).
   const isTab = t => t.kantong === 'Tabungan Awal' || t.pos === DARURAT_ISI;
+  // Pemasukan tambahan yang langsung masuk rekening Tabungan, dan transfer biasa dari rekening harian ke rekening
+  // Tabungan, juga dihitung "ditabung" (bukan sisa uang).
+  const tabAcc = new Set(((appState && appState.accounts) || []).filter(a => /tabungan/i.test(a.kategori)).map(a => a.nama));
+  const langsung = list.filter(t => t.tipe === 'Pemasukan' && tabAcc.has(t.akunSumber));
+  const pindah = list.filter(t => t.tipe === 'Transfer' && !isTab(t) && tabAcc.has(t.akunTujuan) && !tabAcc.has(t.akunSumber));
   const masuk = sum(list.filter(t => t.tipe === 'Pemasukan'));
   const konsumsi = sum(list.filter(t => t.tipe === 'Pengeluaran' && !isTab(t)));
-  const tabung = sum(list.filter(isTab));
+  const tabungLangsung = sum(langsung) + sum(pindah);
+  const tabung = sum(list.filter(isTab)) + tabungLangsung;
   const darurat = sum(list.filter(t => t.pos === DARURAT_PAKAI));
   const byPos = {};
   list.filter(t => t.tipe === 'Pengeluaran' && !isTab(t) && t.pos !== DARURAT_PAKAI).forEach(t => { byPos[t.pos] = (byPos[t.pos] || 0) + (Number(t.nominal) || 0); });
   const inc = {};
   list.filter(t => t.tipe === 'Pemasukan').forEach(t => { inc[t.pos] = (inc[t.pos] || 0) + (Number(t.nominal) || 0); });
-  return { per, list, masuk, konsumsi, tabung, darurat, keluar: konsumsi + tabung, sisa: masuk - konsumsi - tabung, byPos, inc, has: list.length > 0 };
+  return { per, list, masuk, konsumsi, tabung, tabungLangsung, darurat, keluar: konsumsi + tabung, sisa: masuk - konsumsi - tabung, byPos, inc, has: list.length > 0 };
 }
 
 function savingLabel(r) {
@@ -4657,6 +4666,7 @@ function renderLaporanPage() {
       <span class="badge-st">${surplus ? 'Surplus' : 'Defisit'}</span>
       <div class="st-big num">${surplus ? '+' : '-'}${formatRp(Math.abs(now.sisa))}</div>
       <div class="st-sub">${prev.has ? `Bulan lalu ${prev.sisa >= 0 ? 'surplus' : 'defisit'} ${formatRp(Math.abs(prev.sisa))}` : 'Belum ada data bulan lalu'}</div>
+      ${now.tabungLangsung ? `<div class="st-tambah">💰 Ditabung termasuk <b class="num">${formatRp(now.tabungLangsung)}</b> pemasukan tambahan / setoran di luar anggaran</div>` : ''}
       ${now.darurat ? `<div class="st-darurat">🛟 Pengeluaran termasuk <b class="num">${formatRp(now.darurat)}</b> dari dana darurat (di luar anggaran bulanan)</div>` : ''}
       <div class="st-minis">
         <div><span>Pemasukan</span><strong class="num text-emerald">${formatRpShort(now.masuk)}</strong>${vsTxt(now.masuk, prev.masuk, true)}</div>
@@ -5836,7 +5846,16 @@ let daruratRencana = 'cicil';
 
 function daruratAccount() {
   const accs = (appState && appState.accounts) || [];
-  return accs.find(a => /darurat/i.test(a.nama)) || accs.find(a => /tabungan/i.test(a.kategori)) || null;
+  const t = (appState && appState.targets || []).find(x => /darurat/i.test(x.nama) && x.rekening);
+  return (t && accs.find(a => a.nama === t.rekening)) || accs.find(a => /^dana darurat/i.test(a.nama)) || accs.find(a => /dana darurat/i.test(a.nama))
+    || accs.find(a => /darurat/i.test(a.nama)) || accs.find(a => /tabungan/i.test(a.kategori)) || null;
+}
+// Rekening dana darurat masih bercampur dengan tabungan lain (mis. "Rekening Tabungan Utama / Darurat").
+function daruratBercampur() { const a = daruratAccount(); return !!a && /tabungan|utama|investasi|\//i.test(a.nama); }
+function tabunganAccount() {
+  const d = daruratAccount();
+  const accs = ((appState && appState.accounts) || []).filter(a => /tabungan/i.test(a.kategori) && (!d || a.nama !== d.nama) && !/sinking/i.test(a.nama));
+  return accs[0] || ((appState && appState.accounts) || []).find(a => /tabungan/i.test(a.kategori) && !/sinking/i.test(a.nama)) || null;
 }
 function opsAccount() {
   const accs = ((appState && appState.accounts) || []).filter(a => !/tabungan|investasi/i.test(a.kategori));
@@ -6676,3 +6695,160 @@ function toggleTeksBesar() {
   showToast(on ? 'Teks besar aktif' : 'Teks besar dimatikan');
 }
 document.body.classList.toggle('teks-besar', teksBesarOn());
+
+
+// =====================================================================
+// PEMASUKAN TAMBAHAN (bonus, THR, freelance, jualan, hadiah): di luar anggaran bulanan,
+// langsung dicatat ke rekening tujuannya. Pembagian bawaan bisa diatur & disimpan (per HP).
+// =====================================================================
+const TAMBAH_KEY = 'mencatat_uang_bagi_tambahan_v1';
+const TAMBAH_SUMBER = [['Bonus/THR', '🎁'], ['Freelance', '💻'], ['Jualan', '🛍️'], ['Hadiah', '🎀'], ['Lainnya', '💰']];
+function aturanTambah() {
+  try { return Object.assign({ darurat: 100, tabungan: 0, kebutuhan: 0, alihkan: true }, JSON.parse(localStorage.getItem(TAMBAH_KEY) || '{}')); }
+  catch (e) { return { darurat: 100, tabungan: 0, kebutuhan: 0, alihkan: true }; }
+}
+function daruratPenuh() {
+  const acc = daruratAccount(); if (!acc) return false;
+  const t = (appState.targets || []).find(x => /darurat/i.test(x.nama));
+  return !!t && t.nominal > 0 && acc.saldoAkhir >= t.nominal;
+}
+let tb = null;
+function openTambahan() {
+  if (!appState) return;
+  document.getElementById('menuPanel').classList.add('hidden');
+  const A = aturanTambah();
+  const penuh = A.alihkan && daruratPenuh();
+  tb = { sumber: 'Bonus/THR', pct: { darurat: penuh ? 0 : A.darurat, tabungan: penuh ? A.tabungan + A.darurat : A.tabungan, kebutuhan: A.kebutuhan }, manual: false, penuh };
+  const opt = sel => ((appState.accounts || []).map(a => `<option value="${escapeHtml(a.nama)}"${a.nama === sel ? ' selected' : ''}>${escapeHtml(a.nama)}</option>`).join(''));
+  document.getElementById('tbAkunDarurat').innerHTML = opt((daruratAccount() || {}).nama);
+  document.getElementById('tbAkunTabungan').innerHTML = opt((tabunganAccount() || {}).nama);
+  document.getElementById('tbAkunKebutuhan').innerHTML = opt((opsAccount() || {}).nama);
+  document.getElementById('tbSumber').innerHTML = TAMBAH_SUMBER.map(([k, e]) => `<button type="button" class="chip${k === tb.sumber ? ' on' : ''}" data-tbs="${k}">${e} ${k}</button>`).join('');
+  document.querySelectorAll('[data-tbs]').forEach(b => b.addEventListener('click', () => { tb.sumber = b.dataset.tbs; document.querySelectorAll('[data-tbs]').forEach(x => x.classList.toggle('on', x === b)); }));
+  document.getElementById('tbKet').value = '';
+  document.getElementById('tbTanggal').value = isoOf(startOfToday());
+  setMoney('tbNominal', 0);
+  document.getElementById('tbSimpanAturan').checked = false;
+  document.getElementById('tbAlihkan').checked = A.alihkan;
+  document.getElementById('tbAturanNote').innerHTML = penuh ? '🎉 Dana darurat sudah mencapai target, bagian dana darurat dialihkan ke tabungan.' : `Aturan bawaan: dana darurat ${A.darurat}% · tabungan ${A.tabungan}% · kebutuhan ${A.kebutuhan}%`;
+  tbOleh = siapaSaya(); document.querySelectorAll('[data-tbo]').forEach(b => b.classList.toggle('active', b.dataset.tbo === tbOleh));
+  tbHitung();
+  document.getElementById('tambahanModal').classList.add('open');
+}
+let tbOleh = 'Istri';
+const TB_ROWS = ['darurat', 'tabungan', 'kebutuhan'];
+// Dari persen ke rupiah (dibulatkan ribuan; sisa pembulatan ke baris terbesar).
+function tbHitung() {
+  const n = getMoney('tbNominal');
+  if (!tb.manual) {
+    const v = {}; let used = 0;
+    TB_ROWS.forEach(k => { v[k] = Math.floor(n * (tb.pct[k] || 0) / 100 / 1000) * 1000; used += v[k]; });
+    const big = TB_ROWS.slice().sort((a, b) => (tb.pct[b] || 0) - (tb.pct[a] || 0))[0];
+    if ((tb.pct[big] || 0) > 0) v[big] += n - used;
+    TB_ROWS.forEach(k => setMoney('tbRp_' + k, v[k]));
+  }
+  TB_ROWS.forEach(k => document.querySelectorAll(`[data-tbp="${k}"]`).forEach(b => b.classList.toggle('on', !tb.manual && +b.dataset.v === (tb.pct[k] || 0))));
+  const tot = TB_ROWS.reduce((a, k) => a + getMoney('tbRp_' + k), 0);
+  const d = n - tot;
+  document.getElementById('tbSisa').innerHTML = !n ? '' : d === 0 ? '✓ Semua terbagi' : d > 0 ? `Belum dibagi <b class="num">${formatRp(d)}</b>` : `<span class="text-rose">Lebih <b class="num">${formatRp(-d)}</b> dari nominal</span>`;
+  document.getElementById('tbSisa').className = 'tb-sisa ' + (d === 0 ? 'ok' : 'warn');
+}
+function tbPct(k, v) {
+  tb.manual = false;
+  tb.pct[k] = v;
+  const others = TB_ROWS.filter(x => x !== k);
+  let rest = 100 - v;
+  const cur = others.reduce((a, x) => a + (tb.pct[x] || 0), 0);
+  others.forEach((x, i) => { tb.pct[x] = i === others.length - 1 ? rest : Math.min(rest, cur ? Math.round((tb.pct[x] || 0) / cur * (100 - v)) : (i === 0 ? rest : 0)); rest -= tb.pct[x]; });
+  tbHitung();
+}
+function tambahanSubmit(e) {
+  e.preventDefault();
+  const n = getMoney('tbNominal');
+  if (!(n > 0)) { showToast('Isi nominal pemasukan.', true); return; }
+  const parts = TB_ROWS.map(k => ({ k, rp: getMoney('tbRp_' + k), akun: document.getElementById('tbAkun' + k[0].toUpperCase() + k.slice(1)).value })).filter(x => x.rp > 0);
+  const tot = parts.reduce((a, x) => a + x.rp, 0);
+  if (tot !== n) { showToast(tot < n ? 'Masih ada yang belum dibagi.' : 'Pembagian melebihi nominal.', true); return; }
+  const ket = document.getElementById('tbKet').value.trim();
+  const label = { darurat: 'dana darurat', tabungan: 'tabungan', kebutuhan: 'kebutuhan' };
+  parts.forEach(x => queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload: {
+    tanggal: document.getElementById('tbTanggal').value, tipe: 'Pemasukan', kantong: 'Pemasukan Tambahan', pos: 'Pemasukan Tambahan',
+    deskripsi: `${tb.sumber}${ket ? ': ' + ket : ''} → ${label[x.k]}`, akunSumber: x.akun, akunTujuan: '', nominal: x.rp, dicatatOleh: tbOleh, selectedPeriode } } }));
+  if (document.getElementById('tbSimpanAturan').checked) {
+    const pct = {}; TB_ROWS.forEach(k => { pct[k] = Math.round(getMoney('tbRp_' + k) / n * 100); });
+    localStorage.setItem(TAMBAH_KEY, JSON.stringify(Object.assign(pct, { alihkan: document.getElementById('tbAlihkan').checked })));
+  } else {
+    const A = aturanTambah(); A.alihkan = document.getElementById('tbAlihkan').checked; localStorage.setItem(TAMBAH_KEY, JSON.stringify(A));
+  }
+  closeModal('tambahanModal');
+  showToast(`💰 Pemasukan tambahan ${formatRp(n)} tercatat (di luar anggaran bulanan)`);
+}
+document.getElementById('tambahanForm').addEventListener('submit', tambahanSubmit);
+document.getElementById('tbNominal').addEventListener('input', () => { tb.manual = false; tbHitung(); });
+TB_ROWS.forEach(k => {
+  document.getElementById('tbRp_' + k).addEventListener('input', () => { tb.manual = true; tbHitung(); });
+  document.querySelectorAll(`[data-tbp="${k}"]`).forEach(b => b.addEventListener('click', () => tbPct(k, +b.dataset.v)));
+});
+document.querySelectorAll('[data-tbo]').forEach(b => b.addEventListener('click', () => { tbOleh = b.dataset.tbo; document.querySelectorAll('[data-tbo]').forEach(x => x.classList.toggle('active', x === b)); }));
+
+// ---------- Kartu tabungan bulan ini (tab Tabungan) ----------
+function renderTabunganBulan() {
+  const box = document.getElementById('tbBulan');
+  if (!box || !appState) return;
+  const accs = (appState.accounts || []).filter(a => /tabungan/i.test(a.kategori));
+  if (!accs.length) { box.innerHTML = ''; return; }
+  const list = ((serverState && serverState.transactions) || []).filter(t => t.periode === selectedPeriode);
+  const dAcc = daruratAccount();
+  const row = a => {
+    const rutin = list.filter(t => t.akunTujuan === a.nama && (t.kantong === 'Tabungan Awal' || t.pos === DARURAT_ISI)).reduce((x, t) => x + (t.nominal || 0), 0);
+    const tabNames = new Set(accs.map(x => x.nama));
+    const antar = t => t.tipe === 'Transfer' && tabNames.has(t.akunSumber) && tabNames.has(t.akunTujuan);
+    const tambah = list.filter(t => (t.tipe === 'Pemasukan' && t.akunSumber === a.nama) || (t.tipe === 'Transfer' && !antar(t) && t.akunTujuan === a.nama && t.kantong !== 'Tabungan Awal' && t.pos !== DARURAT_ISI)).reduce((x, t) => x + (t.nominal || 0), 0);
+    const keluar = list.filter(t => t.akunSumber === a.nama && t.tipe !== 'Pemasukan' && !antar(t)).reduce((x, t) => x + (t.nominal || 0), 0);
+    const pindahNet = list.filter(antar).reduce((x, t) => x + (t.akunTujuan === a.nama ? t.nominal || 0 : 0) - (t.akunSumber === a.nama ? t.nominal || 0 : 0), 0);
+    return `<div class="tbb-row">
+      <div class="tbb-head"><b>${dAcc && a.nama === dAcc.nama ? '🛟 ' : '💰 '}${escapeHtml(a.nama)}</b><strong class="num">${formatRp(a.saldoAkhir)}</strong></div>
+      <div class="tbb-flow">${rutin ? `<span class="in">+${formatRpShort(rutin)} setoran rutin</span>` : ''}${tambah ? `<span class="in2">+${formatRpShort(tambah)} tambahan</span>` : ''}${keluar ? `<span class="out">−${formatRpShort(keluar)} keluar</span>` : ''}${pindahNet ? `<span>↔ ${pindahNet > 0 ? '+' : '−'}${formatRpShort(Math.abs(pindahNet))} dipindah antar tabungan</span>` : ''}${!rutin && !tambah && !keluar && !pindahNet ? '<span>belum ada mutasi periode ini</span>' : ''}</div>
+    </div>`;
+  };
+  box.innerHTML = `
+    <div class="panel wide">
+      <div class="panel-row"><div class="panel-title">💰 Tabungan & dana darurat · ${escapeHtml(selectedPeriode)}</div><button type="button" class="pill-link" onclick="openTambahan()">+ Pemasukan tambahan</button></div>
+      ${accs.map(row).join('')}
+      ${daruratBercampur() ? `<div class="tbb-tip">Dana darurat masih satu rekening dengan tabungan lain, jadi saldonya tidak bisa dipisah.
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openPisahDarurat()">Pisahkan rekening dana darurat</button></div>` : ''}
+    </div>`;
+}
+
+// ---------- Pisahkan rekening dana darurat: buat rekening "Dana Darurat" lalu pindahkan saldonya ----------
+function openPisahDarurat() {
+  const src = daruratAccount();
+  document.getElementById('psDari').textContent = src ? `${src.nama} (saldo ${formatRp(src.saldoAkhir)})` : '-';
+  document.getElementById('psNama').value = 'Dana Darurat';
+  setMoney('psNominal', 0);
+  document.getElementById('pisahModal').classList.add('open');
+}
+async function pisahSubmit(e) {
+  e.preventDefault();
+  const src = daruratAccount();
+  const nama = document.getElementById('psNama').value.trim();
+  const n = getMoney('psNominal');
+  if (!nama) { showToast('Isi nama rekening.', true); return; }
+  if ((appState.accounts || []).some(a => a.nama.toLowerCase() === nama.toLowerCase())) { showToast('Nama rekening itu sudah ada.', true); return; }
+  if (src && n > src.saldoAkhir) { showToast('Nominal melebihi saldo ' + src.nama + '.', true); return; }
+  setLoading(true, 'Membuat rekening ' + nama + '...');
+  try {
+    await waitForSyncIdle();
+    const res = await callApi('saveAccount', { payload: { nama, kategori: 'Tabungan', pemilik: 'Bersama', saldoAwal: 0, keterangan: 'Dana darurat keluarga', selectedPeriode } });
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal membuat rekening.');
+    setServerState(res);
+    const t = (appState.targets || []).find(x => /darurat/i.test(x.nama));
+    if (t) await callApi('saveTarget', { payload: { row: t.row, nama: t.nama, nominal: t.nominal, tenggat: t.tenggat || '', rekening: nama, selectedPeriode } }).then(r => { if (r && r.ok) setServerState(r); });
+    if (n > 0 && src) queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload: { tanggal: isoOf(startOfToday()), tipe: 'Transfer', kantong: 'Transfer Antar Akun', pos: 'Transfer Antar Akun',
+      deskripsi: 'Pisahkan dana darurat', akunSumber: src.nama, akunTujuan: nama, nominal: n, dicatatOleh: siapaSaya(), selectedPeriode } } });
+    closeModal('pisahModal');
+    showToast(`🛟 Rekening ${nama} dibuat${n ? ' · ' + formatRp(n) + ' dipindahkan' : ''}`);
+  } catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+}
+document.getElementById('pisahForm').addEventListener('submit', pisahSubmit);

@@ -1639,3 +1639,22 @@ body.teks-besar .modal-tall { max-height: calc(92vh / 1.15); }
 .amount-wrap + .chips::-webkit-scrollbar { display: none; }
 .amount-wrap + .chips .chip { flex-shrink: 0; }
 .set-row .switch { width: 44px; min-width: 44px; max-width: 44px; flex: 0 0 44px; justify-self: end; }
+
+/* ---------- Pemasukan tambahan & tabungan bulan ini ---------- */
+.tb-row { padding: 10px 0; border-top: 1px solid var(--border); }
+.tb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tb-top b { font-size: 14.5px; }
+.tb-pct { display: flex; gap: 4px; } .tb-pct .chip { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+.tb-bot { display: grid; grid-template-columns: 1fr 140px; gap: 6px; margin-top: 6px; }
+.tb-bot .select { font-size: 13px; }
+.tb-sisa { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; font-weight: 700; }
+.tb-sisa:empty { display: none; } .tb-sisa.ok { color: var(--primary); }
+.tb-link { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--mustard); background: var(--mustard-soft); font: inherit; font-size: 13px; color: #6b4a00; cursor: pointer; }
+.tbb-row { padding: 10px 0; border-top: 1px solid var(--border); }
+.tbb-head { display: flex; justify-content: space-between; gap: 8px; } .tbb-head b { font-size: 14px; } .tbb-head strong { font-size: 15px; }
+.tbb-flow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-size: 12.5px; color: var(--text-muted); }
+.tbb-flow span { padding: 2px 9px; border-radius: 999px; background: var(--surface-2); }
+.tbb-flow .in { background: #dcefe3; color: var(--primary); font-weight: 700; } .tbb-flow .in2 { background: var(--mustard-soft); color: #6b4a00; font-weight: 700; } .tbb-flow .out { background: #fde4e7; color: var(--rose); font-weight: 700; }
+.tbb-tip { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--mustard-soft); font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ps-dari { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; font-weight: 600; }
+.st-tambah { margin: -4px auto 12px; padding: 8px 12px; border-radius: 12px; background: #dcefe3; color: var(--primary); font-size: 13px; font-weight: 600; }

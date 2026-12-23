@@ -1,0 +1,44 @@
+// Pemasukan tambahan di luar anggaran: pisahkan rekening dana darurat, bagi bonus ke dana darurat/tabungan/kebutuhan
+// (aturan bawaan + ubah sendiri + simpan aturan), anggaran tidak berselisih, laporan menghitungnya sebagai ditabung.
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const OUT=process.argv[2]||'/tmp';const gas=require('./realmock.js')();
+const R=gas.sheets.SALDO_REKENING;for(let r=6;r<=17;r++)[7,8,9].forEach(c=>{R.cells[r+','+c]={v:'',f:'=SALDO'};});
+R.cells['6,6']={v:2000000,f:''};
+gas.call({action:'saveTarget',requestId:'tg-00000001',payload:{nama:'Dana Darurat',nominal:24000000,rekening:'Rekening Tabungan Utama / Darurat'}});
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+await p.clock.setFixedTime(new Date('2026-12-22T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('dialog',d=>d.accept());
+await p.route('https://script.google.com/**',async r=>{const res=gas.call(JSON.parse(r.request().postData()));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});});
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
+const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
+const sync=async()=>{await p.waitForSelector('#syncBadge.hidden',{state:'attached',timeout:15000});await p.waitForTimeout(1200);};
+await p.evaluate(()=>goTab('rekening'));await p.waitForTimeout(200);
+console.log('[kartu awal]',await txt('#tbBulan'));
+await p.click('#tbBulan button:has-text("Pisahkan")');await p.fill('#psNominal','1000000');await p.click('#pisahForm button[type=submit]');
+await p.waitForSelector('#pisahModal:not(.open)',{state:'attached'});await sync();
+console.log('[setelah dipisah] rekening darurat:',await p.evaluate(()=>daruratAccount().nama+' '+daruratAccount().saldoAkhir),'| target diarahkan:',await p.evaluate(()=>appState.targets.find(t=>/darurat/i.test(t.nama)).rekening),'| tip hilang:',!(await txt('#tbBulan')).includes('Pisahkan'));
+const sisa0=await p.evaluate(()=>appState.dashboard.kpi.sisaAlokasiGaji);
+// pemasukan tambahan
+await p.click('#tbBulan button:has-text("Pemasukan tambahan")');await p.waitForSelector('#tambahanModal.open');
+console.log('[aturan]',await txt('#tbAturanNote'),'| akun:',await p.inputValue('#tbAkunDarurat'),'/',await p.inputValue('#tbAkunTabungan'));
+await p.click('[data-tbs="Bonus/THR"]');await p.fill('#tbKet','bonus akhir tahun');await p.fill('#tbNominal','1500000');
+console.log('[bawaan 100% darurat]',await p.inputValue('#tbRp_darurat'),await p.inputValue('#tbRp_tabungan'),'|',await txt('#tbSisa'));
+await p.click('[data-tbp="tabungan"][data-v="50"]');
+console.log('[tabungan 50%]',await p.inputValue('#tbRp_darurat'),await p.inputValue('#tbRp_tabungan'),await p.inputValue('#tbRp_kebutuhan'));
+await p.fill('#tbRp_kebutuhan','100000');console.log('[ubah sendiri]',await txt('#tbSisa'));
+await p.fill('#tbRp_darurat','650000');console.log('[pas]',await txt('#tbSisa'));
+await p.check('#tbSimpanAturan');
+await p.screenshot({path:OUT+'/tambahan.png'});
+await p.click('#tambahanForm button[type=submit]');await sync();
+const C=gas.sheets.CATATAN_HARIAN.cells;
+const rows=Object.keys(C).filter(k=>k.endsWith(',7')&&/^Bonus\/THR: bonus akhir tahun/.test(C[k].v)).map(k=>+k.split(',')[0]).sort((a,b)=>a-b);
+console.log('[sheet]',rows.map(r=>[C[r+',6'].v,C[r+',8'].v,C[r+',10'].v].join(' · ')).join(' | '));
+console.log('[anggaran tidak berubah]',await p.evaluate(s=>appState.dashboard.kpi.sisaAlokasiGaji===s,sisa0));
+console.log('[saldo]',await p.evaluate(()=>appState.accounts.filter(a=>/tabungan/i.test(a.kategori)).map(a=>a.nama+' '+a.saldoAkhir).join(' | ')));
+console.log('[kartu bulan ini]',await txt('#tbBulan'));
+await p.evaluate(()=>goTab('laporan'));await p.waitForTimeout(300);
+console.log('[laporan]',(await txt('#lapStatus')).match(/💰 Ditabung termasuk Rp[\d.]+ pemasukan tambahan/)?.[0],'| ditabung:',await p.evaluate(()=>periodFlows(selectedPeriode).tabungLangsung));
+await p.evaluate(()=>openTambahan());await p.waitForTimeout(150);console.log('[aturan tersimpan]',await txt('#tbAturanNote'));
+await p.evaluate(()=>{closeModal('tambahanModal');openTxModal();});await p.click('#tipeSeg [data-tipe="Pemasukan"]');
+console.log('[tautan di form Masuk]',await p.$eval('#tbLink',e=>!e.classList.contains('hidden')));
+await b.close();})();
