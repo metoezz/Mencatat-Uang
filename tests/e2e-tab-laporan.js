@@ -21,6 +21,6 @@ console.log('[target]',await txt('#lapTarget'));
 console.log('[rekap]',await txt('#lapRekap'));
 await p.click('.lap-share');await p.waitForFunction(()=>document.getElementById('repImg').naturalWidth>0);
 const size=await p.$eval('#repImg',i=>i.naturalWidth+'x'+i.naturalHeight);
-const hidden=await p.evaluate(()=>repBlob.size);await p.uncheck('#repHide');await p.waitForTimeout(800);const shown=await p.evaluate(()=>repBlob.size);
+const hidden=await p.evaluate(()=>repBlob.size);await p.uncheck('#repHide');await p.waitForFunction(h=>repBlob&&repBlob.size!==h,hidden,{timeout:15000}).catch(()=>{});const shown=await p.evaluate(()=>repBlob.size);
 console.log('[gambar]',size,'| sembunyikan nominal default:',hidden>0,'| beda saat nominal tampil:',hidden!==shown);
 await b.close();})();
