@@ -23,4 +23,7 @@ for(const [t,id] of [['Tabungan','tab-rekening'],['Laporan','tab-laporan'],['Uta
 }
 await p.evaluate(()=>goTab('anggaran'));await p.waitForTimeout(150);
 console.log('[Anggaran memuat status & amplop]',await p.$eval('#statusBox',e=>/Lagi aman/.test(e.innerText)),await p.$eval('#amplopBox',e=>/amplop/i.test(e.innerText)));
+gas.call({action:'addTransaction',requestId:'lewat-0001',payload:{tanggal:'2026-12-20',tipe:'Pengeluaran',kantong:'Operasional & Jajan',pos:'Jajan dan refreshing',deskripsi:'jajan besar',akunSumber:'Cash Istri',nominal:3000000,dicatatOleh:'Istri'}});
+await p.evaluate(()=>loadAppData(selectedPeriode));await p.waitForTimeout(600);await p.evaluate(()=>goTab('dashboard'));await p.waitForTimeout(150);
+console.log('[hero lewat]',(await p.$eval('#heroBox',e=>e.innerText.replace(/\s+/g,' '))).match(/BELANJA HARIAN LEWAT ANGGARAN Rp[\d.]+ Rem dulu sampai gajian[^.]*\. Paling lewat: [^.]*\+Rp[\d,]+(rb|jt)/)?.[0]);
 await b.close();})();

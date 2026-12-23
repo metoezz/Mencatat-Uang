@@ -4394,6 +4394,8 @@ const WALLET_COLORS = ['#1d4ed8', '#2f6b4a', '#0e7490', '#7c3aed', '#b45309', '#
 
 // Angka di kotak kecil: lengkap bila muat, disingkat (jt) bila terlalu panjang.
 function fmtMini(v) { const f = formatRp(v); return f.length > (document.body.classList.contains('teks-besar') ? 7 : 11) ? formatRpShort(v) : f; }
+// Kotak kecil di kartu Beranda: angka jutaan diringkas supaya tidak terpotong di layar HP.
+function fmtHero(v) { const f = formatRp(v); return f.length > (document.body.classList.contains('teks-besar') ? 7 : 10) ? formatRpShort(v) : f; }
 
 function renderHome(d, kpi) {
   const me = getMe();
@@ -4403,6 +4405,8 @@ function renderHome(d, kpi) {
   const pay = nextPayday();
   const safe = dailySafe();
   const st = monthStatus();
+  // Pos belanja harian yang paling lewat (untuk kartu saat jatah harian sudah habis).
+  const overDaily = (d.posSummary || []).filter(b => DAILY_KANTONG.indexOf(b.kantong) !== -1 && b.sisa < 0).sort((a, b) => a.sisa - b.sisa).slice(0, 2);
   const look = st ? STATUS_LOOK[st.level] : null;
   const txs = ((serverState && serverState.transactions) || []);
   const ks = (d.kantongSummary || []).filter(k => k.realisasi > 0);
@@ -4413,9 +4417,12 @@ function renderHome(d, kpi) {
       <button type="button" class="hero-eye" onclick="togglePrivacy()" aria-label="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}" title="${privacyOn ? 'Tampilkan nominal' : 'Sembunyikan nominal'}">${icon(privacyOn ? 'eye-off' : 'eye')}</button>
       <div class="hero-greet">${greetWord()}${me && me.peran ? ', ' + escapeHtml(me.peran) : ''}! 🌻</div>
       ${look ? `<button type="button" class="hero-status" onclick="goTab('anggaran')">${icon(look.icon)} ${look.label}</button>` : ''}
-      ${safe ? `<div class="hero-label">BOLEH BELANJA HARIAN</div>
-        <div class="hero-value num">${formatRp(Math.max(0, safe.perDay))}<small>/hari</small></div>
-        <div class="hero-sub">${safe.perDay < 0 ? 'Belanja harian sudah lewat anggaran. Rem dulu sampai gajian.' : `sisa belanja harian ${formatRpShort(safe.sisa)}`}${pay ? ` · ${pay.days === 0 ? 'gajian hari ini' : pay.days + ' hari lagi gajian'}` : ''}</div>`
+      ${safe && safe.sisa < 0 ? `<div class="hero-label">BELANJA HARIAN LEWAT ANGGARAN</div>
+        <div class="hero-value num">${formatRp(-safe.sisa)}</div>
+        <div class="hero-sub">Rem dulu sampai gajian${pay ? ` (${pay.days === 0 ? 'hari ini' : pay.days + ' hari lagi'})` : ''}.${overDaily.length ? ' Paling lewat: ' + overDaily.map(b => `${escapeHtml(b.pos)} <b class="num">+${formatRpShort(-b.sisa)}</b>`).join(', ') + '.' : ''}</div>`
+      : safe ? `<div class="hero-label">BOLEH BELANJA HARIAN</div>
+        <div class="hero-value num">${formatRp(safe.perDay)}<small>/hari</small></div>
+        <div class="hero-sub">sisa belanja harian ${formatRpShort(safe.sisa)}${pay ? ` · ${pay.days === 0 ? 'gajian hari ini' : pay.days + ' hari lagi gajian'}` : ''}</div>`
       : `<div class="hero-label">${sisa < 0 ? 'LEWAT ANGGARAN' : 'SISA ANGGARAN'} · ${escapeHtml(selectedPeriode)}</div>
         <div class="hero-value num">${formatRp(Math.abs(sisa))}</div>`}
       <div class="hero-badges">
@@ -4423,9 +4430,9 @@ function renderHome(d, kpi) {
         <span class="hb">${icon('flame')} ${streak} hari nyatet</span>
       </div>
       <div class="hero-minis">
-        <div class="hm in"><span>Pemasukan</span><strong class="num">${fmtMini(kpi.pemasukanPeriode)}</strong></div>
-        <div class="hm out"><span>Pengeluaran</span><strong class="num">${fmtMini(kpi.pengeluaranKonsumsi)}</strong></div>
-        <div class="hm all" onclick="goTab('rekening')" role="button" tabindex="0"><span>Total saldo</span><strong class="num">${fmtMini(kpi.totalSeluruhRekening)}</strong></div>
+        <div class="hm in"><span>Pemasukan</span><strong class="num">${fmtHero(kpi.pemasukanPeriode)}</strong></div>
+        <div class="hm out"><span>Pengeluaran</span><strong class="num">${fmtHero(kpi.pengeluaranKonsumsi)}</strong></div>
+        <div class="hm all" onclick="goTab('rekening')" role="button" tabindex="0"><span>Total saldo</span><strong class="num">${fmtHero(kpi.totalSeluruhRekening)}</strong></div>
       </div>
     </div>`;
 
