@@ -159,6 +159,12 @@ Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
 - Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
 - Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
 
+### Tabungan & dana darurat digabung
+Bila tidak ada rekening Tabungan lain selain rekening dana darurat (sinking fund tidak dihitung), aplikasi memakai
+**mode gabung**: kartu Tabungan menampilkan catatan "digabung" (bukan peringatan), semua setoran menambah dana
+darurat, dan Pemasukan tambahan hanya membagi ke "Dana darurat & tabungan" dan "Kebutuhan bulan ini". Tombol
+"Pisahkan" tetap tersedia untuk nanti.
+
 ### Tambah saldo dana darurat
 Kartu 🛟 Dana darurat → **+ Tambah saldo** (atau Lainnya / menu ⋮), tiga cara:
 - **Setor** dari rekening lain: Transfer ke rekening dana darurat, sebagai pos `Tabungan Dana Darurat` (memakai

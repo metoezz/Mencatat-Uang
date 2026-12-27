@@ -1665,3 +1665,5 @@ body.teks-besar .modal-tall { max-height: calc(92vh / 1.15); }
 .ts-cara { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
 .ts-cara .seg-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; }
 .ts-cara .seg-btn b { font-size: 13.5px; } .ts-cara .seg-btn small { font-size: 12px; opacity: 0.8; font-weight: 600; }
+.tbb-note { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #e8f3ec; color: #24543a; font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.tbb-note .btn { padding-left: 0; color: var(--text-muted); }

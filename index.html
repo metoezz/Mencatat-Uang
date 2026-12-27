@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261227b" />
+  <link rel="stylesheet" href="css/app.css?v=20261227c" />
 </head>
 <body>
   <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
@@ -912,10 +912,10 @@
         <div class="harga-sec" style="margin-top:12px">Dibagi ke</div>
         <p class="pay-note" id="tbAturanNote" style="margin-top:0"></p>
         <div class="tb-row">
-          <div class="tb-top"><b>🛟 Dana darurat</b><div class="tb-pct"><button type="button" class="chip" data-tbp="darurat" data-v="0">0%</button><button type="button" class="chip" data-tbp="darurat" data-v="50">50%</button><button type="button" class="chip" data-tbp="darurat" data-v="100">100%</button></div></div>
+          <div class="tb-top"><b id="tbLblDarurat">🛟 Dana darurat</b><div class="tb-pct"><button type="button" class="chip" data-tbp="darurat" data-v="0">0%</button><button type="button" class="chip" data-tbp="darurat" data-v="50">50%</button><button type="button" class="chip" data-tbp="darurat" data-v="100">100%</button></div></div>
           <div class="tb-bot"><select id="tbAkunDarurat" class="select"></select><div class="amount-wrap sm"><span>Rp</span><input type="text" id="tbRp_darurat" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
         </div>
-        <div class="tb-row">
+        <div class="tb-row" id="tbRowTabungan">
           <div class="tb-top"><b>💰 Tabungan</b><div class="tb-pct"><button type="button" class="chip" data-tbp="tabungan" data-v="0">0%</button><button type="button" class="chip" data-tbp="tabungan" data-v="50">50%</button><button type="button" class="chip" data-tbp="tabungan" data-v="100">100%</button></div></div>
           <div class="tb-bot"><select id="tbAkunTabungan" class="select"></select><div class="amount-wrap sm"><span>Rp</span><input type="text" id="tbRp_tabungan" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
         </div>
@@ -1376,6 +1376,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261227b"></script>
+  <script src="js/app.js?v=20261227c"></script>
 </body>
 </html>

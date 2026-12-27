@@ -5852,6 +5852,12 @@ function daruratAccount() {
 }
 // Rekening dana darurat masih bercampur dengan tabungan lain (mis. "Rekening Tabungan Utama / Darurat").
 function daruratBercampur() { const a = daruratAccount(); return !!a && /tabungan|utama|investasi|\//i.test(a.nama); }
+// Mode gabung: tabungan & dana darurat sengaja disimpan di satu rekening (belum punya tabungan terpisah).
+// Dikenali otomatis bila tidak ada rekening Tabungan lain selain rekening dana darurat (& sinking fund).
+function tabunganGabung() {
+  const d = daruratAccount(); if (!d) return false;
+  return !((appState && appState.accounts) || []).some(a => /tabungan/i.test(a.kategori) && a.nama !== d.nama && !/sinking/i.test(a.nama));
+}
 function tabunganAccount() {
   const d = daruratAccount();
   const accs = ((appState && appState.accounts) || []).filter(a => /tabungan/i.test(a.kategori) && (!d || a.nama !== d.nama) && !/sinking/i.test(a.nama));
@@ -6735,8 +6741,13 @@ function openTambahan() {
   if (!appState) return;
   document.getElementById('menuPanel').classList.add('hidden');
   const A = aturanTambah();
-  const penuh = A.alihkan && daruratPenuh();
-  tb = { sumber: 'Bonus/THR', pct: { darurat: penuh ? 0 : A.darurat, tabungan: penuh ? A.tabungan + A.darurat : A.tabungan, kebutuhan: A.kebutuhan }, manual: false, penuh };
+  const gabung = tabunganGabung();
+  const penuh = !gabung && A.alihkan && daruratPenuh();
+  tb = { sumber: 'Bonus/THR', pct: gabung ? { darurat: A.darurat + A.tabungan, tabungan: 0, kebutuhan: A.kebutuhan }
+    : { darurat: penuh ? 0 : A.darurat, tabungan: penuh ? A.tabungan + A.darurat : A.tabungan, kebutuhan: A.kebutuhan }, manual: false, penuh, gabung };
+  document.getElementById('tbRowTabungan').classList.toggle('hidden', gabung);
+  document.getElementById('tbAlihkan').closest('label').classList.toggle('hidden', gabung);
+  document.getElementById('tbLblDarurat').textContent = gabung ? '🛟 Dana darurat & tabungan' : '🛟 Dana darurat';
   const opt = sel => ((appState.accounts || []).map(a => `<option value="${escapeHtml(a.nama)}"${a.nama === sel ? ' selected' : ''}>${escapeHtml(a.nama)}</option>`).join(''));
   document.getElementById('tbAkunDarurat').innerHTML = opt((daruratAccount() || {}).nama);
   document.getElementById('tbAkunTabungan').innerHTML = opt((tabunganAccount() || {}).nama);
@@ -6748,7 +6759,8 @@ function openTambahan() {
   setMoney('tbNominal', 0);
   document.getElementById('tbSimpanAturan').checked = false;
   document.getElementById('tbAlihkan').checked = A.alihkan;
-  document.getElementById('tbAturanNote').innerHTML = penuh ? '🎉 Dana darurat sudah mencapai target, bagian dana darurat dialihkan ke tabungan.' : `Aturan bawaan: dana darurat ${A.darurat}% · tabungan ${A.tabungan}% · kebutuhan ${A.kebutuhan}%`;
+  document.getElementById('tbAturanNote').innerHTML = gabung ? `Tabungan & dana darurat digabung. Aturan bawaan: dana darurat & tabungan ${A.darurat + A.tabungan}% · kebutuhan ${A.kebutuhan}%`
+    : penuh ? '🎉 Dana darurat sudah mencapai target, bagian dana darurat dialihkan ke tabungan.' : `Aturan bawaan: dana darurat ${A.darurat}% · tabungan ${A.tabungan}% · kebutuhan ${A.kebutuhan}%`;
   tbOleh = siapaSaya(); document.querySelectorAll('[data-tbo]').forEach(b => b.classList.toggle('active', b.dataset.tbo === tbOleh));
   tbHitung();
   document.getElementById('tambahanModal').classList.add('open');
@@ -6774,7 +6786,7 @@ function tbHitung() {
 function tbPct(k, v) {
   tb.manual = false;
   tb.pct[k] = v;
-  const others = TB_ROWS.filter(x => x !== k);
+  const others = TB_ROWS.filter(x => x !== k && !(tb.gabung && x === 'tabungan'));
   let rest = 100 - v;
   const cur = others.reduce((a, x) => a + (tb.pct[x] || 0), 0);
   others.forEach((x, i) => { tb.pct[x] = i === others.length - 1 ? rest : Math.min(rest, cur ? Math.round((tb.pct[x] || 0) / cur * (100 - v)) : (i === 0 ? rest : 0)); rest -= tb.pct[x]; });
@@ -6833,7 +6845,9 @@ function renderTabunganBulan() {
     <div class="panel wide">
       <div class="panel-row"><div class="panel-title">💰 Tabungan & dana darurat · ${escapeHtml(selectedPeriode)}</div><button type="button" class="pill-link" onclick="openTambahan()">+ Pemasukan tambahan</button></div>
       ${accs.map(row).join('')}
-      ${daruratBercampur() ? `<div class="tbb-tip">Dana darurat masih satu rekening dengan tabungan lain, jadi saldonya tidak bisa dipisah.
+      ${tabunganGabung() ? `<div class="tbb-note">🤝 Tabungan & dana darurat <b>digabung</b> di ${escapeHtml(dAcc.nama)}. Semua setoran (rutin maupun tambahan) menambah dana darurat.
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openPisahDarurat()">Nanti punya tabungan sendiri? Pisahkan</button></div>`
+      : daruratBercampur() ? `<div class="tbb-tip">Dana darurat masih satu rekening dengan tabungan lain, jadi saldonya tidak bisa dipisah.
         <button type="button" class="btn btn-secondary btn-sm" onclick="openPisahDarurat()">Pisahkan rekening dana darurat</button></div>` : ''}
     </div>`;
 }
