@@ -6,8 +6,9 @@
 // Rahasia di Cloudflare: PUSH_TOKEN (sama dengan Script Property PUSH_TOKEN di Apps Script).
 // Kunci VAPID dibuat otomatis sekali dan disimpan di Apps Script (Script Property PUSH_VAPID).
 
-import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema, terapkanRencanaTerjadwal } from './api.mjs';
+import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema, terapkanRencanaTerjadwal, setTelegramAdmin } from './api.mjs';
 import { pesanSetelahCatat, pesanTerjadwal } from './pintar.mjs';
+import { handleTelegram, telegramAdmin } from './telegram.mjs';
 
 const enc = new TextEncoder();
 const SUBJECT = 'https://mencatat-uang.rahmatisnaini55.workers.dev';
@@ -125,6 +126,8 @@ async function d1Aktif(env) {
 }
 
 // Setelah transaksi dicatat (D1): pengeluaran besar → HP pasangan, amplop 80%/habis → semua HP.
+setTelegramAdmin((env, action, p) => telegramAdmin(env, action, p, SUBJECT));
+
 setSetelahTulis(async (env, action, payload, notif) => {
   if (!env.PUSH_TOKEN || !env.DB) return;
   const subs = await kvGet(env.DB, 'push_subs', []);
@@ -191,6 +194,8 @@ export default {
       if (cb) return new Response(cb + '(' + JSON.stringify(out) + ');', { headers: { 'Content-Type': 'application/javascript', 'Cache-Control': 'no-store' } });
       return json(out);
     }
+    // Bot Telegram (webhook, dicek dengan secret token dari TELEGRAM_TOKEN).
+    if (url.pathname === '/api/telegram' && request.method === 'POST') return handleTelegram(request, env, ctx);
     if (url.pathname === '/api/push/key') {
       if (!env.PUSH_TOKEN) return json({ ok: false, message: 'Notifikasi belum dipasang (PUSH_TOKEN belum diisi di Cloudflare).' }, 503);
       try { const v = await getVapid(env); return json({ ok: true, publicKey: v.publicKey }); }

@@ -1667,3 +1667,16 @@ body.teks-besar .modal-tall { max-height: calc(92vh / 1.15); }
 .ts-cara .seg-btn b { font-size: 13.5px; } .ts-cara .seg-btn small { font-size: 12px; opacity: 0.8; font-weight: 600; }
 .tbb-note { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #e8f3ec; color: #24543a; font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .tbb-note .btn { padding-left: 0; color: var(--text-muted); }
+
+/* ---------- Bot Telegram ---------- */
+.tg-step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+.tg-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-weight: 800; font-size: 13px; }
+.tg-step.done .tg-n { background: var(--primary); color: #fff; }
+.tg-step b { font-size: 14.5px; } .tg-sub { font-size: 13px; color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
+.tg-sub .btn, .tg-step .btn { margin-top: 6px; }
+.tg-ol { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.55; } .tg-ol code, .tg-tips code, .tg-sub code { background: var(--surface-2); padding: 1px 5px; border-radius: 6px; }
+.tg-user { display: flex; align-items: center; gap: 6px; font-size: 13.5px; margin-top: 4px; } .tg-user .btn { margin: 0 0 0 auto; }
+.tg-kode-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tg-kode { margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--mustard-soft); text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 13px; }
+.tg-big { font-size: 30px; font-weight: 800; letter-spacing: 0.18em; }
+.tg-tips { margin-top: 12px; padding: 12px; border-radius: 14px; background: #e8f3ec; font-size: 13px; line-height: 1.6; }

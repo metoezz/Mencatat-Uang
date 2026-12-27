@@ -1,0 +1,38 @@
+// Layar "Catat lewat Telegram": langkah token → pasang bot → sambungkan akun (kode + tautan t.me) → akun terdaftar.
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const OUT=process.argv[2]||'/tmp';
+const {D1}=await import('./d1shim.mjs');const API=await import('../worker/api.mjs');await import('../worker/index.mjs');const T=await import('../worker/telegram.mjs');
+const gas=require('./realmock.js')();const raw=o=>gas.ctx.handleApiRequest_(JSON.stringify(o));
+const env={DB:new D1(),APP_PIN:'1234',GAS_URL:'https://gas.test/exec',PUSH_TOKEN:gas.ctx.pasangNotifikasi()};
+let hookUrl='';const sent=[];
+globalThis.fetch=async(url,opt)=>{if(url===env.GAS_URL)return new Response(JSON.stringify(raw(JSON.parse(opt.body))));
+  const m=String(url).match(/api\.telegram\.org\/bot[^/]+\/(\w+)/);
+  if(m){const body=JSON.parse(opt.body||'{}');sent.push({method:m[1],body});if(m[1]==='setWebhook')hookUrl=body.url;
+    return new Response(JSON.stringify(m[1]==='getMe'?{ok:true,result:{username:'uang_kita_bot'}}:m[1]==='getWebhookInfo'?{ok:true,result:{url:hookUrl}}:{ok:true,result:true}));}
+  return new Response('',{status:201});};
+let waits=[];const ctx={waitUntil:x=>waits.push(x)};const settle=async()=>{while(waits.length){const w=waits;waits=[];await Promise.all(w);}};
+await API.handleApi({pin:'1234',action:'imporDariSheet'},env,ctx);await API.handleApi({pin:'1234',action:'aktifkanCloudflare',apiUrl:'https://mencatat-uang.rahmatisnaini55.workers.dev/api'},env,ctx);await settle();
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:2});
+await p.clock.setFixedTime(new Date('2026-12-22T09:00:00+07:00'));p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('dialog',d=>d.accept());
+await p.addInitScript(()=>{localStorage.setItem('mencatat_uang_backend','https://cf.test/api');});
+await p.route('https://cf.test/**',async r=>{const out=await API.handleApi(JSON.parse(r.request().postData()),env,ctx);await settle();await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(out)});});
+await p.route('https://script.google.com/**',r=>r.abort());
+await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1234'));await p.reload();
+await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(400);
+const txt=sel=>p.$eval(sel,e=>e.innerText.replace(/\s+/g,' ').trim());
+await p.evaluate(()=>goTab('atur'));await p.click('.set-row:has-text("Catat lewat Telegram")');await p.waitForSelector('#tgBody .tg-step');
+console.log('[tanpa token]',(await txt('#tgBody')).slice(0,120));
+env.TELEGRAM_TOKEN='123456:ABC-uji';
+await p.click('#tgBody button:has-text("Muat ulang")');await p.waitForTimeout(400);
+console.log('[ada token]',(await txt('#tgBody')).match(/Bot: @\w+/)?.[0],'| tombol pasang:',await p.$$eval('#tgBody button',e=>e.some(x=>x.textContent.includes('Pasang bot'))));
+await p.click('#tgBody button:has-text("Pasang bot")');await p.waitForTimeout(500);
+console.log('[terpasang]',/Bot aktif menerima pesan/.test(await txt('#tgBody')),'| webhook:',hookUrl);
+await p.click('#tgBody button:has-text("Sambungkan Istri")');await p.waitForSelector('.tg-kode');
+const kode=(await txt('.tg-big'));const href=await p.getAttribute('.tg-kode a','href');
+console.log('[kode]',/^\d{6}$/.test(kode),'| tautan:',href.replace(kode,'KODE'));
+await p.screenshot({path:OUT+'/telegram.png'});
+await T.onUpdate({update_id:1,message:{message_id:1,text:'/start '+kode,from:{id:555,first_name:'Ani'},chat:{id:555,type:'private'}}},env,ctx);await settle();
+console.log('[bot membalas]',/Tersambung sebagai <b>Istri<\/b>/.test(sent.filter(s=>s.method==='sendMessage').pop().body.text));
+await p.click('#tgBody button:has-text("Kode baru")').catch(()=>{});await p.evaluate(()=>renderTelegram());await p.waitForTimeout(400);
+console.log('[akun tersambung]',(await txt('#tgBody')).match(/✈️ Istri · Ani/)?.[0],'| cara pakai tampil:',/Cara pakai/.test(await txt('#tgBody')));
+await b.close();})();

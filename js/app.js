@@ -4502,6 +4502,7 @@ const ATUR_ITEMS = [
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
   ['btnNotif', 'calendar', 'Notifikasi pengingat', 'Tagihan, gajian, catatan harian'],
   ['btnTambahan', 'hand-coins', 'Pemasukan tambahan', 'Bonus, THR, freelance → dana darurat / tabungan'],
+  ['btnTelegram', 'message-circle', 'Catat lewat Telegram', 'Ketik "cilok 8rb" di Telegram, langsung tercatat'],
   ['btnTambahSaldo', 'piggy-bank', 'Tambah saldo dana darurat', 'Setor, uang tambahan, atau sesuaikan saldo'],
   ['btnDarurat', 'umbrella', 'Pakai dana darurat', 'Di luar anggaran bulanan, dengan rencana isi ulang'],
   ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
@@ -6990,3 +6991,60 @@ document.getElementById('tambahSaldoForm').addEventListener('submit', tambahSald
 document.querySelectorAll('[data-ddc]').forEach(b => b.addEventListener('click', () => setTsCara(b.dataset.ddc)));
 ['ddNominal', 'ddSaldo'].forEach(id => document.getElementById(id).addEventListener('input', ddPreview));
 document.getElementById('ddPakaiAnggaran').addEventListener('change', ddPreview);
+
+
+// =====================================================================
+// BOT TELEGRAM: pasang bot, sambungkan akun Suami/Istri dengan kode, lihat & putuskan akun.
+// Token bot disimpan pengguna sendiri di Cloudflare (Secret TELEGRAM_TOKEN), tidak lewat aplikasi.
+// =====================================================================
+let tgInfo = null;
+async function openTelegram() {
+  document.getElementById('menuPanel').classList.add('hidden');
+  document.getElementById('telegramModal').classList.add('open');
+  if (!onCloudflare()) { document.getElementById('tgBody').innerHTML = '<div class="notif-msg">Bot Telegram butuh aplikasi yang sudah pindah ke Cloudflare.</div>'; return; }
+  await renderTelegram();
+}
+async function renderTelegram(kode) {
+  const box = document.getElementById('tgBody');
+  if (!kode) box.innerHTML = '<div class="pay-note">Memuat…</div>';
+  try {
+    const r = await callApi('telegramStatus', {});
+    if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal memuat status bot.');
+    tgInfo = r;
+  } catch (err) { box.innerHTML = `<div class="notif-msg">${escapeHtml(err.message || String(err))}</div>`; return; }
+  const r = tgInfo;
+  const step = (n, done, title, body) => `<div class="tg-step${done ? ' done' : ''}"><span class="tg-n">${done ? '✓' : n}</span><div><b>${title}</b>${body ? `<div class="tg-sub">${body}</div>` : ''}</div></div>`;
+  const peranAda = p => r.users.some(u => u.peran === p);
+  box.innerHTML = `
+    ${step(1, r.token, 'Buat bot & simpan tokennya', r.token ? `Bot: <b>@${escapeHtml(r.bot || '?')}</b>` : `
+      <ol class="tg-ol"><li>Di Telegram buka <b>@BotFather</b> → kirim <code>/newbot</code> → beri nama (mis. <i>Uang Kita</i>) dan username berakhiran <i>bot</i>.</li>
+      <li>Salin <b>token</b> yang diberikan (jangan dikirim ke siapa pun).</li>
+      <li>Cloudflare → Workers &amp; Pages → <b>mencatat-uang</b> → Settings → <b>Variables and Secrets</b> → Add → tipe <b>Secret</b>, nama <code>TELEGRAM_TOKEN</code>, isi token → Deploy.</li>
+      <li>Kembali ke sini & ketuk Muat ulang.</li></ol>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="renderTelegram()">Muat ulang</button>`)}
+    ${step(2, r.terpasang, 'Pasang bot', r.token ? (r.terpasang ? 'Bot aktif menerima pesan.' + (r.galat ? ` <span class="text-rose">Galat terakhir: ${escapeHtml(r.galat)}</span>` : '') : '') + `
+      <div><button type="button" class="btn ${r.terpasang ? 'btn-ghost' : 'btn-primary'} btn-sm" onclick="tgPasang()">${r.terpasang ? 'Pasang ulang' : 'Pasang bot'}</button></div>` : '')}
+    ${step(3, r.users.length > 0, 'Sambungkan akun Telegram', r.terpasang ? `
+      ${r.users.map(u => `<div class="tg-user">✈️ <b>${escapeHtml(u.peran)}</b> · ${escapeHtml(u.nama || '')} <button type="button" class="btn btn-ghost btn-sm" onclick="tgPutus('${escapeHtml(u.id)}')">Putuskan</button></div>`).join('')}
+      <div class="tg-kode-row">${['Suami', 'Istri'].map(p => `<button type="button" class="btn ${peranAda(p) ? 'btn-ghost' : 'btn-secondary'} btn-sm" onclick="tgKode('${p}')">${peranAda(p) ? 'Kode baru' : 'Sambungkan'} ${p}</button>`).join('')}</div>
+      ${kode ? `<div class="tg-kode"><div class="tg-big num">${kode.kode}</div><div>Untuk <b>${kode.peran}</b> · berlaku 10 menit</div>
+        ${r.bot ? `<a class="btn btn-primary btn-sm" href="https://t.me/${encodeURIComponent(r.bot)}?start=${kode.kode}" target="_blank" rel="noopener">Buka @${escapeHtml(r.bot)} & sambungkan</a>` : ''}
+        <div class="tg-sub">Atau kirim <code>/sambung ${kode.kode}</code> ke bot dari HP ${kode.peran}.</div></div>` : ''}` : '')}
+    ${r.users.length ? `<div class="tg-tips"><b>Cara pakai</b><br>• Ketik: <code>sayur 35rb</code>, <code>bensin 20rb rek suami</code>, <code>kopi 15rb kemarin</code><br>• /sisa · /saldo · /hariini · /batal<br>• Mau di grup berdua? Tambahkan bot ke grup, lalu di @BotFather: <code>/setprivacy</code> → pilih bot → <b>Disable</b>.</div>` : ''}`;
+}
+async function tgPasang() {
+  setLoading(true, 'Memasang bot...');
+  try { const r = await callApi('telegramPasang', {}); if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal memasang bot.'); showToast('✅ Bot terpasang'); }
+  catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+  renderTelegram();
+}
+async function tgKode(peran) {
+  try { const r = await callApi('telegramKode', { payload: { peran } }); if (!r || !r.ok) throw new Error((r && r.message) || 'Gagal membuat kode.'); renderTelegram(r); }
+  catch (err) { showToast(err.message || String(err), true); }
+}
+async function tgPutus(id) {
+  if (!confirm('Putuskan akun Telegram ini? Bot tidak akan melayaninya lagi.')) return;
+  try { await callApi('telegramPutus', { payload: { id } }); showToast('Akun diputuskan'); } catch (err) { showToast(err.message || String(err), true); }
+  renderTelegram();
+}

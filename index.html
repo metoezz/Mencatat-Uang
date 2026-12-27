@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261227d" />
+  <link rel="stylesheet" href="css/app.css?v=20261227e" />
 </head>
 <body>
   <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
@@ -104,6 +104,7 @@
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
               <button id="btnTambahan" class="menu-item" type="button" onclick="openTambahan()"><i data-icon="hand-coins"></i> Pemasukan tambahan</button>
+              <button id="btnTelegram" class="menu-item" type="button" onclick="openTelegram()"><i data-icon="message-circle"></i> Catat lewat Telegram</button>
               <button id="btnTambahSaldo" class="menu-item" type="button" onclick="openTambahSaldo()"><i data-icon="piggy-bank"></i> Tambah saldo dana darurat</button>
               <button id="btnDarurat" class="menu-item" type="button" onclick="openDarurat()"><i data-icon="umbrella"></i> Pakai dana darurat</button>
               <button id="btnTeksBesar" class="menu-item" type="button" onclick="toggleTeksBesar()"><i data-icon="eye"></i> Teks besar</button>
@@ -987,6 +988,18 @@
     </div>
   </div>
 
+  <!-- MODAL: BOT TELEGRAM -->
+  <div id="telegramModal" class="modal-backdrop">
+    <div class="modal modal-tall">
+      <div class="modal-head">
+        <h3>✈️ Catat lewat Telegram</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('telegramModal')">✕</button>
+      </div>
+      <p class="pay-note">Cukup ketik di Telegram, misalnya <b>cilok 8rb cash istri</b>, langsung tercatat di aplikasi &amp; Google Sheet. Hanya akun yang disambungkan di sini yang bisa memakai bot.</p>
+      <div id="tgBody"></div>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1376,6 +1389,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261227d"></script>
+  <script src="js/app.js?v=20261227e"></script>
 </body>
 </html>

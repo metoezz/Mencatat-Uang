@@ -834,6 +834,18 @@ const rencanaHandlers = {
 };
 function lawan(peran) { return peran === 'Suami' ? 'Istri' : peran === 'Istri' ? 'Suami' : null; }
 
+// Untuk bot Telegram: rujukan transaksi (id + sidik jari) supaya bisa dibatalkan.
+export async function txRef(db, id) {
+  const r = await db.prepare('SELECT * FROM transaksi WHERE id = ? AND dihapus = 0').bind(id).first();
+  if (!r) return null;
+  const B = budgetFrom(await loadState(db));
+  const v = txView(r, B);
+  return { rowNum: r.id, fp: L.fingerprint(v), view: v };
+}
+// Dipasang index.mjs: pengaturan bot Telegram dari aplikasi (butuh PIN).
+let TELEGRAM_ADMIN = null;
+export function setTelegramAdmin(fn) { TELEGRAM_ADMIN = fn; }
+
 // Dipasang index.mjs: notifikasi pintar setelah transaksi dicatat (pengeluaran besar, amplop 80%).
 let SETELAH_TULIS = null;
 export function setSetelahTulis(fn) { SETELAH_TULIS = fn; }
@@ -881,6 +893,7 @@ async function handleApiInner(req, env, ctx, action) {
       const q = await db.prepare('SELECT COUNT(*) AS n, MIN(dibuat) AS lama FROM antrean').first();
       return { ok: true, aktif: Boolean(await kvGet(db, 'aktif', false)), diimpor: await kvGet(db, 'diimpor', ''), antrean: q ? q.n : 0, antreanSejak: q ? q.lama : null };
     }
+    if (/^telegram[A-Z]/.test(action)) return TELEGRAM_ADMIN ? await TELEGRAM_ADMIN(env, action, req.payload || {}) : { ok: false, message: 'Bot Telegram belum tersedia.' };
     if (action === 'tempatSampah') return await trash(db);
     if (action === 'ringkasanTag') return await tagSummary(db);
     if (action === 'prefNotif') return { ok: true, pref: Object.assign({ besar: 500000, amplop: true, rekap: true }, await kvGet(db, 'notif_pref', {})) };
@@ -923,6 +936,7 @@ async function handleApiInner(req, env, ctx, action) {
     if (reqCtx.mirror && ctx && ctx.waitUntil) ctx.waitUntil(flushMirror(env).catch(() => {}));
     if (SETELAH_TULIS && (action === 'addTransaction' || reqCtx.notif) && ctx && ctx.waitUntil) ctx.waitUntil(SETELAH_TULIS(env, action, req.payload, reqCtx.notif).catch(() => {}));
     const out = reqCtx.reply || await reply(per);
+    if (action === 'addTransaction' && reqCtx.txId) out.txId = reqCtx.txId;
     out.serverMs = Date.now() - started;
     return out;
   } catch (err) {

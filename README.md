@@ -159,6 +159,17 @@ Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
 - Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
 - Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
 
+### Bot Telegram (catat dengan mengetik)
+`worker/telegram.mjs` + `worker/ketik.mjs` (pembaca kalimat sama dengan "Ketik cepat" di aplikasi).
+1. Buat bot di **@BotFather** (`/newbot`), simpan token sebagai **Secret `TELEGRAM_TOKEN`** di Cloudflare (Workers →
+   mencatat-uang → Settings → Variables and Secrets).
+2. Aplikasi → **Lainnya → Catat lewat Telegram → Pasang bot** (webhook `/api/telegram` dengan secret token turunan).
+3. **Sambungkan Suami/Istri**: kode 6 digit (10 menit) → buka tautan `t.me/<bot>?start=KODE` atau kirim `/sambung KODE`.
+Pakai: ketik `cilok 8rb cash istri`, `bensin 20rb rek suami`, `sayur 35rb kemarin` → tercatat (requestId = update
+Telegram, tidak dobel) + tombol **Batalkan**; pos yang tak tertebak ditanyakan dengan tombol. Perintah `/sisa` `/saldo`
+`/hariini` `/batal` `/bantuan`. Akun yang belum disambungkan diabaikan. Untuk grup berdua: `/setprivacy` → Disable.
+Data akun di kv D1 `tg_users`.
+
 ### Tabungan & dana darurat digabung
 Bila tidak ada rekening Tabungan lain selain rekening dana darurat (sinking fund tidak dihitung), aplikasi memakai
 **mode gabung**: kartu Tabungan menampilkan catatan "digabung" (bukan peringatan), semua setoran menambah dana
