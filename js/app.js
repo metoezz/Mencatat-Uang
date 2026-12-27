@@ -1875,10 +1875,14 @@ function confirmWarnings(p, excludeRow) {
   const warns = sanityWarnings(p, excludeRow);
   const ow = overspendWarning(p, excludeRow);
   if (ow) warns.push(ow.replace(/\s*Tetap simpan\?\s*$/, ''));
+  if (p.tipe === 'Pengeluaran' && isTabunganAkun(p.akunSumber) && p.pos !== 'Pakai Dana Darurat')
+    warns.push(`Uangnya diambil dari ${p.akunSumber} (rekening tabungan/dana darurat). Kalau salah pilih, ubah rekeningnya. Kalau memang keadaan darurat, pakai "Pakai dana darurat" supaya anggaran bulanan tidak terganggu.`);
   if (!warns.length) return true;
   return confirm('Periksa dulu:\n\n• ' + warns.join('\n\n• ') + '\n\nTetap simpan?');
 }
 
+// Rekening tabungan/dana darurat (bukan sinking fund, yang memang untuk dibelanjakan sesuai pos-nya).
+function isTabunganAkun(nama) { return !/sinking/i.test(nama || '') && ((appState && appState.accounts) || []).some(a => a.nama === nama && /tabungan/i.test(a.kategori)); }
 function dataIssues() {
   const txs = ((serverState && serverState.transactions) || []).filter(t => !t.pending);
   const today = startOfToday();
@@ -1893,6 +1897,8 @@ function dataIssues() {
     else if (d - today > DAY_MS) add(t, 'Tanggal di masa depan', `Tanggal ${fmtTgl(d)} ${y} belum terjadi.`, false);
     if (t.tipe === 'Pengeluaran' && !t.pos) add(t, 'Tanpa pos', 'Pengeluaran ini belum punya pos anggaran.', false);
     if (t.tipe === 'Transfer' && (!t.akunTujuan || t.akunTujuan === t.akunSumber)) add(t, 'Transfer tidak lengkap', 'Rekening tujuan kosong atau sama dengan sumber.', false);
+    if (t.tipe === 'Pengeluaran' && isTabunganAkun(t.akunSumber) && t.pos !== 'Pakai Dana Darurat')
+      add(t, 'Diambil dari rekening tabungan', `Pengeluaran harian dicatat dari ${t.akunSumber}. Salah pilih rekening? Ubah ke rekening/dompet yang benar.`, false);
     const key = [t.tanggal, Number(t.nominal), t.pos, normText(t.deskripsi), t.dicatatOleh].join('|');
     if (seen[key]) add(t, 'Kemungkinan dobel', `Sama persis dengan transaksi lain di tanggal yang sama.`, false);
     seen[key] = true;
@@ -6638,7 +6644,10 @@ function suggestAkun() {
   const pos = document.getElementById('txPos').value;
   const last = ((appState.transactions || []).filter(t => t.pos === pos && t.akunSumber).sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))[0]);
   const sel = document.getElementById('txAkunSumber');
-  if (last && [...sel.options].some(o => o.value === last.akunSumber)) sel.value = last.akunSumber;
+  const tipe = document.getElementById('txTipe').value;
+  const hindari = nama => tipe !== 'Pemasukan' && isTabunganAkun(nama) && pos !== 'Pakai Dana Darurat';
+  if (last && !hindari(last.akunSumber) && [...sel.options].some(o => o.value === last.akunSumber)) sel.value = last.akunSumber;
+  else if (hindari(sel.value)) { const o = opsAccount(); if (o) sel.value = o.nama; }
 }
 function renderDateChips() {
   const box = document.getElementById('dateChips'); if (!box) return;
