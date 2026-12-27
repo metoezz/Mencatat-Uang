@@ -4,7 +4,7 @@ const today=new Date();const iso=d=>d.toISOString().slice(0,10);
 ['Sayur','Beras','Gas'].forEach((n,i)=>gas.call({action:'addTransaction',requestId:'seed-000'+i,payload:{tanggal:iso(today),tipe:'Pengeluaran',kantong:'Dapur & Rumah',pos:'Belanja Dapur',deskripsi:n,akunSumber:'BCA',nominal:(i+1)*10000,dicatatOleh:'Istri'}}));
 console.log('awal  :',gas.rows());
 let failNext=null;const LAT=1500;
-const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844}});
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844}});await p.clock.setFixedTime(new Date());
 p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('dialog',d=>d.accept());
 await p.route('https://script.google.com/**',async r=>{const body=r.request().postData();const req=JSON.parse(body);
  await new Promise(x=>setTimeout(x,LAT));

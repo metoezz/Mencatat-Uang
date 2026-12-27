@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');const mock=require('./mock.js');
 (async()=>{const S=process.argv[2];const b=await chromium.launch();let sent=[];
-async function open(scheme){const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,colorScheme:scheme});const p=await ctx.newPage();
+async function open(scheme){const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,colorScheme:scheme});const p=await ctx.newPage();await p.clock.setFixedTime(new Date());
  await p.route('https://script.google.com/**',async r=>{const body=r.request().postData();if(body)sent.push(JSON.parse(body));await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock)})});
  p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text())});
  await p.goto('file://'+require('path').join(__dirname,'..','index.html'));await p.evaluate(()=>sessionStorage.setItem('mencatat_uang_pin','1'));await p.reload();await p.waitForTimeout(1500);return p;}

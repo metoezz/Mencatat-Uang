@@ -6292,6 +6292,14 @@ const RC_BERLAKU = ['disepakati', 'arsip', 'ditutup'];
 const RC_KANTONG = ['Pemasukan Rutin'].concat(['Tabungan Awal', 'Tagihan Tetap', 'Dapur & Rumah', 'Operasional & Jajan', 'Keluarga & Sosial', 'Sinking Fund']);
 function rencanaR() { return (serverState && serverState.rencana) || null; }
 function rencanaBerlaku(per) { const R = rencanaR(); const p = R && R.data[per]; return p && RC_BERLAKU.indexOf(p.status) !== -1 ? p : null; }
+// Periode berjalan belum punya rencana yang disepakati: masih ditawarkan disusun (terlambat) di 10 hari pertama,
+// atau bila drafnya sudah ada. Setelah itu fokus ke rencana periode berikutnya.
+function rcTelatBoleh(R) {
+  if (!R || rencanaBerlaku(R.kini)) return false;
+  if (R.data[R.kini]) return true;
+  const r = periodeRange(R.kini);
+  return !!r && (startOfToday() - r.start) / DAY_MS <= 10;
+}
 function rencanaKunci() {
   const R = rencanaR();
   if (!onCloudflare() || !R || !rencanaBerlaku(R.kini)) return '';
@@ -6333,6 +6341,9 @@ function renderRencanaTodo(R) {
       html = `<button type="button" class="todo-item" onclick="openEvaluasi('${R.lalu}')"><span class="todo-ico">📋</span><span><b>Evaluasi anggaran ${R.lalu}</b><small>Rencana vs realisasi, lalu tentukan sisa tiap pos</small></span>${icon('chevron-right')}</button>`;
     } else if (next && next.status === 'draf' && !(next.setuju && next.setuju[me])) {
       html = `<button type="button" class="todo-item" onclick="openRencana('${R.berikut}')"><span class="todo-ico">✍️</span><span><b>Setujui rencana ${R.berikut}</b><small>${['Suami', 'Istri'].filter(x => next.setuju && next.setuju[x]).join(' & ') || 'Draf'} sudah menyusun · giliran ${me}</small></span>${icon('chevron-right')}</button>`;
+    } else if (rcTelatBoleh(R) && !(R.data[R.kini] && R.data[R.kini].setuju && R.data[R.kini].setuju[me])) {
+      const k = R.data[R.kini];
+      html = `<button type="button" class="todo-item" onclick="openRencana('${R.kini}')"><span class="todo-ico">⏰</span><span><b>${k ? 'Setujui' : 'Susun'} anggaran ${R.kini}</b><small>Periode sudah berjalan sejak ${fmtTgl(periodeRange(R.kini).start)}. Belum terlambat untuk disepakati; transaksi yang sudah dicatat ikut dihitung.</small></span>${icon('chevron-right')}</button>`;
     } else if (!next && day >= 18 && day <= 25) {
       html = `<button type="button" class="todo-item" onclick="openRencana('${R.berikut}')"><span class="todo-ico">🗓️</span><span><b>Susun anggaran ${R.berikut}</b><small>Tetapkan target tiap pos sebelum gajian tgl 26</small></span>${icon('chevron-right')}</button>`;
     }
@@ -6357,8 +6368,11 @@ function renderRencana() {
       ${evalBtn}
       <div class="rc-row">
         <div><div class="rc-per">${R.kini} <small>periode ini</small></div>
-          ${rencanaBerlaku(R.kini) ? `${rcStatus(kini)} <span class="rc-lock">🔒 terkunci${nGeser ? ' · ' + nGeser + ' geseran' : ''}</span>` : '<span class="rc-chip">Tanpa rencana · anggaran bebas diubah</span>'}</div>
-        ${rencanaBerlaku(R.kini) && kini.status !== 'ditutup' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="openGeser()">🔀 Geser</button>' : ''}
+          ${rencanaBerlaku(R.kini) ? `${rcStatus(kini)} <span class="rc-lock">🔒 terkunci${nGeser ? ' · ' + nGeser + ' geseran' : ''}</span>`
+            : kini ? rcStatus(kini) + ' <span class="rc-lock">terlambat, masih bisa disepakati</span>' : rcTelatBoleh(R) ? '<span class="rc-chip">Belum ada rencana · terlambat, masih bisa disusun</span>' : '<span class="rc-chip">Tanpa rencana · anggaran bebas diubah</span>'}</div>
+        ${rencanaBerlaku(R.kini) && kini.status !== 'ditutup' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="openGeser()">🔀 Geser</button>'
+          : rcTelatBoleh(R) ? `<div class="rc-acts">${kini && kini.status === 'draf' && !(kini.setuju && kini.setuju[me]) ? `<button type="button" class="btn btn-primary btn-sm" onclick="openRencana('${R.kini}')">Cek & setuju</button>` : ''}
+            <button type="button" class="btn ${kini ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="openRencana('${R.kini}')">${kini ? 'Ubah' : 'Susun rencana'}</button></div>` : ''}
       </div>
       <div class="rc-row">
         <div><div class="rc-per">${R.berikut} <small>mulai ${range ? fmtTgl(range.start) : '26'}</small></div>${rcStatus(next)}</div>
@@ -6381,7 +6395,10 @@ function openRencana(per) {
   rc = { per, plan, base, pos: JSON.parse(JSON.stringify(plan ? plan.pos : base)), me: siapaSaya() };
   document.getElementById('rcTitle').textContent = 'Rencana ' + per;
   const range = periodeRange(per);
-  document.getElementById('rcNote').innerHTML = plan && plan.status === 'disepakati'
+  const telat = per === R.kini;
+  document.getElementById('rcNote').innerHTML = telat
+    ? `⏰ Periode ini sudah berjalan sejak ${fmtTgl(range.start)}. Rencana tetap bisa disusun & disepakati sekarang: begitu disetujui berdua langsung berlaku untuk seluruh periode (${fmtTgl(range.start)}–${fmtTgl(range.end)}), termasuk transaksi yang sudah dicatat, lalu terkunci.`
+    : plan && plan.status === 'disepakati'
     ? 'Rencana ini sudah disepakati. Kalau diubah, perlu disetujui ulang berdua.'
     : `Berlaku ${fmtTgl(range.start)}–${fmtTgl(range.end)}. Isi alokasi tiap pos dari gaji tgl 26 & tgl 1 sampai semua uang punya tugas.`;
   document.getElementById('rcNewKantong').innerHTML = RC_KANTONG.map(k => `<option>${escapeHtml(k)}</option>`).join('');
@@ -6411,7 +6428,8 @@ function renderRcMeter() {
   const ch = [];
   rc.pos.forEach(p => { const b = baseBy[p.pos], t = (p.a26 || 0) + (p.a1 || 0); if (!b) ch.push(`<li class="up">${escapeHtml(p.pos)} <b>baru</b> ${formatRpShort(t)}</li>`); else { const d = t - (b.a26 || 0) - (b.a1 || 0); if (d) ch.push(`<li class="${d > 0 ? 'up' : 'down'}">${escapeHtml(p.pos)} ${formatRpShort(b.a26 + b.a1)} → <b>${formatRpShort(t)}</b> (${d > 0 ? '+' : '−'}${formatRpShort(Math.abs(d))})</li>`); } });
   rc.base.forEach(b => { if (!now[b.pos] && (b.a26 || b.a1)) ch.push(`<li class="down">${escapeHtml(b.pos)} <b>dihapus</b></li>`); });
-  document.getElementById('rcDiff').innerHTML = `<div class="harga-sec">Perubahan dari ${escapeHtml(rencanaR().kini)}</div>` + (ch.length ? `<ul class="rc-diff">${ch.join('')}</ul>` : '<p class="pay-note">Sama persis dengan periode ini.</p>');
+  const dariLbl = rc.per === rencanaR().kini ? 'anggaran yang dipakai sekarang' : rencanaR().kini;
+  document.getElementById('rcDiff').innerHTML = `<div class="harga-sec">Perubahan dari ${escapeHtml(dariLbl)}</div>` + (ch.length ? `<ul class="rc-diff">${ch.join('')}</ul>` : '<p class="pay-note">Sama persis dengan anggaran sebelumnya.</p>');
 }
 function renderRcList() {
   const groups = RC_KANTONG.map(k => ({ k, rows: rc.pos.map((p, i) => Object.assign({ i }, p)).filter(p => p.kantong === k) })).filter(g => g.rows.length);

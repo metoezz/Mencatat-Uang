@@ -13,7 +13,7 @@ await ctx.route('https://script.google.com/**',async r=>{
   const res=gas.call(req); hits++;
   await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(res)});
 });
-async function openApp(){const p=await ctx.newPage();p.on('pageerror',e=>console.log('PAGEERR',e.message));
+async function openApp(){const p=await ctx.newPage();await p.clock.setFixedTime(new Date());p.on('pageerror',e=>console.log('PAGEERR',e.message));
  await p.goto('file://'+require('path').join(__dirname,'..','index.html'));
  await p.fill('#pinInput','1234');await p.click('#loginForm button[type=submit]');
  await p.waitForSelector('#mainApp:not(.hidden)');await p.waitForTimeout(300);

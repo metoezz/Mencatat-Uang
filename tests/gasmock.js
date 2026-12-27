@@ -51,6 +51,7 @@ const ctx={SpreadsheetApp:{Direction:{UP:'UP',DOWN:'DOWN'},getActiveSpreadsheet:
  MailApp:{sendEmail:(o,subj,body)=>ctx.sentMail.push(typeof o==='string'?{to:o,subject:subj,body}:o)},Session:{getEffectiveUser:()=>({getEmail:()=>'pemilik@contoh.id'})},
  ScriptApp:{WeekDay:{SUNDAY:'SUNDAY'},getProjectTriggers:()=>ctx.triggers,deleteTrigger:t=>{ctx.triggers=ctx.triggers.filter(x=>x!==t)},
   newTrigger:fn=>{const spec={fn};const b={timeBased(){return b},onWeekDay(d){spec.weekday=d;return b},onMonthDay(d){spec.day=d;return b},atHour(h){spec.hour=h;return b},inTimezone(z){spec.tz=z;return b},create(){const t={getHandlerFunction:()=>fn,spec};ctx.triggers.push(t);return t}};return b}}};
+ctx.Date = Date; // jam yang sama dengan proses uji (lihat jam-uji.cjs)
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(codePath,'utf8'),ctx);
 // data awal
 const rek=sheets.SALDO_REKENING;rek.getRange(6,2,2,5).setValues([[1,'BCA','Operasional','Suami',1000000],[2,'GoPay','E-Wallet','Istri',200000]]);

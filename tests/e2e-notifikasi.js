@@ -1,7 +1,7 @@
 // Pengaturan notifikasi di aplikasi: aktifkan (izin → kunci → daftar ke server), kirim tes, matikan.
 const {chromium}=require('playwright');const mk=require('./gasmock.js');const path=require('path');
 (async()=>{const gas=mk(path.join(__dirname,'..','apps-script','Code.gs'));
-const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844}});
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:390,height:844}});await p.clock.setFixedTime(new Date());
 p.on('pageerror',e=>console.log('PAGEERR',e.message));
 await p.addInitScript(()=>{
   window.__pushBase='https://cf.test';
