@@ -1658,3 +1658,10 @@ body.teks-besar .modal-tall { max-height: calc(92vh / 1.15); }
 .tbb-tip { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--mustard-soft); font-size: 13px; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ps-dari { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; font-weight: 600; }
 .st-tambah { margin: -4px auto 12px; padding: 8px 12px; border-radius: 12px; background: #dcefe3; color: var(--primary); font-size: 13px; font-weight: 600; }
+
+/* ---------- Tambah saldo dana darurat ---------- */
+.dr-acts { display: flex; gap: 6px; }
+.pill-link.ghost { background: var(--surface-2); color: var(--text-muted); }
+.ts-cara { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+.ts-cara .seg-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; }
+.ts-cara .seg-btn b { font-size: 13.5px; } .ts-cara .seg-btn small { font-size: 12px; opacity: 0.8; font-weight: 600; }

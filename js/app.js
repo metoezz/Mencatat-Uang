@@ -4496,6 +4496,7 @@ const ATUR_ITEMS = [
   ['btnWa', 'message-circle', 'Kirim ke WA pasangan', 'Nomor & tawaran setelah mencatat'],
   ['btnNotif', 'calendar', 'Notifikasi pengingat', 'Tagihan, gajian, catatan harian'],
   ['btnTambahan', 'hand-coins', 'Pemasukan tambahan', 'Bonus, THR, freelance → dana darurat / tabungan'],
+  ['btnTambahSaldo', 'piggy-bank', 'Tambah saldo dana darurat', 'Setor, uang tambahan, atau sesuaikan saldo'],
   ['btnDarurat', 'umbrella', 'Pakai dana darurat', 'Di luar anggaran bulanan, dengan rencana isi ulang'],
   ['btnRutin', 'refresh-cw', 'Transaksi rutin', 'SPP, langganan, arisan tiap bulan'],
   ['btnTalangan', 'handshake', 'Talangan & ganti uang', ''],
@@ -5887,7 +5888,7 @@ function renderDarurat() {
   const katIcon = d => { const m = String(d || '').match(/^\[(\w+)\]/); const k = DARURAT_KATEGORI.find(x => m && x[0] === m[1]); return k ? k[1] : '🛟'; };
   box.innerHTML = `
     <div class="panel wide darurat">
-      <div class="panel-row"><div class="panel-title">🛟 Dana darurat</div><button type="button" class="pill-link" onclick="openDarurat()">Pakai dana darurat</button></div>
+      <div class="panel-row"><div class="panel-title">🛟 Dana darurat</div><div class="dr-acts"><button type="button" class="pill-link" onclick="openTambahSaldo()">+ Tambah saldo</button><button type="button" class="pill-link ghost" onclick="openDarurat()">Pakai</button></div></div>
       ${acc ? `
         <div class="as-big num">${formatRp(saldo)}</div>
         <div class="tx-meta">${escapeHtml(acc.nama)}</div>
@@ -6869,3 +6870,100 @@ async function pisahSubmit(e) {
   finally { setLoading(false); }
 }
 document.getElementById('pisahForm').addEventListener('submit', pisahSubmit);
+
+
+// =====================================================================
+// TAMBAH SALDO DANA DARURAT — tiga cara, dicatat berbeda supaya angka tetap benar:
+//  1) Setor dari rekening lain  → Transfer: pos "Tabungan Dana Darurat" (pakai anggaran bulan ini) atau
+//     "Transfer Antar Akun" (di luar anggaran). Bukan "Isi Ulang" agar hitungan "terpakai belum terisi" tetap jujur.
+//  2) Uang baru masuk (bonus/THR) → form Pemasukan tambahan dengan 100% ke dana darurat.
+//  3) Saldo sudah ada tapi belum tercatat → saldo awal rekening dana darurat disesuaikan (tanpa transaksi).
+// =====================================================================
+const DD_POS = 'Tabungan Dana Darurat';
+let tsCara = 'setor';
+function ddAnggaranSisa() {
+  const b = ((appState.dashboard && appState.dashboard.posSummary) || []).find(x => x.pos === DD_POS);
+  return b ? Math.max(0, b.sisa) : 0;
+}
+function openTambahSaldo() {
+  const acc = daruratAccount();
+  if (!acc) { showToast('Buat rekening dana darurat dulu di Tabungan & Aset.', true); return; }
+  document.getElementById('menuPanel').classList.add('hidden');
+  document.getElementById('ddAkun').textContent = `${acc.nama} · saldo ${formatRp(acc.saldoAkhir)}`;
+  const opt = ((appState.accounts || []).filter(a => a.nama !== acc.nama).sort((a, b) => (b.saldoAkhir || 0) - (a.saldoAkhir || 0)));
+  document.getElementById('ddDari').innerHTML = opt.map(a => `<option value="${escapeHtml(a.nama)}">${escapeHtml(a.nama)} (${formatRpShort(a.saldoAkhir)})</option>`).join('');
+  const o = opsAccount(); if (o && o.nama !== acc.nama) document.getElementById('ddDari').value = o.nama;
+  setMoney('ddNominal', 0); setMoney('ddSaldo', acc.saldoAkhir);
+  document.getElementById('ddTanggal').value = isoOf(startOfToday());
+  const sisa = ddAnggaranSisa();
+  document.getElementById('ddPakaiAnggaran').checked = sisa > 0;
+  document.getElementById('ddAnggaranNote').textContent = (appState.posOptions || []).some(x => x.pos === DD_POS)
+    ? (sisa > 0 ? `Sisa anggaran pos ${DD_POS} bulan ini ${formatRp(sisa)}.` : `Anggaran pos ${DD_POS} bulan ini sudah terpenuhi; setoran lebih sebaiknya di luar anggaran.`)
+    : `Tidak ada pos ${DD_POS} di anggaran; setoran dicatat di luar anggaran.`;
+  document.getElementById('ddPakaiAnggaranRow').classList.toggle('hidden', !(appState.posOptions || []).some(x => x.pos === DD_POS));
+  setTsCara('setor');
+  ddPreview();
+  document.getElementById('tambahSaldoModal').classList.add('open');
+}
+function setTsCara(c) {
+  tsCara = c;
+  document.querySelectorAll('[data-ddc]').forEach(b => b.classList.toggle('active', b.dataset.ddc === c));
+  ['setor', 'baru', 'koreksi'].forEach(k => document.getElementById('dd_' + k).classList.toggle('hidden', k !== c));
+  document.getElementById('btnDdSimpan').textContent = c === 'baru' ? 'Lanjut' : c === 'koreksi' ? 'Sesuaikan saldo' : 'Setor';
+  ddPreview();
+}
+function ddPreview() {
+  const acc = daruratAccount(); if (!acc) return;
+  const box = document.getElementById('ddPreview');
+  if (tsCara === 'setor') {
+    const n = getMoney('ddNominal'), sisa = ddAnggaranSisa(), pakai = document.getElementById('ddPakaiAnggaran').checked;
+    box.innerHTML = n ? `Saldo dana darurat ${formatRp(acc.saldoAkhir)} → <b class="num">${formatRp(acc.saldoAkhir + n)}</b>${pakai && n > sisa && sisa > 0 ? `<br><span class="text-rose">Melebihi sisa anggaran pos ${DD_POS} (${formatRp(sisa)}).</span>` : ''}` : '';
+  } else if (tsCara === 'koreksi') {
+    const d = getMoney('ddSaldo') - acc.saldoAkhir;
+    box.innerHTML = d ? `Saldo tercatat ${formatRp(acc.saldoAkhir)} → <b class="num">${formatRp(acc.saldoAkhir + d)}</b> (${d > 0 ? '+' : '−'}${formatRp(Math.abs(d))}). Tidak dihitung sebagai pemasukan atau pengeluaran.` : 'Saldo sama dengan yang tercatat.';
+  } else box.innerHTML = '';
+}
+async function tambahSaldoSubmit(e) {
+  e.preventDefault();
+  const acc = daruratAccount(); if (!acc) return;
+  if (tsCara === 'baru') {
+    closeModal('tambahSaldoModal');
+    openTambahan();
+    tb.pct = { darurat: 100, tabungan: 0, kebutuhan: 0 }; tb.manual = false;
+    document.getElementById('tbAkunDarurat').value = acc.nama;
+    document.getElementById('tbAturanNote').textContent = 'Semua ke dana darurat (bisa diubah).';
+    tbHitung();
+    return;
+  }
+  if (tsCara === 'setor') {
+    const n = getMoney('ddNominal'), dari = document.getElementById('ddDari').value;
+    if (!(n > 0)) { showToast('Isi nominal setoran.', true); return; }
+    const src = (appState.accounts || []).find(a => a.nama === dari);
+    if (src && n > src.saldoAkhir && !confirm(`Saldo ${dari} hanya ${formatRp(src.saldoAkhir)}. Tetap catat ${formatRp(n)}?`)) return;
+    const pakai = document.getElementById('ddPakaiAnggaran').checked && !document.getElementById('ddPakaiAnggaranRow').classList.contains('hidden');
+    const o = pakai ? (appState.posOptions || []).find(x => x.pos === DD_POS) : null;
+    queueWrite({ kind: 'add', tempRow: -(++tempSeq), body: { payload: {
+      tanggal: document.getElementById('ddTanggal').value, tipe: 'Transfer', kantong: o ? o.kantong : 'Transfer Antar Akun', pos: o ? DD_POS : 'Transfer Antar Akun',
+      deskripsi: o ? 'Setor dana darurat' : 'Tambah dana darurat (di luar anggaran)', akunSumber: dari, akunTujuan: acc.nama, nominal: n, dicatatOleh: siapaSaya(), selectedPeriode } } });
+    closeModal('tambahSaldoModal');
+    showToast(`🛟 ${formatRp(n)} disetor ke ${acc.nama}${o ? '' : ' (di luar anggaran)'}`);
+    return;
+  }
+  // koreksi saldo: sesuaikan saldo awal rekening
+  const target = getMoney('ddSaldo'), d = target - acc.saldoAkhir;
+  if (!d) { closeModal('tambahSaldoModal'); return; }
+  if (!confirm(`Sesuaikan saldo ${acc.nama} menjadi ${formatRp(target)}? Saldo awal rekening diubah ${d > 0 ? '+' : '−'}${formatRp(Math.abs(d))}.`)) return;
+  setLoading(true, 'Menyesuaikan saldo...');
+  try {
+    await waitForSyncIdle();
+    const res = await callApi('saveAccount', { payload: { rowNum: acc.rowNum, nama: acc.nama, kategori: acc.kategori, pemilik: acc.pemilik, saldoAwal: (acc.saldoAwal || 0) + d, keterangan: acc.keterangan || '', selectedPeriode } });
+    if (!res || !res.ok) throw new Error((res && res.message) || 'Gagal menyesuaikan saldo.');
+    setServerState(res); closeModal('tambahSaldoModal');
+    showToast(`🛟 Saldo ${acc.nama} sekarang ${formatRp(target)}`);
+  } catch (err) { showToast(err.message || String(err), true); }
+  finally { setLoading(false); }
+}
+document.getElementById('tambahSaldoForm').addEventListener('submit', tambahSaldoSubmit);
+document.querySelectorAll('[data-ddc]').forEach(b => b.addEventListener('click', () => setTsCara(b.dataset.ddc)));
+['ddNominal', 'ddSaldo'].forEach(id => document.getElementById(id).addEventListener('input', ddPreview));
+document.getElementById('ddPakaiAnggaran').addEventListener('change', ddPreview);

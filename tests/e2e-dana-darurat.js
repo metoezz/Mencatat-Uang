@@ -14,7 +14,7 @@ const kpi=()=>p.evaluate(()=>({sisa:appState.dashboard.kpi.sisaAlokasiGaji,real:
 const before=await kpi();
 await p.evaluate(()=>goTab('rekening'));await p.waitForTimeout(200);
 console.log('[kartu awal]',await txt('#tbDarurat'));
-await p.click('#tbDarurat .pill-link');await p.waitForTimeout(200);
+await p.click('#tbDarurat .pill-link:has-text("Pakai")');await p.waitForTimeout(200);
 await p.click('[data-drk="Kesehatan"]');await p.fill('#drDesk','rawat inap anak');await p.fill('#drNominal','1200000');
 await p.fill('#drBulan','4');await p.fill('#drHari','26');await p.selectOption('#drOps','Rekening Utama Suami (Gaji)');
 console.log('[pratinjau]',await txt('#drPreview'));

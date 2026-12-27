@@ -159,6 +159,14 @@ Code.gs/rumus sheet dan diuji sama persis (`tests/backend-d1-setara.mjs`).
 - Rahasia Cloudflare: `PUSH_TOKEN` (sama dengan Apps Script) dan `APP_PIN` (PIN aplikasi).
 - Setelah dialihkan, ubah data lewat aplikasi; mengedit langsung di sheet tidak mengubah D1.
 
+### Tambah saldo dana darurat
+Kartu 🛟 Dana darurat → **+ Tambah saldo** (atau Lainnya / menu ⋮), tiga cara:
+- **Setor** dari rekening lain: Transfer ke rekening dana darurat, sebagai pos `Tabungan Dana Darurat` (memakai
+  anggaran bulan ini) atau `Transfer Antar Akun` (di luar anggaran). Tidak memakai pos isi ulang, supaya
+  "terpakai belum terisi" tetap jujur.
+- **Uang baru** (bonus, THR): membuka Pemasukan tambahan dengan 100% ke dana darurat.
+- **Sesuaikan** saldo yang sudah ada tapi belum tercatat: saldo awal rekening dana darurat diubah (tanpa transaksi).
+
 ### Pemasukan tambahan (di luar anggaran)
 Bonus/THR, freelance, jualan, hadiah: **Lainnya → Pemasukan tambahan** (atau kartu di tab Tabungan / tautan di form
 Masuk). Dibagi ke dana darurat, tabungan, dan kebutuhan bulan ini (rupiah atau 0/50/100%); aturan bawaan (mis. 100%

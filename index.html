@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=20261227a" />
+  <link rel="stylesheet" href="css/app.css?v=20261227b" />
 </head>
 <body>
   <script>try { if (localStorage.getItem('mencatat_uang_teks_besar') === '1') document.body.classList.add('teks-besar'); } catch (e) {}</script>
@@ -104,6 +104,7 @@
               <button id="btnZakat" class="menu-item" type="button"><i data-icon="moon"></i> Zakat maal</button>
               <button id="btnNotif" class="menu-item" type="button"><i data-icon="calendar"></i> Notifikasi pengingat</button>
               <button id="btnTambahan" class="menu-item" type="button" onclick="openTambahan()"><i data-icon="hand-coins"></i> Pemasukan tambahan</button>
+              <button id="btnTambahSaldo" class="menu-item" type="button" onclick="openTambahSaldo()"><i data-icon="piggy-bank"></i> Tambah saldo dana darurat</button>
               <button id="btnDarurat" class="menu-item" type="button" onclick="openDarurat()"><i data-icon="umbrella"></i> Pakai dana darurat</button>
               <button id="btnTeksBesar" class="menu-item" type="button" onclick="toggleTeksBesar()"><i data-icon="eye"></i> Teks besar</button>
               <button id="btnRutin" class="menu-item" type="button" onclick="openRutin()"><i data-icon="refresh-cw"></i> Transaksi rutin</button>
@@ -953,6 +954,39 @@
     </div>
   </div>
 
+  <!-- MODAL: TAMBAH SALDO DANA DARURAT -->
+  <div id="tambahSaldoModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🛟 Tambah saldo dana darurat</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('tambahSaldoModal')">✕</button>
+      </div>
+      <div class="ps-dari" id="ddAkun"></div>
+      <form id="tambahSaldoForm">
+        <div class="ts-cara">
+          <button type="button" class="seg-btn" data-ddc="setor"><b>🔁 Setor</b><small>dari rekening lain</small></button>
+          <button type="button" class="seg-btn" data-ddc="baru"><b>💰 Uang baru</b><small>bonus, THR, dll</small></button>
+          <button type="button" class="seg-btn" data-ddc="koreksi"><b>✏️ Sesuaikan</b><small>saldo belum tercatat</small></button>
+        </div>
+        <div id="dd_setor" class="form-grid">
+          <div class="form-group full"><label for="ddDari">Dari rekening</label><select id="ddDari" class="select"></select></div>
+          <div class="form-group full"><label for="ddNominal">Nominal</label><div class="amount-wrap"><span>Rp</span><input type="text" id="ddNominal" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <div class="form-group full"><label for="ddTanggal">Tanggal</label><input type="date" id="ddTanggal" class="input" /></div>
+          <div class="form-group full" id="ddPakaiAnggaranRow"><label class="fav-toggle"><input type="checkbox" id="ddPakaiAnggaran" /> Bagian dari anggaran bulan ini (pos Tabungan Dana Darurat)</label><p class="pay-note" id="ddAnggaranNote" style="margin:4px 0 0"></p></div>
+        </div>
+        <div id="dd_baru" class="hidden"><p class="pay-note">Pemasukan di luar gaji (bonus, THR, freelance, hadiah) dicatat sebagai <b>Pemasukan tambahan</b> langsung ke rekening dana darurat. Ketuk Lanjut untuk mengisi.</p></div>
+        <div id="dd_koreksi" class="hidden form-grid">
+          <div class="form-group full"><label for="ddSaldo">Saldo dana darurat sebenarnya sekarang</label><div class="amount-wrap"><span>Rp</span><input type="text" id="ddSaldo" class="num money-input" inputmode="numeric" autocomplete="off" placeholder="0" /></div></div>
+          <p class="pay-note" style="margin:0">Untuk uang yang sudah ada di dana darurat tapi belum pernah dicatat. Saldo awal rekening disesuaikan, tidak dihitung sebagai pemasukan.</p>
+        </div>
+        <div class="gs-preview" id="ddPreview"></div>
+        <div class="modal-actions"><span class="spacer"></span>
+          <button type="button" class="btn btn-secondary" onclick="closeModal('tambahSaldoModal')">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnDdSimpan">Setor</button></div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: ZAKAT MAAL -->
   <div id="zakatModal" class="modal-backdrop">
     <div class="modal">
@@ -1342,6 +1376,6 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick="hideShare()" aria-label="Tutup">✕</button>
   </div>
 
-  <script src="js/app.js?v=20261227a"></script>
+  <script src="js/app.js?v=20261227b"></script>
 </body>
 </html>
