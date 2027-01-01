@@ -148,7 +148,8 @@ export async function getAppData(db, selectedParam, extra, nowMs, preState) {
     return v;
   });
   const periodes = Object.keys(periodeSet).filter(p => p && L.periodeSortKey(p) > 0).sort((a, b) => L.periodeSortKey(b) - L.periodeSortKey(a));
-  const selectedPeriode = selectedParam && periodeSet[selectedParam] ? selectedParam : active;
+  // Tanpa pilihan: selalu periode berjalan sesuai tanggal hari ini (bukan periode aktif di sheet yang bisa tertinggal).
+  const selectedPeriode = selectedParam && periodeSet[selectedParam] ? selectedParam : currentCycle;
   const plans = plansOf(state);
   const EB = effectiveBudget(B, plans, selectedPeriode);
   const dashboard = L.computeDashboard(selectedPeriode, transactions, EB, totalAkumulasiTabungan, totalSeluruhRekening);
@@ -708,6 +709,19 @@ async function terapkan(db, plans, per, B) {
     .bind('saveBudgetItem', JSON.stringify({ requestId: 'mjr' + t + i, payload: j }), Date.now())));
   await db.batch(stmts);
   return jobs.length;
+}
+// Dari jadwal: periode aktif di sheet ikut maju ke periode berjalan (tgl 26), lalu disalin ke Google Sheet.
+export async function majukanPeriodeAktif(env) {
+  const db = env.DB;
+  if (!(await kvGet(db, 'aktif', false))) return { maju: false };
+  const kini = L.periodeBuku(L.todayIso());
+  const lama = await kvGet(db, 'periode_aktif', '');
+  if (lama === kini || (lama && L.periodeIndex(lama) > L.periodeIndex(kini))) return { maju: false };
+  const t = Date.now().toString(36);
+  await db.batch([kvSet(db, 'periode_aktif', kini),
+    db.prepare('INSERT INTO antrean (aksi, isi, dibuat) VALUES (?, ?, ?)').bind('setSheetActivePeriode', JSON.stringify({ requestId: 'mjp' + t + kini.replace(/\W/g, ''), periode: kini }), Date.now()),
+    db.prepare('INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya) VALUES (?, ?, ?, ?, ?, ?)').bind(now(), '(otomatis)', '-', 'setSheetActivePeriode', (lama || '-') + ' → ' + kini, '')]);
+  return { maju: true, dari: lama, ke: kini };
 }
 // Dari jadwal: rencana yang sudah disepakati diterapkan saat periodenya dimulai (26).
 export async function terapkanRencanaTerjadwal(env) {

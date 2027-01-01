@@ -6,7 +6,7 @@
 // Rahasia di Cloudflare: PUSH_TOKEN (sama dengan Script Property PUSH_TOKEN di Apps Script).
 // Kunci VAPID dibuat otomatis sekali dan disimpan di Apps Script (Script Property PUSH_VAPID).
 
-import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema, terapkanRencanaTerjadwal, setTelegramAdmin } from './api.mjs';
+import { handleApi, flushMirror, setSetelahTulis, kvGet, kvSet, ensureSchema, terapkanRencanaTerjadwal, setTelegramAdmin, majukanPeriodeAktif } from './api.mjs';
 import { pesanSetelahCatat, pesanTerjadwal } from './pintar.mjs';
 import { handleTelegram, telegramAdmin } from './telegram.mjs';
 
@@ -218,7 +218,7 @@ export default {
     if (!env.PUSH_TOKEN) return;
     // Salinan ke Google Sheet yang tertunda (mis. Apps Script sempat sibuk) dicoba lagi.
     // Rencana anggaran yang disepakati diterapkan begitu periodenya dimulai (tgl 26), lalu disalin ke sheet.
-    if (env.DB) ctx.waitUntil(terapkanRencanaTerjadwal(env).catch(() => {}).then(() => flushMirror(env)).catch(() => {}));
+    if (env.DB) ctx.waitUntil(majukanPeriodeAktif(env).catch(() => {}).then(() => terapkanRencanaTerjadwal(env)).catch(() => {}).then(() => flushMirror(env)).catch(() => {}));
     if (event.cron !== '30 23 * * *' && event.cron !== '30 12 * * *') return;
     const slot = event.cron === '30 23 * * *' ? 'pagi' : 'malam';
     ctx.waitUntil(runReminders(env, slot).catch(() => {}));

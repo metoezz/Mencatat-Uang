@@ -3069,8 +3069,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   await loadAppData(null, 'Memverifikasi PIN & memuat data...');
 });
 
+// Periode yang dipilih manual berlaku selama aplikasi terbuka; saat dibuka lagi kembali ke periode berjalan.
+let periodeDipilih = false;
 document.getElementById('periodeSelect').addEventListener('change', (e) => {
   selectedPeriode = e.target.value;
+  periodeDipilih = true;
   loadAppData(selectedPeriode, 'Memuat periode ' + selectedPeriode + '...');
 });
 
@@ -6277,7 +6280,8 @@ async function showCachedData() {
 }
 async function refreshAfterCache() {
   try {
-    const res = await callApi('getAppData', { selectedPeriode: selectedPeriode || null });
+    // Buka aplikasi: tampilkan periode berjalan (bukan periode yang terakhir dilihat di salinan).
+    const res = await callApi('getAppData', { selectedPeriode: periodeDipilih ? selectedPeriode : null });
     if (res && res.unauthorized) {
       localStorage.removeItem(DATA_CACHE_KEY);
       clearAuth(); appState = null; serverState = null;
