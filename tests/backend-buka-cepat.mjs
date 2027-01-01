@@ -29,6 +29,14 @@ const B = db.batch; db.batch = function (st) { trips++; const save = trips; cons
 trips = 0; r = await API.handleApi({ pin: '1234', action: 'getAppData' }, env, ctx);
 console.log('   bolak-balik D1 saat buka aplikasi:', trips, '| transaksi:', r.transactions.length);
 check('buka aplikasi = 1 kali bolak-balik', r.ok && trips === 1 && r.transactions.length > 0);
+// tanpa ctx.waitUntil: salinan ke sheet (latar belakang, tidak ditunggu pengguna) tidak ikut dihitung
+trips = 0; r = await API.handleApi({ pin: '1234', action: 'addTransaction', requestId: 'cepat-0001', lean: true, payload: { tanggal: '2026-12-22', tipe: 'Pengeluaran', kantong: 'Operasional & Jajan', pos: 'Jajan dan refreshing', deskripsi: 'uji cepat', akunSumber: 'Cash Istri', nominal: 7000, dicatatOleh: 'Istri' } }, env, {});
+console.log('   bolak-balik D1 saat menyimpan transaksi:', trips, '| id baru:', r.txId);
+check('simpan transaksi ≤ 3 kali bolak-balik', r.ok && trips <= 3 && r.txId > 0);
+const hist = await API.handleApi({ pin: '1234', action: 'riwayatTransaksi', payload: { id: r.txId } }, env, ctx);
+check('riwayat transaksi baru tetap tertaut (Dicatat)', hist.ok && hist.log.some(l => l.aksi === 'addTransaction') && hist.diimpor === false);
+trips = 0; r = await API.handleApi({ pin: '1234', action: 'addTransaction', requestId: 'cepat-0001', lean: true, payload: { tanggal: '2026-12-22', tipe: 'Pengeluaran', kantong: 'Operasional & Jajan', pos: 'Jajan dan refreshing', deskripsi: 'uji cepat', akunSumber: 'Cash Istri', nominal: 7000, dicatatOleh: 'Istri' } }, env, ctx);
+check('kiriman ulang dikenali dobel dalam 1 bolak-balik', r.duplicateIgnored === true && trips === 1 && (await API.handleApi({ pin: '1234', action: 'cariTransaksi', payload: { q: 'uji cepat' } }, env, ctx)).jumlah === 1);
 trips = 0; r = await API.handleApi({ pin: '1234', action: 'authConfig' }, env, ctx);
 check('authConfig tanpa D1', r.ok && trips === 0);
 

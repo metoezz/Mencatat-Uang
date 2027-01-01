@@ -213,11 +213,12 @@ const handlers = {
     const p = req.payload; L.validateTx(p);
     const B = budgetFrom(await loadState(db));
     const c = txColumns(p, B);
-    const max = await db.prepare('SELECT COALESCE(MAX(urut), 0) AS m FROM transaksi').first();
-    const ins = await db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
-      VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind((max ? max.m : 0) + 1, c.tanggal, c.tipe, c.tipe_rumus, c.kantong, c.kantong_rumus, c.pos, c.deskripsi,
-      c.akun_sumber, c.akun_tujuan, c.nominal, c.dicatat_oleh, now(), now()).run();
-    ctx.txId = ins && ins.meta ? ins.meta.last_row_id : null;
+    const dibuat = now();
+    // Disimpan bersama log & salinan dalam satu batch (satu kali bolak-balik ke D1).
+    ctx.preStmts = [db.prepare(`INSERT INTO transaksi (urut, tanggal, tanggal_raw, tipe, tipe_rumus, kantong, kantong_rumus, pos, deskripsi, akun_sumber, akun_tujuan, nominal, dicatat_oleh, dibuat, diubah)
+      VALUES ((SELECT COALESCE(MAX(urut), 0) + 1 FROM transaksi), ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(c.tanggal, c.tipe, c.tipe_rumus, c.kantong, c.kantong_rumus, c.pos, c.deskripsi,
+      c.akun_sumber, c.akun_tujuan, c.nominal, c.dicatat_oleh, dibuat, dibuat)];
+    ctx.txIdSql = { dibuat, nominal: c.nominal };
     ctx.log = { rincian: [p.tanggal, p.tipe, p.pos, p.deskripsi, L.rp(p.nominal), text(p.akunSumber) + (p.akunTujuan ? ' → ' + p.akunTujuan : ''), p.dicatatOleh].filter(String).join(' · ') };
     ctx.mirror = { action: 'addTransaction', payload: p };
     return p.selectedPeriode || L.periodeBuku(c.tanggal);
@@ -888,11 +889,15 @@ async function handleApiInner(req, env, ctx, action) {
   const reqCtx = {};
   try {
     // Buka aplikasi: satu kali baca D1 (data + PIN salah + status aktif sekaligus).
-    let state = null, known;
+    let state = null, known, dupe = false;
+    const rid0 = String(req.requestId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
     if (action === 'getAppData') { state = await loadState(db); known = state.kv; }
     else {
-      const rows = (await db.prepare("SELECT kunci, nilai FROM kv WHERE kunci IN ('pin_gagal', 'aktif')").all()).results || [];
-      known = {}; rows.forEach(x => { try { known[x.kunci] = JSON.parse(x.nilai); } catch (e) {} });
+      // Satu kali bolak-balik: status PIN & aktif, plus cek permintaan dobel.
+      const [kvr, dup] = await db.batch([db.prepare("SELECT kunci, nilai FROM kv WHERE kunci IN ('pin_gagal', 'aktif')"),
+        db.prepare('SELECT id FROM permintaan WHERE id = ?').bind(rid0.length >= 8 ? rid0 : '-')]);
+      known = {}; (kvr.results || []).forEach(x => { try { known[x.kunci] = JSON.parse(x.nilai); } catch (e) {} });
+      dupe = rid0.length >= 8 && (dup.results || []).length > 0;
     }
     const denied = await checkPin(db, env, req.pin, known);
     if (denied) return denied;
@@ -933,20 +938,26 @@ async function handleApiInner(req, env, ctx, action) {
     const lean = req.lean === true && LEAN_ACTIONS.indexOf(action) !== -1;
     const reply = async per => lean ? { ok: true, lean: true } : await getAppData(db, per || null);
     const rid = String(req.requestId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
-    if (rid.length >= 8 && await db.prepare('SELECT id FROM permintaan WHERE id = ?').bind(rid).first()) {
+    if (dupe) {
       return Object.assign(await reply(req.selectedPeriode || (req.payload && req.payload.selectedPeriode)), { duplicateIgnored: true });
     }
     const per = await (handlers[action] || rencanaHandlers[action])(db, req, reqCtx);
-    const stmts = [];
+    const stmts = (reqCtx.preStmts || []).slice();
+    const preN = stmts.length;
     if (rid.length >= 8) stmts.push(db.prepare('INSERT OR IGNORE INTO permintaan (id, waktu) VALUES (?, ?)').bind(rid, Date.now()));
     stmts.push(db.prepare('DELETE FROM permintaan WHERE waktu < ?').bind(Date.now() - 6 * 3600 * 1000));
-    stmts.push(db.prepare('INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya, tx_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(now(), '(PIN keluarga)', '-', action, (reqCtx.log && reqCtx.log.rincian) || summarize(req), (reqCtx.log && reqCtx.log.sebelumnya) || '', reqCtx.txId || null));
+    // Transaksi baru (dimasukkan di batch yang sama): id-nya dibaca dengan subkueri supaya log tetap tertaut.
+    stmts.push(reqCtx.txIdSql
+      ? db.prepare("INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya, tx_id) VALUES (?, ?, ?, ?, ?, ?, (SELECT MAX(id) FROM transaksi WHERE dibuat = ? AND nominal = ?))")
+        .bind(now(), '(PIN keluarga)', '-', action, (reqCtx.log && reqCtx.log.rincian) || summarize(req), (reqCtx.log && reqCtx.log.sebelumnya) || '', reqCtx.txIdSql.dibuat, reqCtx.txIdSql.nominal)
+      : db.prepare('INSERT INTO log (waktu, akun, peran, aksi, rincian, sebelumnya, tx_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(now(), '(PIN keluarga)', '-', action, (reqCtx.log && reqCtx.log.rincian) || summarize(req), (reqCtx.log && reqCtx.log.sebelumnya) || '', reqCtx.txId || null));
     if (reqCtx.mirror && MIRROR_ACTIONS.indexOf(action) !== -1) {
       stmts.push(db.prepare('INSERT INTO antrean (aksi, isi, dibuat) VALUES (?, ?, ?)').bind(reqCtx.mirror.action || action,
         JSON.stringify(Object.assign({ requestId: 'mj' + (rid || Date.now().toString(36)) }, reqCtx.mirror, { action: undefined })), Date.now()));
     }
-    await db.batch(stmts);
+    const res = await db.batch(stmts);
+    if (preN && reqCtx.txIdSql && res[0] && res[0].meta) reqCtx.txId = res[0].meta.last_row_id;
     if (reqCtx.mirror && ctx && ctx.waitUntil) ctx.waitUntil(flushMirror(env).catch(() => {}));
     if (SETELAH_TULIS && (action === 'addTransaction' || reqCtx.notif) && ctx && ctx.waitUntil) ctx.waitUntil(SETELAH_TULIS(env, action, req.payload, reqCtx.notif).catch(() => {}));
     const out = reqCtx.reply || await reply(per);
